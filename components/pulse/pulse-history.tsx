@@ -19,6 +19,10 @@ const monthlyData = [74, 77, 72, 78].map((value, index) => ({
   value,
 }));
 
+function formatQuality(value: string) {
+  return value.replace(/\s*Quality$/i, "").trim();
+}
+
 export function PulseHistory() {
   const [range, setRange] = useState<"7" | "30" | "90">("7");
   const visibleCount = range === "7" ? 2 : range === "30" ? 3 : 4;
@@ -68,9 +72,7 @@ export function PulseHistory() {
                   <span className="badge info">Resting · demo</span>
                 )}
                 <span className="badge info">
-                  <span className="medical-value">
-                    {measurement.signalQuality.replace(/Quality$/, "")}
-                  </span>{" "}
+                  <span>{formatQuality(measurement.signalQuality)}</span>{" "}
                   quality · synthetic
                 </span>
               </div>
@@ -118,9 +120,7 @@ export function PulseHistory() {
                     {formatDemoDate(measurement.measuredAt)}
                   </td>
                   <td>
-                    <span className="medical-value">
-                      {measurement.signalQuality.replace(/Quality$/, "")}
-                    </span>{" "}
+                    <span>{formatQuality(measurement.signalQuality)}</span>{" "}
                     quality · synthetic
                   </td>
                   <td className="medical-value">

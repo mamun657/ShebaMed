@@ -4,7 +4,35 @@ import { Clock3, MapPin, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoBadge, Modal } from "@/components/ui/demo-kit";
 import type { PharmacyFixture } from "@/demo/pharmacy-fixtures";
-import { Localize } from "@/lib/i18n";
+import {
+  Localize,
+  type Locale,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
+
+export function pharmacyLocation(pharmacy: PharmacyFixture, locale: Locale) {
+  const distance = pharmacy.distance.replace(/\s*km\s*·\s*demo$/i, "");
+  return `${translate(pharmacy.area, locale)} · ${translateTemplate(
+    "{distance} km · demo",
+    { distance },
+    locale,
+  )}`;
+}
+
+function demoRating(value: string, locale: "en" | "bn") {
+  return translateTemplate(
+    "{rating} (demo)",
+    { rating: value.replace(/\s*\(demo\)$/i, "") },
+    locale,
+  );
+}
+
+function openingHours(value: string, locale: "en" | "bn") {
+  const [placeholder, hours] = value.split(" · ");
+  return `${translate(placeholder, locale)} · ${hours}`;
+}
 
 export function PharmacyCard({
   pharmacy,
@@ -15,6 +43,8 @@ export function PharmacyCard({
   selected: boolean;
   onChoose: (pharmacy: PharmacyFixture) => void;
 }) {
+  const { locale } = useI18n();
+
   return (
     <Localize>
       <article className="pharm-card">
@@ -23,10 +53,10 @@ export function PharmacyCard({
         <h3 className="medical-value">{pharmacy.name}</h3>
         <p>
           <MapPin size={15} />{" "}
-          <span className="medical-value">{pharmacy.area} · {pharmacy.distance}</span>
+          <span>{pharmacyLocation(pharmacy, locale)}</span>
         </p>
-        <small>★ <span className="medical-value">{pharmacy.ratingDemo}</span> · fictional rating</small>
-        <small className="pharm-stock-placeholder medical-value">{pharmacy.availability}</small>
+        <small>★ {demoRating(pharmacy.ratingDemo, locale)} · fictional rating</small>
+        <small className="pharm-stock-placeholder">{pharmacy.availability}</small>
       </div>
       <div className="pharm-card-actions">
         <Button
@@ -60,6 +90,8 @@ export function PharmacyProfileModal({
   onClose: () => void;
   onChoose: (pharmacy: PharmacyFixture) => void;
 }) {
+  const { locale } = useI18n();
+
   return (
     <Modal open={open && Boolean(pharmacy)} onClose={onClose} title="Pharmacy details">
       {pharmacy && (
@@ -69,15 +101,15 @@ export function PharmacyProfileModal({
           <p className="medical-value">{pharmacy.address}</p>
           <p>
             <MapPin size={16} />{" "}
-            <span className="medical-value">{pharmacy.area} · {pharmacy.distance}</span>
+            <span>{pharmacyLocation(pharmacy, locale)}</span>
           </p>
           <p>
             <Clock3 size={16} /> Opening hours:{" "}
-            <span className="medical-value">{pharmacy.openingHours}</span>
+            <span>{openingHours(pharmacy.openingHours, locale)}</span>
           </p>
-          <div className="notice medical-value">{pharmacy.availability}</div>
+          <div className="notice">{pharmacy.availability}</div>
           <p>
-            Rating: <span className="medical-value">{pharmacy.ratingDemo}</span> · fictional demo rating, not a real review.
+            Rating: {demoRating(pharmacy.ratingDemo, locale)} · fictional demo rating, not a real review.
           </p>
           <Button
             onClick={() => {

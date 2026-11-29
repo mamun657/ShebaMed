@@ -10,7 +10,12 @@ import {
   Tabs,
   useToast,
 } from "@/components/ui/demo-kit";
-import { Localize, translate, useI18n } from "@/lib/i18n";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
 import {
   medicationFixtures,
   medicationPlanFixtures,
@@ -174,7 +179,11 @@ export function MedicationsModule() {
         />
         <StatCard
           label="Today’s doses"
-          value={`${todaySummary.taken}/${dailyDoses.length} taken`}
+          value={translateTemplate(
+            "{taken}/{total} taken",
+            { taken: todaySummary.taken, total: dailyDoses.length },
+            locale,
+          )}
           detail="Self-reported"
           icon={<CalendarDays size={18} />}
         />

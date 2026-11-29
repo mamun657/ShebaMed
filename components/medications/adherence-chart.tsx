@@ -1,6 +1,6 @@
 import { BarChart, LineChart } from "@/components/ui/charts";
 import { DemoBadge, StatCard, StatusBadge } from "@/components/ui/demo-kit";
-import { Localize } from "@/lib/i18n";
+import { Localize, translate, useI18n } from "@/lib/i18n";
 import { weeklyMedicationHistoryFixtures } from "@/demo/medication-fixtures";
 import {
   adherenceSummary,
@@ -15,6 +15,7 @@ export function AdherenceChart({
   doses: ScheduledMedicationDose[];
   summary: AdherenceSummary;
 }) {
+  const { locale } = useI18n();
   const weekly = [
     ...weeklyMedicationHistoryFixtures.map((day) => ({
       label: day.day,
@@ -63,7 +64,7 @@ export function AdherenceChart({
           />
         </article>
       </div>
-      <article className="panel">
+      <article className="panel med-adherence-history">
         <div className="panel-heading">
           <div>
             <h2>Medication history</h2>
@@ -86,8 +87,8 @@ export function AdherenceChart({
                   <td className="medical-value">
                     {dose.medicationName} {dose.strength}
                   </td>
-                  <td className="medical-value">{dose.timeOfDay} · {dose.time}</td>
-                  <td>
+                  <td>{translate(dose.timeOfDay, locale)} · {dose.time}</td>
+                  <td className="med-adherence-status">
                     <StatusBadge status={`${dose.status} · self-reported`} />
                   </td>
                 </tr>

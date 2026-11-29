@@ -6,7 +6,12 @@ import { Button } from "@/components/ui/button";
 import { DemoBadge, EmptyState, StatusBadge } from "@/components/ui/demo-kit";
 import { doctorFixtures, type DoctorFixture } from "@/demo/doctor-fixtures";
 import { filterDoctors } from "@/lib/demo-ui";
-import { Localize } from "@/lib/i18n";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
 import { DoctorProfile } from "./doctor-profile";
 
 export function DoctorDirectory({
@@ -19,6 +24,7 @@ export function DoctorDirectory({
   const [mode, setMode] = useState("");
   const [availability, setAvailability] = useState("");
   const [profile, setProfile] = useState<DoctorFixture | null>(null);
+  const { locale } = useI18n();
   const doctors = useMemo(
     () =>
       filterDoctors(doctorFixtures, {
@@ -52,7 +58,7 @@ export function DoctorDirectory({
           >
             <option value="">All specialties</option>
             {Array.from(new Set(doctorFixtures.map((doctor) => doctor.specialty))).map(
-              (item) => <option className="medical-value" key={item} value={item}>{item}</option>,
+              (item) => <option key={item} value={item}>{item}</option>,
             )}
           </select>
         </label>
@@ -96,20 +102,33 @@ export function DoctorDirectory({
               <div className="connect-doctor-details">
                 <h3 className="medical-value">{doctor.name}</h3>
                 <p>
-                  <span className="medical-value">{doctor.specialty}</span> ·{" "}
+                  <span>{doctor.specialty}</span> ·{" "}
                   <span className="medical-value">{doctor.experienceYears}</span>
                   + years’ experience
                 </p>
-                <small className="medical-value">{doctor.qualification}</small>
+                <small>{doctor.qualification}</small>
                 <div className="connect-doctor-labels">
                   <span className="badge info"><BadgeCheck size={14} /> Demo profile</span>
                   <StatusBadge status={doctor.availability} />
-                  <span className="connect-rating medical-value">★ {doctor.ratingDemo}</span>
+                  <span className="connect-rating">
+                    ★{" "}
+                    {translateTemplate(
+                      "{rating} (demo)",
+                      {
+                        rating: doctor.ratingDemo.replace(/\s*\(demo\)$/i, ""),
+                      },
+                      locale,
+                    )}
+                  </span>
                 </div>
               </div>
               <div className="connect-doctor-booking">
-                <span className="medical-value">{doctor.consultationFeePlaceholder}</span>
-                <small>{doctor.consultationModes.map((item) => item === "Video" ? "Video" : "In person").join(" · ")}</small>
+                <span>{translate(doctor.consultationFeePlaceholder, locale)}</span>
+                <small>
+                  {doctor.consultationModes
+                    .map((item) => translate(item, locale))
+                    .join(" · ")}
+                </small>
                 <div className="connect-card-actions">
                   <Button variant="outline" size="small" onClick={() => setProfile(doctor)}>
                     View profile

@@ -189,7 +189,7 @@ export function DoctorAppointments() {
                 <tr key={appointment.id}>
                   <td>
                     Fictional patient ·{" "}
-                    <span className="medical-value">{appointment.specialty}</span>
+                    <span>{appointment.specialty}</span>
                   </td>
                   <td className="medical-value">
                     {formatDemoDateTime(appointment.date, appointment.time)}

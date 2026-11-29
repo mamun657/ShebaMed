@@ -9,9 +9,17 @@ import {
   Modal,
   StatusBadge,
 } from "@/components/ui/demo-kit";
-import { Localize } from "@/lib/i18n";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
 import type { MedicationStatus } from "@/demo/medication-fixtures";
-import type { ScheduledMedicationDose } from "@/lib/demo-ui";
+import {
+  formatDemoDate,
+  type ScheduledMedicationDose,
+} from "@/lib/demo-ui";
 
 export function MedicationCard({
   dose,
@@ -25,6 +33,18 @@ export function MedicationCard({
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [skipOpen, setSkipOpen] = useState(false);
   const [snoozeMenuOpen, setSnoozeMenuOpen] = useState(false);
+  const { locale } = useI18n();
+  const [sourceName, sourceDate] = dose.source.split(" · ");
+  const sourceLabel = sourceDate
+    ? `${translate(sourceName, locale)} · ${formatDemoDate(sourceDate)}`
+    : translate(sourceName, locale);
+  const dosage = translate(dose.dosage, locale);
+  const frequency = translate(dose.frequency, locale);
+  const duration = translateTemplate(
+    "{days} days",
+    { days: dose.durationDays },
+    locale,
+  );
 
   return (
     <Localize>
@@ -37,11 +57,11 @@ export function MedicationCard({
           <span className="medical-value">{dose.medicationName}</span>{" "}
           <span className="medical-value">{dose.strength}</span>
         </h3>
-        <p className="medical-value">
-          {dose.dosage} · {dose.frequency} · {dose.durationDays} days
+        <p>
+          {dosage} · {frequency} · {duration}
         </p>
-        <small className="medical-value">
-          {dose.timeOfDay} · {dose.time} · {dose.source}
+        <small>
+          {translate(dose.timeOfDay, locale)} · {dose.time} · {sourceLabel}
         </small>
         <small className="medical-value">{dose.instructions}</small>
       </div>
@@ -65,7 +85,11 @@ export function MedicationCard({
               variant="outline"
               size="small"
               aria-expanded={snoozeMenuOpen}
-              aria-label={`Snooze ${dose.medicationName}`}
+              aria-label={translateTemplate(
+                "Snooze {medicine}",
+                { medicine: dose.medicationName },
+                locale,
+              )}
               onClick={() => setSnoozeMenuOpen((open) => !open)}
             >
               <Clock3 size={15} /> Snooze
@@ -99,7 +123,11 @@ export function MedicationCard({
           <Button
             variant="ghost"
             size="small"
-            aria-label={`View ${dose.medicationName} details`}
+            aria-label={translateTemplate(
+              "View {medicine} details",
+              { medicine: dose.medicationName },
+              locale,
+            )}
             onClick={() => setDetailsOpen(true)}
           >
             <Eye size={16} /> View details
@@ -129,17 +157,21 @@ export function MedicationCard({
             {dose.medicationName} {dose.strength}
           </dd>
           <dt>Dosage and frequency</dt>
-          <dd className="medical-value">
-            {dose.dosage} · {dose.frequency}
+          <dd>
+            {dosage} · {frequency}
           </dd>
           <dt>Schedule and duration</dt>
-          <dd className="medical-value">
-            {dose.timeOfDay} at {dose.time} · {dose.durationDays} days
+          <dd>
+            {translate(dose.timeOfDay, locale)} {translate("at", locale)}{" "}
+            {dose.time} · {duration}
           </dd>
           <dt>Prescription source</dt>
-          <dd className="medical-value">{dose.source}</dd>
+          <dd>{sourceLabel}</dd>
           <dt>Status</dt>
-          <dd>{dose.status} · self-reported, not verified</dd>
+          <dd>
+            {translate(dose.status, locale)} ·{" "}
+            {translate("self-reported, not verified", locale)}
+          </dd>
         </dl>
       </Modal>
       </article>

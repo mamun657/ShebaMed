@@ -7,7 +7,12 @@ import {
   type PharmacyFixture,
   type PharmacyOrderFixture,
 } from "@/demo/pharmacy-fixtures";
-import { Localize, translate, useI18n } from "@/lib/i18n";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
 import { formatDemoDate } from "@/lib/demo-ui";
 import { PharmacyDirectory } from "./pharmacy-directory";
 import { PharmacyOrderPreview } from "./pharmacy-order-preview";
@@ -69,7 +74,13 @@ export function PharmacyModule() {
                   <article className="pharm-order-card" key={order.id}>
                     <div>
                       <h3 className="medical-value">{order.pharmacyName}</h3>
-                      <p className="medical-value">Request {order.id}</p>
+                      <p>
+                        {translateTemplate(
+                          "Request {id}",
+                          { id: order.id },
+                          locale,
+                        )}
+                      </p>
                       <small>
                         <span className="medical-value">{order.medicines.length}</span>{" "}
                         {translate(

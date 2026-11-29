@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DemoBadge, Modal, StatusBadge } from "@/components/ui/demo-kit";
 import type { DoctorFixture } from "@/demo/doctor-fixtures";
 import { isSlotBookable } from "@/lib/demo-ui";
+import { translate, translateTemplate, useI18n } from "@/lib/i18n";
 
 export function DoctorProfile({
   doctor,
@@ -17,6 +18,8 @@ export function DoctorProfile({
   onClose: () => void;
   onBook: (doctor: DoctorFixture) => void;
 }) {
+  const { locale } = useI18n();
+
   return (
     <Modal
       open={open && Boolean(doctor)}
@@ -38,7 +41,7 @@ export function DoctorProfile({
             <div>
               <h3 className="medical-value">{doctor.name}</h3>
               <p>
-                <span className="medical-value">{doctor.specialty}</span> ·{" "}
+                <span>{doctor.specialty}</span> ·{" "}
                 <span className="medical-value">{doctor.experienceYears}</span>{" "}
                 years’ experience
               </p>
@@ -49,17 +52,23 @@ export function DoctorProfile({
           <section>
             <h4>Overview and specialization</h4>
             <p>
-              <span className="medical-value">{doctor.specialty}</span> · fictional specialist profile for demo purposes.
+              <span>{doctor.specialty}</span> · fictional specialist profile for demo purposes.
             </p>
           </section>
           <section>
             <h4>Education &amp; credentials</h4>
             <ul>
               {doctor.education.map((item) => (
-                <li className="medical-value" key={item}>{item}</li>
+                <li key={item}>
+                  {item.startsWith("DEMO-") ? (
+                    <span className="medical-value">{item}</span>
+                  ) : (
+                    item
+                  )}
+                </li>
               ))}
             </ul>
-            <small className="medical-value">{doctor.credentialPlaceholder}</small>
+            <small>{doctor.credentialPlaceholder}</small>
           </section>
           <section>
             <h4>Availability</h4>
@@ -78,8 +87,15 @@ export function DoctorProfile({
           </section>
           <div className="connect-profile-meta">
             <span><CheckCircle2 size={16} /> Demo profile · fictional</span>
-            <span>Rating <span className="medical-value">{doctor.ratingDemo}</span></span>
-            <span className="medical-value">{doctor.consultationFeePlaceholder}</span>
+            <span>
+              Rating{" "}
+              {translateTemplate(
+                "{rating} (demo)",
+                { rating: doctor.ratingDemo.replace(/\s*\(demo\)$/i, "") },
+                locale,
+              )}
+            </span>
+            <span>{translate(doctor.consultationFeePlaceholder, locale)}</span>
           </div>
           <div className="demo-actions">
             <Button variant="outline" onClick={onClose}>Close</Button>

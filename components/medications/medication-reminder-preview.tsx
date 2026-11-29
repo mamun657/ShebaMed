@@ -179,7 +179,7 @@ export function MedicationReminderPreview({
             </div>
             <div className="med-phone-alert">
               <div>
-                <strong>ShebaMed</strong>
+                <strong translate="no">ShebaMed</strong>
                 <small>now · demo</small>
               </div>
               <strong>Medication reminder</strong>
@@ -195,7 +195,7 @@ export function MedicationReminderPreview({
             </div>
             <dl>
               <dt>From</dt>
-              <dd className="medical-value">ShebaMed demo</dd>
+              <dd>ShebaMed demo</dd>
               <dt>Subject</dt>
               <dd>Medication reminder</dd>
             </dl>

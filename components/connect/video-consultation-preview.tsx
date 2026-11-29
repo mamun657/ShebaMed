@@ -18,7 +18,7 @@ import {
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
 import { ConsultationSummary } from "./consultation-summary";
-import { Localize } from "@/lib/i18n";
+import { Localize, translate, useI18n } from "@/lib/i18n";
 import { formatDemoDateTime } from "@/lib/demo-ui";
 
 interface ChatMessage {
@@ -36,6 +36,7 @@ export function VideoConsultationPreview({
   role?: "patient" | "doctor";
   onEnded?: () => void;
 }) {
+  const { locale } = useI18n();
   const selectedAppointment =
     appointment ??
     ({
@@ -101,10 +102,10 @@ export function VideoConsultationPreview({
             <span className="connect-avatar connect-avatar-large" aria-hidden="true">
               {selectedAppointment.doctorName.replace("Dr. ", "").split(" ").slice(0, 2).map((part) => part[0]).join("")}
             </span>
-            <strong className="medical-value">
+            <strong className={role === "doctor" ? "" : "medical-value"}>
               {role === "doctor" ? "You" : selectedAppointment.doctorName}
             </strong>
-            <small>{selectedAppointment.specialty} · demo profile</small>
+            <small>{translate(selectedAppointment.specialty, locale)} · demo profile</small>
             <span className="connect-video-placeholder">Clinician video placeholder</span>
           </div>
           <div className="connect-video-tile connect-patient-tile">
@@ -159,7 +160,7 @@ export function VideoConsultationPreview({
             <p className="medical-value">
               {formatDemoDateTime(selectedAppointment.date, selectedAppointment.time)}
             </p>
-            <p className="medical-value">{selectedAppointment.mode} · demo</p>
+            <p>{translate(selectedAppointment.mode, locale)} · demo</p>
           </div>
           <div className="connect-video-info">
             <h3>Patient history summary</h3>

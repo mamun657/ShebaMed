@@ -91,7 +91,7 @@ export function AppointmentBooking({
               <span className="connect-avatar" aria-hidden="true" translate="no">DR</span>
               <div>
                 <strong className="medical-value">{doctor.name}</strong>
-                <p><span className="medical-value">{doctor.specialty}</span> · fictional profile</p>
+                <p><span>{doctor.specialty}</span> · fictional profile</p>
               </div>
             </div>
           </div>
@@ -171,7 +171,7 @@ export function AppointmentBooking({
             <h3>Appointment preview</h3>
             <dl className="demo-detail-list">
               <dt>Doctor</dt><dd className="medical-value">{doctor.name}</dd>
-              <dt>Mode</dt><dd className="medical-value">{mode}</dd>
+              <dt>Mode</dt><dd>{mode}</dd>
               <dt>Date and time</dt><dd className="medical-value">{dateTimeLabel}</dd>
               <dt>Reason</dt><dd className="medical-value">{reason}</dd>
               <dt>Request status</dt><dd>Requested · demo only</dd>

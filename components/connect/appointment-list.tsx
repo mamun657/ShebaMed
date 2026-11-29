@@ -102,7 +102,7 @@ export function AppointmentList({
                   <div className="connect-appointment-info">
                     <h3 className="medical-value">{appointment.doctorName}</h3>
                     <p>
-                      <span className="medical-value">{appointment.specialty}</span>{" "}
+                      <span>{appointment.specialty}</span>{" "}
                       · {appointment.mode} · fictional
                     </p>
                     <span className="medical-value">

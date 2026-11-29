@@ -997,6 +997,7 @@ const translations = {
   "Education & credentials": "শিক্ষা ও যোগ্যতা",
   "Email preview": "ইমেইলের প্রিভিউ",
   "Fair": "মাঝারি",
+  "Good": "ভালো",
   "From": "প্রেরক",
   "End call": "কল শেষ করুন",
   "End date": "শেষের তারিখ",
@@ -1509,6 +1510,66 @@ const translations = {
   "Dismiss message": "বার্তা বন্ধ করুন",
   "Preview only · no system alerts are sent.":
     "শুধু প্রিভিউ · কোনো সিস্টেম সতর্কবার্তা পাঠানো হয় না।",
+  "Consult doctor": "চিকিৎসকের পরামর্শ নিন",
+  "Manage medicines, reminders, and adherence in a local demo.":
+    "স্থানীয় ডেমোতে ওষুধ, রিমাইন্ডার ও নিয়মিত সেবন পরিচালনা করুন।",
+  "Explore a simulated wellness experience. No camera or sensor is used.":
+    "একটি সিমুলেটেড সুস্থতা অভিজ্ঞতা দেখুন। ক্যামেরা বা সেন্সর ব্যবহার করা হয় না।",
+  "Find fictional clinicians and preview appointment booking.":
+    "কাল্পনিক চিকিৎসকদের খুঁজুন এবং অ্যাপয়েন্টমেন্ট বুকিংয়ের প্রিভিউ দেখুন।",
+  "Explore fictional pharmacies and preview medicine requests.":
+    "কাল্পনিক ফার্মেসি দেখুন এবং ওষুধের অনুরোধের প্রিভিউ নিন।",
+  "Review fictional appointments and manage preview availability.":
+    "কাল্পনিক অ্যাপয়েন্টমেন্ট পর্যালোচনা করুন এবং প্রিভিউ প্রাপ্যতা পরিচালনা করুন।",
+  "Preview telehealth visits and prescription workflows with synthetic data.":
+    "কৃত্রিম তথ্য দিয়ে টেলিহেলথ ভিজিট ও প্রেসক্রিপশন প্রক্রিয়ার প্রিভিউ দেখুন।",
+  "Manage synthetic requests and order previews.":
+    "কৃত্রিম অনুরোধ ও অর্ডারের প্রিভিউ পরিচালনা করুন।",
+  "Preview generic medicine availability using synthetic stock.":
+    "কৃত্রিম স্টক ব্যবহার করে জেনেরিক ওষুধের প্রাপ্যতার প্রিভিউ দেখুন।",
+  "Adherence": "ওষুধ সেবনের নিয়মিততা",
+  "No doses": "কোনো ডোজ নেই",
+  "{taken}/{total} taken": "{taken}/{total} সেবন করা হয়েছে",
+  "Once daily": "দিনে একবার",
+  "Twice daily": "দিনে দুইবার",
+  "1 tablet": "১টি ট্যাবলেট",
+  "{days} days": "{days} দিন",
+  "Demo prescription": "ডেমো প্রেসক্রিপশন",
+  "Qualification placeholder": "যোগ্যতার নমুনা",
+  "৳800 · placeholder": "৳৮০০ · নমুনা",
+  "৳600 · placeholder": "৳৬০০ · নমুনা",
+  "৳700 · placeholder": "৳৭০০ · নমুনা",
+  "Cardiology": "হৃদরোগ",
+  "Internal Medicine": "মেডিসিন",
+  "Endocrinology": "হরমোন ও অন্তঃস্রাববিদ্যা",
+  "Selected": "নির্বাচিত",
+  "Availability placeholder — live stock not connected":
+    "প্রাপ্যতার নমুনা — সরাসরি স্টকের সঙ্গে সংযুক্ত নয়",
+  "{distance} km · demo": "{distance} কিমি · ডেমো",
+  "{rating} (demo)": "{rating} (ডেমো)",
+  "Dhanmondi": "ধানমন্ডি",
+  "Gulshan": "গুলশান",
+  "Placeholder": "নমুনা",
+  "Education placeholder": "শিক্ষাগত তথ্যের নমুনা",
+  "Fictional profile · credentials not verified":
+    "কাল্পনিক প্রোফাইল · পরিচয়পত্র যাচাই করা হয়নি",
+  "Choose an authorized patient above":
+    "উপরে একজন অনুমোদিত রোগী বেছে নিন",
+  "CSS illustration of a phone and fingertip":
+    "ফোন ও আঙুলের CSS চিত্র",
+  "at": "সময়",
+  "ShebaMed demo": "ShebaMed ডেমো",
+  "Upcoming · self-reported": "আসন্ন · রোগীর নিজস্ব তথ্য",
+  "Taken · self-reported": "সেবন করা হয়েছে · রোগীর নিজস্ব তথ্য",
+  "Skipped · self-reported": "বাদ দেওয়া হয়েছে · রোগীর নিজস্ব তথ্য",
+  "Snoozed · self-reported": "পিছিয়ে দেওয়া হয়েছে · রোগীর নিজস্ব তথ্য",
+  "Pending · self-reported": "অপেক্ষমাণ · রোগীর নিজস্ব তথ্য",
+  "Missed · self-reported": "মিস হয়েছে · রোগীর নিজস্ব তথ্য",
+  "self-reported, not verified": "রোগীর নিজস্ব তথ্য, যাচাই করা হয়নি",
+  "Snooze {medicine}": "{medicine}-এর জন্য স্নুজ",
+  "View {medicine} details": "{medicine}-এর বিস্তারিত দেখুন",
+  "Request {id}": "অনুরোধ {id}",
+  "· demo quantity": "· ডেমো পরিমাণ",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;
@@ -1541,6 +1602,17 @@ export function translate(text: string, locale: Locale) {
   const leading = text.match(/^\s*/)?.[0] ?? "";
   const trailing = text.match(/\s*$/)?.[0] ?? "";
   return leading + translated + trailing;
+}
+
+export function translateTemplate(
+  text: string,
+  values: Record<string, string | number>,
+  locale: Locale,
+) {
+  return Object.entries(values).reduce(
+    (result, [key, value]) => result.replaceAll(`{${key}}`, String(value)),
+    translate(text, locale),
+  );
 }
 
 export function LocaleProvider({

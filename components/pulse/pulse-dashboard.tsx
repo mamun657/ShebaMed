@@ -120,8 +120,10 @@ export function PulseModule() {
               <strong className="medical-value">{pulseMeasurementFixtures[0].bpm} BPM</strong>
               <p>
                 Signal quality:{" "}
-                <span className="medical-value">
-                  {pulseMeasurementFixtures[0].signalQuality.replace(/Quality$/, "")}
+                <span>
+                  {pulseMeasurementFixtures[0].signalQuality
+                    .replace(/\s*Quality$/i, "")
+                    .trim()}
                 </span>{" "}
                 quality · synthetic
               </p>

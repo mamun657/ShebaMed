@@ -34,8 +34,8 @@ export function PulseResult({
         <strong className="medical-value">{sample.bpm} <small>BPM</small></strong>
         <span className="badge good">
           Signal quality:{" "}
-          <span className="medical-value">
-            {sample.signalQuality.replace(/Quality$/, "")}
+          <span>
+            {sample.signalQuality.replace(/\s*Quality$/i, "").trim()}
           </span>{" "}
           quality · synthetic
         </span>

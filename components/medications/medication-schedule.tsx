@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { Check, Moon, Sun, Sunrise } from "lucide-react";
-import { Localize } from "@/lib/i18n";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
 import {
   DemoBadge,
   EmptyState,
@@ -35,6 +40,7 @@ export function MedicationSchedule({
   onSnooze: (id: string, minutes: number) => void;
 }) {
   const [selected, setSelected] = useState<string>("All");
+  const { locale } = useI18n();
   const filtered = useMemo(
     () =>
       selected === "All"
@@ -75,7 +81,13 @@ export function MedicationSchedule({
                 <div>
                   <strong>{time}</strong>
                   <small>
-                    {group.length ? `${taken}/${group.length} taken` : "No doses"}
+                    {group.length
+                      ? translateTemplate(
+                          "{taken}/{total} taken",
+                          { taken, total: group.length },
+                          locale,
+                        )
+                      : translate("No doses", locale)}
                   </small>
                 </div>
                 {group.length > 0 && taken === group.length && (

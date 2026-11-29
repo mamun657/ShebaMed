@@ -14,8 +14,9 @@ import {
   type PharmacyFixture,
   type PharmacyOrderFixture,
 } from "@/demo/pharmacy-fixtures";
-import { Localize } from "@/lib/i18n";
+import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import { formatDemoDate } from "@/lib/demo-ui";
+import { pharmacyLocation } from "./pharmacy-card";
 
 const steps = [
   "Prescription",
@@ -45,6 +46,7 @@ export function PharmacyOrderPreview({
   onBrowsePharmacies: () => void;
   initialPharmacy?: PharmacyFixture | null;
 }) {
+  const { locale } = useI18n();
   const [step, setStep] = useState(0);
   const [prescriptionId, setPrescriptionId] = useState(prescriptionFixtures[0].id);
   const [pharmacy, setPharmacy] = useState<PharmacyFixture>(
@@ -131,7 +133,7 @@ export function PharmacyOrderPreview({
                 <Store size={18} />
                 <span>
                   <strong className="medical-value">{item.name}</strong>
-                  <small className="medical-value">{item.area} · {item.distance}</small>
+                  <small>{pharmacyLocation(item, locale)}</small>
                 </span>
                 <small>Fictional</small>
               </button>
@@ -149,10 +151,17 @@ export function PharmacyOrderPreview({
                 {selectedPrescription.medicines.map((medicine, index) => (
                   <tr key={`${medicine.name}-${index}`}>
                     <td className="medical-value">{medicine.name} {medicine.strength}</td>
-                    <td className="medical-value">{medicine.dosage} · {medicine.frequency}</td>
                     <td>
-                      <span className="medical-value">{medicine.durationDays}</span>{" "}
-                      days · demo quantity
+                      {translate(medicine.dosage, locale)} ·{" "}
+                      {translate(medicine.frequency, locale)}
+                    </td>
+                    <td>
+                      {translateTemplate(
+                        "{days} days",
+                        { days: medicine.durationDays },
+                        locale,
+                      )}{" "}
+                      · demo quantity
                     </td>
                   </tr>
                 ))}
@@ -186,7 +195,7 @@ export function PharmacyOrderPreview({
                 ? "demo medicine item"
                 : "demo medicine items"}
             </dd>
-            <dt>Availability</dt><dd className="medical-value">Not connected · placeholder</dd>
+            <dt>Availability</dt><dd>Not connected · placeholder</dd>
             <dt>Payment</dt><dd>Not applicable · no real purchase</dd>
           </dl>
         </div>

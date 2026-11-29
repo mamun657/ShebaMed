@@ -48,7 +48,7 @@ export function PharmacyDirectory({
           >
             <option value="">All areas</option>
             {Array.from(new Set(pharmacyFixtures.map((item) => item.area))).map(
-              (item) => <option className="medical-value" key={item} value={item}>{item}</option>,
+              (item) => <option key={item} value={item}>{item}</option>,
             )}
           </select>
         </label>

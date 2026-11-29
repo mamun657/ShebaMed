@@ -4505,6 +4505,13 @@ th.actions-cell {
 .med-card-actions .button {
   min-height: 44px;
 }
+.med-secondary-dose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .med-action-menu {
   position: relative;
 }
@@ -4858,6 +4865,14 @@ th.actions-cell {
 .med-adherence-stats {
   grid-column: 1 / -1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.med-adherence-history {
+  grid-column: 1 / -1;
+}
+.med-adherence-status .badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .med-chart-grid {
   grid-column: 1 / -1;
@@ -6389,4 +6404,23 @@ th.actions-cell {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 16px;
+}
+@media (min-width: 641px) and (max-width: 650px) {
+  .med-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .med-card-actions .button,
+  .med-secondary-dose-actions > .button,
+  .med-secondary-dose-actions > .med-action-menu,
+  .med-secondary-dose-actions .med-action-menu > .button {
+    width: auto;
+  }
+  .med-secondary-dose-actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: auto;
+    width: auto;
+  }
 }
