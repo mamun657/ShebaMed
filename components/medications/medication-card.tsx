@@ -44,11 +44,14 @@ export function MedicationCard({
     : translate(sourceName, locale);
   const dosage = translate(dose.dosage, locale);
   const frequency = translate(dose.frequency, locale);
-  const duration = translateTemplate(
-    "{days} days",
-    { days: dose.durationDays },
-    locale,
-  );
+  const duration =
+    dose.durationDays === 0
+      ? translate("Ongoing", locale)
+      : translateTemplate(
+          "{days} days",
+          { days: dose.durationDays },
+          locale,
+        );
 
   return (
     <Localize>

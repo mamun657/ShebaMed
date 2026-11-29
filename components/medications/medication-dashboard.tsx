@@ -145,7 +145,8 @@ export function MedicationsModule() {
           ),
       }));
     const includesToday =
-      draft.startDate <= DEMO_TODAY && DEMO_TODAY <= draft.endDate;
+      draft.startDate <= DEMO_TODAY &&
+      (!draft.endDate || DEMO_TODAY <= draft.endDate);
     setPlans((current) => [
       {
         id,
@@ -178,10 +179,9 @@ export function MedicationsModule() {
             time: times[timeOfDay],
             status: "Pending",
           })),
-          durationDays: Math.max(
-            1,
-            planDurationDays(draft.startDate, draft.endDate),
-          ),
+          durationDays: draft.endDate
+            ? Math.max(1, planDurationDays(draft.startDate, draft.endDate))
+            : 0,
           source: `Demo plan · ${draft.name}`,
           instructions: draft.instructions ?? "",
         }),
@@ -291,7 +291,10 @@ export function MedicationsModule() {
                     <StatusBadge status={plan.status} />
                   </div>
                   <p className="medical-value">
-                    {formatDemoDate(plan.startDate)} — {formatDemoDate(plan.endDate)}
+                    {formatDemoDate(plan.startDate)} —{" "}
+                    {plan.endDate
+                      ? formatDemoDate(plan.endDate)
+                      : translate("No end date", locale)}
                   </p>
                   <p>
                     <span className="medical-value">{plan.medicineCount}</span>{" "}
