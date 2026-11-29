@@ -9,6 +9,7 @@ import {
   getNextMedicationDose,
   isSlotBookable,
   nextOrderStatus,
+  occupiedSlots,
   planDurationDays,
   validateMedicationPlan,
   type MedicationPlanDraft,
@@ -179,6 +180,62 @@ describe("isSlotBookable", () => {
   it("rejects a booked time without regard to case or whitespace", () => {
     expect(isSlotBookable("11:00 AM", [" 11:00 am "])).toBe(false);
     expect(isSlotBookable("10:00 AM", ["11:00 AM"])).toBe(true);
+  });
+});
+
+describe("occupiedSlots", () => {
+  it("combines static and active appointments, excluding cancelled or selected appointments", () => {
+    const doctor = doctorFixtures[0];
+    const activeAppointment = {
+      ...appointmentFixtures[0],
+      date: "2026-12-02",
+      time: "10:00 AM",
+      status: "Confirmed" as const,
+    };
+    const otherDoctorAppointment = {
+      ...appointmentFixtures[1],
+      date: "2026-12-02",
+      time: "2:00 PM",
+    };
+    const cancelledAppointment = {
+      ...appointmentFixtures[2],
+      doctorId: doctor.id,
+      date: "2026-12-02",
+      time: "3:00 PM",
+      status: "Cancelled" as const,
+    };
+    const otherActiveAppointment = {
+      ...appointmentFixtures[2],
+      id: "demo-appointment-same-day",
+      doctorId: doctor.id,
+      date: "2026-12-02",
+      time: "5:00 PM",
+      status: "Pending" as const,
+    };
+    const appointments = [
+      activeAppointment,
+      otherDoctorAppointment,
+      cancelledAppointment,
+      otherActiveAppointment,
+    ];
+    const occupied = occupiedSlots(doctor, "2026-12-02", appointments);
+
+    expect(occupied).toEqual(
+      expect.arrayContaining(["11:00 AM", "10:00 AM", "5:00 PM"]),
+    );
+    expect(occupied).not.toContain("2:00 PM");
+    expect(occupied).not.toContain("3:00 PM");
+    expect(
+      occupiedSlots(
+        doctor,
+        "2026-12-02",
+        appointments,
+        activeAppointment.id,
+      ),
+    ).not.toContain("10:00 AM");
+    expect(occupiedSlots(doctor, "2026-12-03", appointments)).not.toContain(
+      "10:00 AM",
+    );
   });
 });
 

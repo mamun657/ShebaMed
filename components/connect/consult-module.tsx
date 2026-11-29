@@ -63,6 +63,7 @@ export function ConsultModule() {
           </div>
           <AppointmentBooking
             doctor={selectedDoctor}
+            appointments={appointments}
             onComplete={addAppointment}
             onCancel={() => {
               setSelectedDoctor(null);

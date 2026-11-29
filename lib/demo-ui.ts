@@ -1,4 +1,5 @@
 import type { DoctorFixture } from "../demo/doctor-fixtures";
+import type { AppointmentFixture } from "../demo/appointment-fixtures";
 import type {
   MedicationDoseFixture,
   MedicationFixture,
@@ -246,6 +247,29 @@ export function isSlotBookable(slot: string, bookedSlots: string[]): boolean {
   return !bookedSlots.some(
     (booked) => normalized(booked) === normalized(slot),
   );
+}
+
+export function occupiedSlots(
+  doctor: DoctorFixture,
+  date: string,
+  appointments: AppointmentFixture[],
+  excludeAppointmentId?: string,
+): string[] {
+  const slots = new Map<string, string>();
+  for (const slot of doctor.bookedSlots) {
+    slots.set(normalized(slot), slot);
+  }
+  for (const appointment of appointments) {
+    if (
+      appointment.doctorId === doctor.id &&
+      appointment.date === date &&
+      appointment.status !== "Cancelled" &&
+      appointment.id !== excludeAppointmentId
+    ) {
+      slots.set(normalized(appointment.time), appointment.time);
+    }
+  }
+  return [...slots.values()];
 }
 
 export function filterDoctors<T extends DoctorFixture>(

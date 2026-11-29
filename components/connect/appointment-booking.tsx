@@ -10,6 +10,7 @@ import {
   formatDemoDate,
   formatDemoDateTime,
   isSlotBookable,
+  occupiedSlots,
 } from "@/lib/demo-ui";
 import { Localize, translateTemplate, useI18n } from "@/lib/i18n";
 
@@ -26,10 +27,12 @@ const steps = [
 
 export function AppointmentBooking({
   doctor,
+  appointments,
   onComplete,
   onCancel,
 }: {
   doctor: DoctorFixture;
+  appointments: AppointmentFixture[];
   onComplete: (appointment: AppointmentFixture) => void;
   onCancel: () => void;
 }) {
@@ -44,6 +47,7 @@ export function AppointmentBooking({
   const [created, setCreated] = useState<AppointmentFixture | null>(null);
   const dateLabel = date ? formatDemoDate(date) : "";
   const dateTimeLabel = date && slot ? formatDemoDateTime(date, slot) : dateLabel;
+  const bookedSlots = occupiedSlots(doctor, date, appointments);
 
   function continueStep() {
     if (step === 2) {
@@ -159,7 +163,7 @@ export function AppointmentBooking({
             <legend>Available time slots · synthetic</legend>
             <div>
               {doctor.slots.map((time) => {
-                const bookable = isSlotBookable(time, doctor.bookedSlots);
+                const bookable = isSlotBookable(time, bookedSlots);
                 return (
                   <button
                     type="button"

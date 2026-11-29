@@ -15,7 +15,11 @@ import {
   type AppointmentFixture,
 } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
-import { formatDemoDateTime, isSlotBookable } from "@/lib/demo-ui";
+import {
+  formatDemoDateTime,
+  isSlotBookable,
+  occupiedSlots,
+} from "@/lib/demo-ui";
 import { ConsultationSummary } from "./consultation-summary";
 import { VideoConsultationPreview } from "./video-consultation-preview";
 import { Localize } from "@/lib/i18n";
@@ -40,6 +44,18 @@ export function AppointmentList({
     useState<AppointmentFixture | null>(null);
   const [rescheduleSlot, setRescheduleSlot] = useState("");
   const [activeCall, setActiveCall] = useState<AppointmentFixture | null>(null);
+  const rescheduleDoctor = doctorFixtures.find(
+    (doctor) => doctor.id === rescheduleAppointment?.doctorId,
+  );
+  const occupiedRescheduleSlots =
+    rescheduleDoctor && rescheduleAppointment
+      ? occupiedSlots(
+          rescheduleDoctor,
+          rescheduleAppointment.date,
+          appointments,
+          rescheduleAppointment.id,
+        )
+      : [];
 
   const filtered = useMemo(() => {
     if (selectedTab === "past") {
@@ -206,15 +222,8 @@ export function AppointmentList({
       >
         <p>Select an available fictional time slot.</p>
         <div className="connect-slot-choice">
-          {doctorFixtures
-            .find((doctor) => doctor.id === rescheduleAppointment?.doctorId)
-            ?.slots.map((slot) => {
-              const doctor = doctorFixtures.find(
-                (item) => item.id === rescheduleAppointment?.doctorId,
-              );
-              const available = doctor
-                ? isSlotBookable(slot, doctor.bookedSlots)
-                : false;
+          {rescheduleDoctor?.slots.map((slot) => {
+              const available = isSlotBookable(slot, occupiedRescheduleSlots);
               return (
                 <button
                   type="button"
