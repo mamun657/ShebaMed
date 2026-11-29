@@ -53,7 +53,13 @@ export interface MedicationPlanFixture {
   endDate: string;
   instructions: string;
   medicineCount: number;
-  medicines: Array<{ name: string; times: MedicationTime[] }>;
+  medicines: Array<{
+    name: string;
+    strength: string;
+    dosage: string;
+    frequency: string;
+    times: MedicationTime[];
+  }>;
   status: "Active" | "Completed";
 }
 
@@ -227,9 +233,27 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
     instructions: "Example treatment plan for interface preview only.",
     medicineCount: 3,
     medicines: [
-      { name: "Amlodipine", times: ["Morning"] },
-      { name: "Metformin", times: ["Morning", "Night"] },
-      { name: "Atorvastatin", times: ["Night"] },
+      {
+        name: "Amlodipine",
+        strength: "5 mg",
+        dosage: "1 tablet",
+        frequency: "Once daily",
+        times: ["Morning"],
+      },
+      {
+        name: "Metformin",
+        strength: "500 mg",
+        dosage: "1 tablet",
+        frequency: "Twice daily",
+        times: ["Morning", "Night"],
+      },
+      {
+        name: "Atorvastatin",
+        strength: "10 mg",
+        dosage: "1 tablet",
+        frequency: "Once daily",
+        times: ["Night"],
+      },
     ],
     status: "Active",
   },
@@ -240,7 +264,15 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
     endDate: "2026-10-15",
     instructions: "Fictional sample plan.",
     medicineCount: 1,
-    medicines: [{ name: "Pantoprazole", times: ["Morning"] }],
+    medicines: [
+      {
+        name: "Pantoprazole",
+        strength: "40 mg",
+        dosage: "1 tablet",
+        frequency: "Once daily",
+        times: ["Morning"],
+      },
+    ],
     status: "Completed",
   },
 ];

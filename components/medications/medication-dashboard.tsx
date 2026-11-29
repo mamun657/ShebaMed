@@ -132,6 +132,9 @@ export function MedicationsModule() {
         medicineCount: draft.medicines.length,
         medicines: draft.medicines.map((medicine) => ({
           name: medicine.name,
+          strength: medicine.strength,
+          dosage: medicine.dosage,
+          frequency: medicine.frequency,
           times: (Object.keys(medicine.times) as Array<
             keyof MedicationPlanMedicineDraft["times"]
           >)
@@ -277,6 +280,10 @@ export function MedicationsModule() {
                         <li key={medicine.name}>
                           <span className="medical-value">{medicine.name}</span>
                           {" · "}
+                          <span className="medical-value">{medicine.strength}</span>
+                          {" · "}
+                          {translate(medicine.dosage, locale)} ·{" "}
+                          {translate(medicine.frequency, locale)} ·{" "}
                           {medicine.times
                             .map((time) => translate(time, locale))
                             .join(", ")}
