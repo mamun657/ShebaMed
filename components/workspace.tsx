@@ -30,11 +30,27 @@ import {
   RotateCcw,
   Stethoscope,
   Pill,
+  HeartPulse,
+  CalendarDays,
+  Video,
+  Store,
+  ShoppingBag,
+  Boxes,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { Button } from "./ui/button";
 import { api } from "./auth-form";
 import { AiAssistant } from "./ai-assistant";
+import { MedicationsModule } from "./medications/medication-dashboard";
+import { PulseModule } from "./pulse/pulse-dashboard";
+import { ConsultModule } from "./connect/consult-module";
+import {
+  DoctorAppointments,
+  DoctorConsultations,
+} from "./connect/doctor-workspace-demo";
+import { PharmacyModule } from "./pharmacy/pharmacy-module";
+import { PharmacyOrders } from "./pharmacy/pharmacy-dashboard";
+import { PharmacyInventory } from "./pharmacy/pharmacy-inventory";
 import {
   DocumentDetail,
   displayTitle,
@@ -143,6 +159,10 @@ const patientNav: [string, string, typeof FileText][] = [
   ["My medical records", "records", FolderHeart],
   ["Upload document", "records/upload", UploadCloud],
   ["Medical timeline", "timeline", Clock3],
+  ["Medications & Reminders", "medications", Pill],
+  ["Pulse monitoring", "pulse", HeartPulse],
+  ["Consult doctor", "consult", Stethoscope],
+  ["Pharmacy", "pharmacy", Store],
   ["AI medical assistant", "ai-assistant", MessageSquare],
   ["Doctor access", "doctor-access", ShieldCheck],
   ["Doctor-added records", "doctor-records", ClipboardList],
@@ -156,6 +176,8 @@ const doctorNav: [string, string, typeof FileText][] = [
   ["Medical history", "history", Clock3],
   ["AI clinical memory", "ai-assistant", MessageSquare],
   ["Outpatient encounters", "encounters", ClipboardList],
+  ["Appointments", "appointments", CalendarDays],
+  ["Consultations", "consultations", Video],
   ["Upload records", "upload", UploadCloud],
   ["Profile", "profile", UserRound],
   ["Settings", "settings", Settings],
@@ -169,6 +191,8 @@ const pharmacyNav: [string, string, typeof FileText][] = [
   ["Upload Records", "upload", UploadCloud],
   ["Pharmacy Encounters", "encounters", ClipboardList],
   ["Medicine Dispensing Records", "dispensing", Pill],
+  ["Orders & Requests", "orders", ShoppingBag],
+  ["Medicine Availability", "inventory", Boxes],
   ["Profile", "profile", UserRound],
   ["Settings", "settings", Settings],
 ];
@@ -231,6 +255,12 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
     [openedRecord, setOpenedRecord] = useState<RecordItem | null>(null),
     [profile, setProfile] = useState<PharmacyProfile>({});
   const section = path[0] || "dashboard";
+  const isNewDemoSection =
+    (role === "patient" &&
+      ["medications", "pulse", "consult", "pharmacy"].includes(section)) ||
+    (role === "doctor" &&
+      ["appointments", "consultations"].includes(section)) ||
+    (role === "pharmacy" && ["orders", "inventory"].includes(section));
   const nav =
     role === "patient"
       ? patientNav
@@ -671,7 +701,23 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                   : title}
               </h1>
               <p>
-                {role === "patient"
+                {role === "patient" && section === "medications"
+                  ? "Manage medicines, reminders, and adherence in a local demo."
+                  : role === "patient" && section === "pulse"
+                    ? "Explore a simulated wellness experience. No camera or sensor is used."
+                    : role === "patient" && section === "consult"
+                      ? "Find fictional clinicians and preview appointment booking."
+                      : role === "patient" && section === "pharmacy"
+                        ? "Explore fictional pharmacies and preview medicine requests."
+                        : role === "doctor" && section === "appointments"
+                          ? "Review fictional appointments and manage preview availability."
+                          : role === "doctor" && section === "consultations"
+                            ? "Preview telehealth visits and prescription workflows with synthetic data."
+                            : role === "pharmacy" && section === "orders"
+                              ? "Manage synthetic requests and order previews."
+                              : role === "pharmacy" && section === "inventory"
+                                ? "Preview generic medicine availability using synthetic stock."
+                                : role === "patient"
                   ? "A clearer picture of your medical history, all in one place."
                   : role === "doctor"
                     ? "Patient-authorized records and outpatient care."
@@ -712,27 +758,29 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                         access is available only after admin approval.
                       </div>
                     )}
-                    <div className="patient-selector">
-                      <label>
-                        {role === "pharmacy"
-                          ? "Authorized patient workspace"
-                          : "Patient workspace"}
-                        <select
-                          value={patientId}
-                          onChange={(e) => setPatientId(e.target.value)}
-                        >
-                          <option value="">Choose an authorized patient</option>
-                          {Array.from(
-                            new Set(activeGrants.map((g) => g.patientId)),
-                          ).map((id) => (
-                            <option key={id} value={id}>
-                              Patient {id.slice(-8)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <span>Only active grants are listed.</span>
-                    </div>
+                    {!isNewDemoSection && (
+                      <div className="patient-selector">
+                        <label>
+                          {role === "pharmacy"
+                            ? "Authorized patient workspace"
+                            : "Patient workspace"}
+                          <select
+                            value={patientId}
+                            onChange={(e) => setPatientId(e.target.value)}
+                          >
+                            <option value="">Choose an authorized patient</option>
+                            {Array.from(
+                              new Set(activeGrants.map((g) => g.patientId)),
+                            ).map((id) => (
+                              <option key={id} value={id}>
+                                Patient {id.slice(-8)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <span>Only active grants are listed.</span>
+                      </div>
+                    )}
                   </>
                 )}
                 {role === "admin" &&
@@ -742,6 +790,22 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                     user={user}
                     onError={setError}
                   />
+                ) : role === "patient" && section === "medications" ? (
+                  <MedicationsModule />
+                ) : role === "patient" && section === "pulse" ? (
+                  <PulseModule />
+                ) : role === "patient" && section === "consult" ? (
+                  <ConsultModule />
+                ) : role === "patient" && section === "pharmacy" ? (
+                  <PharmacyModule />
+                ) : role === "doctor" && section === "appointments" ? (
+                  <DoctorAppointments />
+                ) : role === "doctor" && section === "consultations" ? (
+                  <DoctorConsultations />
+                ) : role === "pharmacy" && section === "orders" ? (
+                  <PharmacyOrders />
+                ) : role === "pharmacy" && section === "inventory" ? (
+                  <PharmacyInventory />
                 ) : section === "settings" ? (
                   <div className="panel narrow-panel">
                     <h2>Account security</h2>
