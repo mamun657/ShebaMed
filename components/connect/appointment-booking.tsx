@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoBadge, Stepper } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
+import { demoDate, DEMO_TODAY } from "@/demo/demo-clock";
 import type { ConsultationMode, DoctorFixture } from "@/demo/doctor-fixtures";
 import {
   formatDemoDate,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/demo-ui";
 import { Localize, translateTemplate, useI18n } from "@/lib/i18n";
 
-const MIN_BOOKING_DATE = "2026-11-29";
+const MIN_BOOKING_DATE = DEMO_TODAY;
 const steps = [
   "Doctor",
   "Mode",
@@ -39,7 +40,7 @@ export function AppointmentBooking({
   const { locale } = useI18n();
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<ConsultationMode>("Video");
-  const [date, setDate] = useState("2026-12-03");
+  const [date, setDate] = useState(demoDate(4));
   const [slot, setSlot] = useState("");
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");

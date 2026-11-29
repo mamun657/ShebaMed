@@ -18,11 +18,18 @@ import {
 import { doctorFixtures } from "../demo/doctor-fixtures";
 import {
   medicationFixtures,
+  medicationPlanFixtures,
   weeklyMedicationHistoryFixtures,
 } from "../demo/medication-fixtures";
 import { pharmacyFixtures } from "../demo/pharmacy-fixtures";
 import { pulseMeasurementFixtures } from "../demo/pulse-fixtures";
 import { appointmentFixtures } from "../demo/appointment-fixtures";
+import {
+  addDaysIso,
+  DEMO_TODAY,
+  toLocalIsoDate,
+  weekdayShort,
+} from "../demo/demo-clock";
 
 const validPlan: MedicationPlanDraft = {
   name: "Morning plan",
@@ -39,6 +46,22 @@ const validPlan: MedicationPlanDraft = {
   ],
 };
 
+describe("demo clock", () => {
+  it("formats local calendar dates without UTC shifting", () => {
+    expect(toLocalIsoDate(new Date(2026, 0, 1, 0, 30))).toBe("2026-01-01");
+  });
+
+  it("adds days using calendar arithmetic across year and leap-day boundaries", () => {
+    expect(addDaysIso("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDaysIso("2028-02-28", 1)).toBe("2028-02-29");
+    expect(addDaysIso("2026-03-01", -1)).toBe("2026-02-28");
+  });
+
+  it("returns weekday labels from UTC calendar dates", () => {
+    expect(weekdayShort("2026-11-29")).toBe("Sun");
+  });
+});
+
 describe("demo date formatting", () => {
   it("formats dates and date-times using the English day-month-year style", () => {
     expect(formatDemoDate("2026-12-02")).toBe("2 Dec 2026");
@@ -52,6 +75,25 @@ describe("demo date formatting", () => {
 });
 
 describe("synthetic demo fixtures", () => {
+  it("keeps appointments and plan dates relative to today", () => {
+    const activeAppointments = appointmentFixtures.filter(
+      (appointment) =>
+        appointment.status !== "Completed" &&
+        appointment.status !== "Cancelled",
+    );
+    const pastAppointment = appointmentFixtures.find(
+      (appointment) => appointment.status === "Completed",
+    );
+    const wellnessPlan = medicationPlanFixtures[0];
+
+    expect(activeAppointments.every(({ date }) => date >= DEMO_TODAY)).toBe(true);
+    expect(
+      pastAppointment !== undefined && pastAppointment.date < DEMO_TODAY,
+    ).toBe(true);
+    expect(wellnessPlan.startDate <= DEMO_TODAY).toBe(true);
+    expect(DEMO_TODAY <= wellnessPlan.endDate).toBe(true);
+  });
+
   it("uses clearly fictional profiles and common generic medicines", () => {
     expect(doctorFixtures.every((doctor) => doctor.fictional)).toBe(true);
     expect(pharmacyFixtures.every((pharmacy) => pharmacy.fictional)).toBe(true);

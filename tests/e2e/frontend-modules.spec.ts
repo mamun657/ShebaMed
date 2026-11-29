@@ -1,5 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 
+function localIsoDate(offsetDays = 0): string {
+  const today = new Date();
+  const date = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() + offsetDays,
+  );
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 async function signInThroughUi(
   page: Page,
   phone: string,
@@ -67,8 +80,8 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
   await page.getByRole("button", { name: "Save plan" }).click();
   await expect(page.getByText("Plan name is required.")).toBeVisible();
   await page.getByLabel("Plan name").fill("Synthetic morning plan");
-  await page.getByLabel("Start date").fill("2026-11-29");
-  await page.getByLabel("End date").fill("2026-12-29");
+  await page.getByLabel("Start date").fill(localIsoDate());
+  await page.getByLabel("End date").fill(localIsoDate(30));
   await page.getByLabel("Medicine name").fill("Amlodipine");
   await page.getByLabel("Strength").fill("5 mg");
   await page.getByLabel("Dosage").fill("1 tablet");

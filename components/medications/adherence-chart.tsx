@@ -1,9 +1,19 @@
 import { BarChart, LineChart } from "@/components/ui/charts";
 import { DemoBadge, StatCard, StatusBadge } from "@/components/ui/demo-kit";
-import { Localize, translate, useI18n } from "@/lib/i18n";
-import { weeklyMedicationHistoryFixtures } from "@/demo/medication-fixtures";
+import {
+  Localize,
+  translate,
+  translateTemplate,
+  useI18n,
+} from "@/lib/i18n";
+import {
+  DEMO_TODAY,
+  medicationPlanFixtures,
+  weeklyMedicationHistoryFixtures,
+} from "@/demo/medication-fixtures";
 import {
   adherenceSummary,
+  planDurationDays,
   type AdherenceSummary,
   type ScheduledMedicationDose,
 } from "@/lib/demo-ui";
@@ -16,6 +26,13 @@ export function AdherenceChart({
   summary: AdherenceSummary;
 }) {
   const { locale } = useI18n();
+  const plan = medicationPlanFixtures[0];
+  const totalDays = planDurationDays(plan.startDate, plan.endDate);
+  const elapsedDays = Math.max(
+    0,
+    Math.min(totalDays, planDurationDays(plan.startDate, DEMO_TODAY) + 1),
+  );
+  const progress = totalDays > 0 ? Math.round((elapsedDays / totalDays) * 100) : 0;
   const weekly = [
     ...weeklyMedicationHistoryFixtures.map((day) => ({
       label: day.day,
@@ -103,10 +120,16 @@ export function AdherenceChart({
             <h2>Treatment progress</h2>
             <p className="medical-value">Daily wellness plan · fictional</p>
           </div>
-          <strong className="medical-value">Day 19 of 30</strong>
+          <strong className="medical-value">
+            {translateTemplate(
+              "Day {day} of {total}",
+              { day: elapsedDays, total: totalDays },
+              locale,
+            )}
+          </strong>
         </div>
-        <progress value={63} max={100} aria-label="Treatment plan progress">
-          <span className="medical-value">63%</span>
+        <progress value={progress} max={100} aria-label="Treatment plan progress">
+          <span className="medical-value">{progress}%</span>
         </progress>
         <p>Progress display is illustrative and does not indicate clinical outcomes.</p>
       </article>

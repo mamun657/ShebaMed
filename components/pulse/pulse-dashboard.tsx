@@ -11,6 +11,7 @@ import {
 import { LineChart } from "@/components/ui/charts";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 import { formatDemoDateTime } from "@/lib/demo-ui";
+import { demoDate, weekdayShort } from "@/demo/demo-clock";
 import { pulseMeasurementFixtures, pulseWeeklyTrend } from "@/demo/pulse-fixtures";
 import { DeviceCheck } from "./device-check";
 import { MeasurementGuide } from "./measurement-guide";
@@ -138,7 +139,7 @@ export function PulseModule() {
               </div>
               <LineChart
                 data={pulseWeeklyTrend.map((value, index) => ({
-                  label: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index],
+                  label: weekdayShort(demoDate(index - 6)),
                   value,
                 }))}
                 label="Weekly pulse trend, synthetic demo data"

@@ -8,10 +8,11 @@ import {
   pulseMeasurementFixtures,
   pulseWeeklyTrend,
 } from "@/demo/pulse-fixtures";
+import { demoDate, weekdayShort } from "@/demo/demo-clock";
 import { formatDemoDate, formatDemoDateTime } from "@/lib/demo-ui";
 
 const weeklyData = pulseWeeklyTrend.map((value, index) => ({
-  label: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index],
+  label: weekdayShort(demoDate(index - 6)),
   value,
 }));
 const monthlyData = [74, 77, 72, 78].map((value, index) => ({

@@ -963,7 +963,7 @@ const translations = {
   "Daily wellness plan · fictional": "দৈনিক সুস্থতার পরিকল্পনা · কাল্পনিক",
   "Date & time": "তারিখ ও সময়",
   "Date and time": "তারিখ ও সময়",
-  "Day 19 of 30": "৩০ দিনের মধ্যে ১৯তম দিন",
+  "Day {day} of {total}": "মোট {total} দিনের {day}তম দিন",
   "Demo Mode": "ডেমো মোড",
   "Demo Mode: simulated signal — camera is not used":
     "ডেমো মোড: সিমুলেটেড সংকেত — ক্যামেরা ব্যবহার করা হয় না",

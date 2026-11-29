@@ -1,5 +1,17 @@
+export type WeekdayShort =
+  | "Mon"
+  | "Tue"
+  | "Wed"
+  | "Thu"
+  | "Fri"
+  | "Sat"
+  | "Sun";
+
 function formatIsoDate(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 export function toLocalIsoDate(date = new Date()): string {
@@ -9,14 +21,17 @@ export function toLocalIsoDate(date = new Date()): string {
 export function addDaysIso(iso: string, days: number): string {
   const [year, month, day] = iso.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+  const nextYear = date.getUTCFullYear();
+  const nextMonth = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const nextDay = String(date.getUTCDate()).padStart(2, "0");
+  return `${nextYear}-${nextMonth}-${nextDay}`;
 }
 
-export function weekdayShort(
-  iso: string,
-): "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun" {
-  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
-  return weekdays[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+export function weekdayShort(iso: string): WeekdayShort {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${iso}T00:00:00Z`)) as WeekdayShort;
 }
 
 export const DEMO_TODAY = toLocalIsoDate();

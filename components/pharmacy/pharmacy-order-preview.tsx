@@ -14,6 +14,7 @@ import {
   type PharmacyFixture,
   type PharmacyOrderFixture,
 } from "@/demo/pharmacy-fixtures";
+import { DEMO_TODAY } from "@/demo/demo-clock";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import { formatDemoDate } from "@/lib/demo-ui";
 import { pharmacyLocation } from "./pharmacy-card";
@@ -67,7 +68,7 @@ export function PharmacyOrderPreview({
       pharmacyId: pharmacy.id,
       pharmacyName: pharmacy.name,
       patientName: "Fictional patient",
-      date: new Date().toISOString().slice(0, 10),
+      date: DEMO_TODAY,
       status: "Requested",
       medicines: selectedPrescription.medicines.map((medicine) => ({
         name: medicine.name,

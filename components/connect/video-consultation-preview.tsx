@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
+import { demoDate } from "@/demo/demo-clock";
 import { ConsultationSummary } from "./consultation-summary";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 import { formatDemoDateTime } from "@/lib/demo-ui";
@@ -44,7 +45,7 @@ export function VideoConsultationPreview({
       doctorId: doctorFixtures[0].id,
       doctorName: doctorFixtures[0].name,
       specialty: doctorFixtures[0].specialty,
-      date: "2026-12-02",
+      date: demoDate(3),
       time: "10:00 AM",
       mode: "Video",
       reason: "Routine follow-up (fictional)",
