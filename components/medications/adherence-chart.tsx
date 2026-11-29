@@ -27,7 +27,7 @@ export function AdherenceChart({
 }) {
   const { locale } = useI18n();
   const plan = medicationPlanFixtures[0];
-  const totalDays = planDurationDays(plan.startDate, plan.endDate);
+  const totalDays = planDurationDays(plan.startDate, plan.endDate) + 1;
   const elapsedDays = Math.max(
     0,
     Math.min(totalDays, planDurationDays(plan.startDate, DEMO_TODAY) + 1),
