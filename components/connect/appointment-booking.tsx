@@ -11,8 +11,9 @@ import {
   formatDemoDateTime,
   isSlotBookable,
 } from "@/lib/demo-ui";
-import { Localize } from "@/lib/i18n";
+import { Localize, translateTemplate, useI18n } from "@/lib/i18n";
 
+const MIN_BOOKING_DATE = "2026-11-29";
 const steps = [
   "Doctor",
   "Mode",
@@ -32,17 +33,36 @@ export function AppointmentBooking({
   onComplete: (appointment: AppointmentFixture) => void;
   onCancel: () => void;
 }) {
+  const { locale } = useI18n();
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<ConsultationMode>("Video");
   const [date, setDate] = useState("2026-12-03");
   const [slot, setSlot] = useState("");
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
+  const [dateError, setDateError] = useState("");
   const [created, setCreated] = useState<AppointmentFixture | null>(null);
   const dateLabel = date ? formatDemoDate(date) : "";
   const dateTimeLabel = date && slot ? formatDemoDateTime(date, slot) : dateLabel;
 
   function continueStep() {
+    if (step === 2) {
+      if (
+        !date ||
+        !Number.isFinite(Date.parse(`${date}T00:00:00Z`)) ||
+        date < MIN_BOOKING_DATE
+      ) {
+        setDateError(
+          translateTemplate(
+            "Choose a date on or after {date}.",
+            { date: formatDemoDate(MIN_BOOKING_DATE) },
+            locale,
+          ),
+        );
+        return;
+      }
+      setDateError("");
+    }
     if (step === 3 && !slot) return;
     if (step === 4) {
       if (reason.trim().length < 5) {
@@ -118,10 +138,20 @@ export function AppointmentBooking({
             Choose appointment date
             <input
               type="date"
-              min="2026-11-29"
+              min={MIN_BOOKING_DATE}
               value={date}
-              onChange={(event) => setDate(event.target.value)}
+              aria-invalid={Boolean(dateError)}
+              aria-describedby={dateError ? "connect-date-error" : undefined}
+              onChange={(event) => {
+                setDate(event.target.value);
+                setDateError("");
+              }}
             />
+            {dateError && (
+              <small id="connect-date-error" className="med-field-error">
+                {dateError}
+              </small>
+            )}
           </label>
         )}
         {step === 3 && (

@@ -1573,6 +1573,8 @@ const translations = {
   "Prescription preview — not issued":
     "প্রেসক্রিপশন প্রিভিউ — ইস্যু করা হয়নি",
   "Start new draft": "নতুন খসড়া শুরু করুন",
+  "Choose a date on or after {date}.":
+    "{date} বা তার পরের তারিখ বেছে নিন।",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;
