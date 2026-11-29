@@ -14,9 +14,8 @@ async function signInThroughUi(
 
 async function openNav(page: Page, name: string) {
   const link = page.getByRole("link", { name, exact: true });
-  if (!(await link.isVisible())) {
-    await page.getByRole("button", { name: "Toggle menu" }).click();
-  }
+  const toggle = page.getByRole("button", { name: "Toggle menu" });
+  if (await toggle.isVisible()) await toggle.click();
   await expect(link).toBeVisible();
   await link.click();
 }
