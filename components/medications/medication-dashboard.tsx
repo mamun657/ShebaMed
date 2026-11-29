@@ -107,11 +107,18 @@ export function MedicationsModule() {
     strength: string;
     dosage: string;
     frequency: string;
+    times?: MedicationTime[];
   }) {
     const initialMedicine: MedicationPlanMedicineDraft | undefined = medicine
       ? {
           ...medicine,
-          times: timesFromFrequency(medicine.frequency),
+          times: medicine.times?.length
+            ? {
+                morning: medicine.times.includes("Morning"),
+                afternoon: medicine.times.includes("Afternoon"),
+                night: medicine.times.includes("Night"),
+              }
+            : timesFromFrequency(medicine.frequency),
         }
       : undefined;
     setInitialDraft(
@@ -376,6 +383,7 @@ export function MedicationsModule() {
                 strength: medicine.strength,
                 dosage: medicine.dosage,
                 frequency: medicine.frequency,
+                times: medicine.times,
               })
             }
           />

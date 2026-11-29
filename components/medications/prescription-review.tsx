@@ -5,7 +5,10 @@ import { Check, Pencil, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoBadge, StatusBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
-import { prescriptionFixtures } from "@/demo/medication-fixtures";
+import {
+  prescriptionFixtures,
+  type MedicationTime,
+} from "@/demo/medication-fixtures";
 import { formatDemoDate } from "@/lib/demo-ui";
 
 interface ExtractedMedicine {
@@ -14,6 +17,7 @@ interface ExtractedMedicine {
   strength: string;
   dosage: string;
   frequency: string;
+  times: MedicationTime[];
   durationDays: number;
   verified: boolean;
 }
