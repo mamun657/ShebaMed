@@ -63,6 +63,8 @@ export interface MedicationPlanFixture {
   status: "Active" | "Completed";
 }
 
+export const DEMO_TODAY = "2026-11-29";
+
 export const medicationFixtures: MedicationFixture[] = [
   {
     id: "demo-med-amlodipine",

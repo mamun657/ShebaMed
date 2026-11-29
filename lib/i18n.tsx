@@ -1577,6 +1577,11 @@ const translations = {
     "{date} বা তার পরের তারিখ বেছে নিন।",
   "Appointment details": "অ্যাপয়েন্টমেন্টের বিস্তারিত",
   "Fictional patient": "কাল্পনিক রোগী",
+  "Demo plan": "ডেমো পরিকল্পনা",
+  "Plan saved and added to today's schedule.":
+    "পরিকল্পনাটি সংরক্ষণ করে আজকের সময়সূচিতে যোগ করা হয়েছে।",
+  "Plan saved; it starts on {date}.":
+    "পরিকল্পনাটি সংরক্ষণ করা হয়েছে; এটি {date} তারিখে শুরু হবে।",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;

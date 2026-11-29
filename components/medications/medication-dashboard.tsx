@@ -20,15 +20,18 @@ import {
   medicationFixtures,
   medicationPlanFixtures,
   weeklyMedicationHistoryFixtures,
+  DEMO_TODAY,
   type MedicationFixture,
   type MedicationPlanFixture,
   type MedicationStatus,
+  type MedicationTime,
 } from "@/demo/medication-fixtures";
 import {
   adherenceSummary,
   formatDemoDate,
   getDailyMedicationDoses,
   getNextMedicationDose,
+  planDurationDays,
   timesFromFrequency,
   type MedicationPlanDraft,
   type MedicationPlanMedicineDraft,
@@ -123,6 +126,26 @@ export function MedicationsModule() {
 
   function savePlan(draft: MedicationPlanDraft) {
     const id = `demo-plan-${Date.now()}`;
+    const planMedicines: MedicationPlanFixture["medicines"] =
+      draft.medicines.map((medicine) => ({
+        name: medicine.name,
+        strength: medicine.strength,
+        dosage: medicine.dosage,
+        frequency: medicine.frequency,
+        times: (Object.keys(medicine.times) as Array<
+          keyof MedicationPlanMedicineDraft["times"]
+        >)
+          .filter((time) => medicine.times[time])
+          .map((time) =>
+            time === "morning"
+              ? "Morning"
+              : time === "afternoon"
+                ? "Afternoon"
+                : "Night",
+          ),
+      }));
+    const includesToday =
+      draft.startDate <= DEMO_TODAY && DEMO_TODAY <= draft.endDate;
     setPlans((current) => [
       {
         id,
@@ -131,30 +154,53 @@ export function MedicationsModule() {
         endDate: draft.endDate,
         instructions: draft.instructions ?? "",
         medicineCount: draft.medicines.length,
-        medicines: draft.medicines.map((medicine) => ({
-          name: medicine.name,
-          strength: medicine.strength,
-          dosage: medicine.dosage,
-          frequency: medicine.frequency,
-          times: (Object.keys(medicine.times) as Array<
-            keyof MedicationPlanMedicineDraft["times"]
-          >)
-            .filter((time) => medicine.times[time])
-            .map((time) =>
-              time === "morning"
-                ? "Morning"
-                : time === "afternoon"
-                  ? "Afternoon"
-                  : "Night",
-            ),
-        })),
+        medicines: planMedicines,
         status: "Active",
       },
       ...current,
     ]);
+    if (includesToday) {
+      const times: Record<MedicationTime, string> = {
+        Morning: "8:00 AM",
+        Afternoon: "2:00 PM",
+        Night: "9:00 PM",
+      };
+      const scheduledMedications: MedicationFixture[] = draft.medicines.map(
+        (medicine, medicineIndex) => ({
+          id: `${id}-medicine-${medicineIndex + 1}`,
+          name: medicine.name,
+          strength: medicine.strength,
+          dosage: medicine.dosage,
+          frequency: medicine.frequency,
+          doses: planMedicines[medicineIndex].times.map((timeOfDay) => ({
+            id: `${id}-dose-${medicineIndex + 1}-${timeOfDay.toLowerCase()}`,
+            timeOfDay,
+            time: times[timeOfDay],
+            status: "Pending",
+          })),
+          durationDays: Math.max(
+            1,
+            planDurationDays(draft.startDate, draft.endDate),
+          ),
+          source: `Demo plan · ${draft.name}`,
+          instructions: draft.instructions ?? "",
+        }),
+      );
+      setMedications((current) => [...scheduledMedications, ...current]);
+      pushToast(
+        translate("Plan saved and added to today's schedule.", locale),
+      );
+    } else {
+      pushToast(
+        translateTemplate(
+          "Plan saved; it starts on {date}.",
+          { date: formatDemoDate(draft.startDate) },
+          locale,
+        ),
+      );
+    }
     setFormOpen(false);
     setInitialDraft(undefined);
-    pushToast(translate("Medication plan added to this demo view.", locale));
     setSelectedTab("plans");
   }
 

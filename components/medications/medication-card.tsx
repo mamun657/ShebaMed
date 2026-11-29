@@ -34,9 +34,13 @@ export function MedicationCard({
   const [skipOpen, setSkipOpen] = useState(false);
   const [snoozeMenuOpen, setSnoozeMenuOpen] = useState(false);
   const { locale } = useI18n();
-  const [sourceName, sourceDate] = dose.source.split(" · ");
-  const sourceLabel = sourceDate
-    ? `${translate(sourceName, locale)} · ${formatDemoDate(sourceDate)}`
+  const [sourceName, sourceDetail] = dose.source.split(" · ");
+  const sourceValue =
+    sourceName === "Demo prescription" && sourceDetail
+      ? formatDemoDate(sourceDetail)
+      : sourceDetail;
+  const sourceLabel = sourceValue
+    ? `${translate(sourceName, locale)} · ${sourceValue}`
     : translate(sourceName, locale);
   const dosage = translate(dose.dosage, locale);
   const frequency = translate(dose.frequency, locale);
