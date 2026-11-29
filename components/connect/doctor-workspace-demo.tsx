@@ -340,6 +340,7 @@ export function DoctorConsultations() {
             </label>
           </div>
           <VideoConsultationPreview
+            key={selectedAppointment.id}
             appointment={selectedAppointment}
             role="doctor"
           />
