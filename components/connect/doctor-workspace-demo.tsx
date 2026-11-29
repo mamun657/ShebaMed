@@ -15,11 +15,20 @@ import {
   type AppointmentFixture,
   type AppointmentStatus,
 } from "@/demo/appointment-fixtures";
+import { demoDate } from "@/demo/demo-clock";
 import { VideoConsultationPreview } from "./video-consultation-preview";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 import { formatDemoDate, formatDemoDateTime } from "@/lib/demo-ui";
 
-const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const weekdays = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+];
 
 function fixtureWeekday(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -46,6 +55,9 @@ export function DoctorAppointments() {
   const todayAppointmentCount = appointments.filter(
     (appointment) => appointment.date === todayDate,
   ).length;
+  const calendarDates = Array.from({ length: 7 }, (_, index) =>
+    demoDate(index),
+  );
 
   function updateStatus(id: string, status: AppointmentStatus) {
     setAppointments((current) =>
@@ -134,14 +146,17 @@ export function DoctorAppointments() {
           <DemoBadge kind="demo" />
         </div>
         <div className="connect-week-calendar">
-          {weekdays.map((day) => {
+          {calendarDates.map((date) => {
+            const day = fixtureWeekday(date);
             const dayAppointments = appointments.filter(
-              (appointment) => fixtureWeekday(appointment.date) === day,
+              (appointment) => appointment.date === date,
             );
             const available = activeDays.includes(day);
             return (
-              <article className="connect-calendar-day" key={day}>
-                <strong>{day}</strong>
+              <article className="connect-calendar-day" key={date}>
+                <strong>
+                  {translate(day, locale)} · {formatDemoDate(date)}
+                </strong>
                 <small>
                   <span className="medical-value">{dayAppointments.length}</span>{" "}
                   {translate(
