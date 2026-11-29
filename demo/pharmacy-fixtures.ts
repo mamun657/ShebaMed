@@ -1,3 +1,5 @@
+import { demoDate } from "./demo-clock";
+
 export interface PharmacyFixture {
   id: string;
   name: string;
@@ -72,7 +74,7 @@ export const pharmacyOrderFixtures: PharmacyOrderFixture[] = [
     pharmacyId: "demo-pharmacy-01",
     pharmacyName: "Kabir Pharmacy (Demo)",
     patientName: "Fictional patient",
-    date: "2026-11-29",
+    date: demoDate(0),
     status: "Requested",
     medicines: [
       { name: "Amlodipine", strength: "5 mg", quantity: 30 },
@@ -85,7 +87,7 @@ export const pharmacyOrderFixtures: PharmacyOrderFixture[] = [
     pharmacyId: "demo-pharmacy-02",
     pharmacyName: "City Care Pharmacy (Demo)",
     patientName: "Fictional patient",
-    date: "2026-11-27",
+    date: demoDate(-2),
     status: "Preparing",
     medicines: [{ name: "Pantoprazole", strength: "40 mg", quantity: 14 }],
     fictional: true,

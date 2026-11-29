@@ -1,3 +1,7 @@
+import { demoDate, weekdayShort } from "./demo-clock";
+
+export { DEMO_TODAY } from "./demo-clock";
+
 export type MedicationTime = "Morning" | "Afternoon" | "Night";
 export type MedicationStatus =
   | "Taken"
@@ -63,7 +67,13 @@ export interface MedicationPlanFixture {
   status: "Active" | "Completed";
 }
 
-export const DEMO_TODAY = "2026-11-29";
+const prescriptionDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+}).format(new Date(`${demoDate(-28)}T00:00:00Z`));
+const prescriptionSource = `Demo prescription · ${prescriptionDate}`;
 
 export const medicationFixtures: MedicationFixture[] = [
   {
@@ -81,7 +91,7 @@ export const medicationFixtures: MedicationFixture[] = [
       },
     ],
     durationDays: 30,
-    source: "Demo prescription · 01 Nov 2026",
+    source: prescriptionSource,
     instructions: "Take with water after breakfast.",
   },
   {
@@ -105,7 +115,7 @@ export const medicationFixtures: MedicationFixture[] = [
       },
     ],
     durationDays: 30,
-    source: "Demo prescription · 01 Nov 2026",
+    source: prescriptionSource,
     instructions: "Take with a meal.",
   },
   {
@@ -123,7 +133,7 @@ export const medicationFixtures: MedicationFixture[] = [
       },
     ],
     durationDays: 30,
-    source: "Demo prescription · 01 Nov 2026",
+    source: prescriptionSource,
     instructions: "Take in the evening.",
   },
   {
@@ -141,34 +151,34 @@ export const medicationFixtures: MedicationFixture[] = [
       },
     ],
     durationDays: 14,
-    source: "Demo prescription · 01 Nov 2026",
+    source: prescriptionSource,
     instructions: "Take before breakfast.",
   },
 ];
 
 export const weeklyMedicationHistoryFixtures: MedicationHistoryDayFixture[] = [
   {
-    day: "Thu",
+    day: weekdayShort(demoDate(-6)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Skipped" }],
   },
   {
-    day: "Fri",
+    day: weekdayShort(demoDate(-5)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Missed" }],
   },
   {
-    day: "Sat",
+    day: weekdayShort(demoDate(-4)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Taken" }],
   },
   {
-    day: "Sun",
+    day: weekdayShort(demoDate(-3)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Skipped" }],
   },
   {
-    day: "Mon",
+    day: weekdayShort(demoDate(-2)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Missed" }],
   },
   {
-    day: "Tue",
+    day: weekdayShort(demoDate(-1)),
     doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Taken" }],
   },
 ];
@@ -178,7 +188,7 @@ export const prescriptionFixtures: PrescriptionFixture[] = [
     id: "demo-prescription-01",
     title: "Prescription · fictional sample",
     issuedBy: "Dr. Ahmed Rahman (Demo)",
-    date: "2026-11-01",
+    date: demoDate(-28),
     status: "Needs review",
     medicines: [
       {
@@ -211,7 +221,7 @@ export const prescriptionFixtures: PrescriptionFixture[] = [
     id: "demo-prescription-02",
     title: "Follow-up prescription · fictional sample",
     issuedBy: "Dr. Nusrat Jahan (Demo)",
-    date: "2026-10-22",
+    date: demoDate(-38),
     status: "Reviewed",
     medicines: [
       {
@@ -230,8 +240,8 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
   {
     id: "demo-plan-01",
     name: "Daily wellness plan",
-    startDate: "2026-11-01",
-    endDate: "2026-12-01",
+    startDate: demoDate(-28),
+    endDate: demoDate(2),
     instructions: "Example treatment plan for interface preview only.",
     medicineCount: 3,
     medicines: [
@@ -262,8 +272,8 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
   {
     id: "demo-plan-02",
     name: "Short course",
-    startDate: "2026-10-01",
-    endDate: "2026-10-15",
+    startDate: demoDate(-59),
+    endDate: demoDate(-45),
     instructions: "Fictional sample plan.",
     medicineCount: 1,
     medicines: [

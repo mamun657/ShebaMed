@@ -1,3 +1,5 @@
+import { demoDateTime } from "./demo-clock";
+
 export interface PulseMeasurementFixture {
   id: string;
   bpm: number;
@@ -12,7 +14,7 @@ export const pulseMeasurementFixtures: PulseMeasurementFixture[] = [
     id: "demo-pulse-01",
     bpm: 76,
     signalQuality: "Good",
-    measuredAt: "2026-11-29T10:24:00",
+    measuredAt: demoDateTime(0, "10:24"),
     durationSeconds: 30,
     resting: true,
   },
@@ -20,7 +22,7 @@ export const pulseMeasurementFixtures: PulseMeasurementFixture[] = [
     id: "demo-pulse-02",
     bpm: 72,
     signalQuality: "Good",
-    measuredAt: "2026-11-28T08:10:00",
+    measuredAt: demoDateTime(-1, "08:10"),
     durationSeconds: 30,
     resting: true,
   },
@@ -28,7 +30,7 @@ export const pulseMeasurementFixtures: PulseMeasurementFixture[] = [
     id: "demo-pulse-03",
     bpm: 78,
     signalQuality: "Fair",
-    measuredAt: "2026-11-27T09:02:00",
+    measuredAt: demoDateTime(-2, "09:02"),
     durationSeconds: 30,
     resting: false,
   },
@@ -36,7 +38,7 @@ export const pulseMeasurementFixtures: PulseMeasurementFixture[] = [
     id: "demo-pulse-04",
     bpm: 74,
     signalQuality: "Good",
-    measuredAt: "2026-11-25T18:30:00",
+    measuredAt: demoDateTime(-4, "18:30"),
     durationSeconds: 30,
     resting: true,
   },
