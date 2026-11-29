@@ -324,12 +324,15 @@ export function DoctorConsultations() {
               Demo appointment
               <select
                 value={selectedAppointment.id}
-                onChange={(event) =>
+                onChange={(event) => {
                   setSelectedAppointment(
                     appointmentFixtures.find((item) => item.id === event.target.value) ??
                       appointmentFixtures[0],
-                  )
-                }
+                  );
+                  setMedicines([blankPrescriptionMedicine()]);
+                  setPreviewMedicines(null);
+                  setErrors([]);
+                }}
               >
                 {appointmentFixtures.map((appointment) => (
                   <option className="medical-value" value={appointment.id} key={appointment.id}>
