@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+import {
+  adherenceSummary,
+  filterDoctors,
+  filterPharmacies,
+  isSlotBookable,
+  nextOrderStatus,
+  planDurationDays,
+  validateMedicationPlan,
+  type MedicationPlanDraft,
+} from "../lib/demo-ui";
+import { doctorFixtures } from "../demo/doctor-fixtures";
+import { medicationFixtures } from "../demo/medication-fixtures";
+import { pharmacyFixtures } from "../demo/pharmacy-fixtures";
+import { pulseMeasurementFixtures } from "../demo/pulse-fixtures";
+import { appointmentFixtures } from "../demo/appointment-fixtures";
+
+const validPlan: MedicationPlanDraft = {
+  name: "Morning plan",
+  startDate: "2026-11-01",
+  endDate: "2026-12-01",
+  medicines: [
+    {
+      name: medicationFixtures[0].name,
+      strength: medicationFixtures[0].strength,
+      dosage: "1 tablet",
+      frequency: "Once daily",
+      times: { morning: true, afternoon: false, night: false },
+    },
+  ],
+};
+
+describe("synthetic demo fixtures", () => {
+  it("uses clearly fictional profiles and common generic medicines", () => {
+    expect(doctorFixtures.every((doctor) => doctor.fictional)).toBe(true);
+    expect(pharmacyFixtures.every((pharmacy) => pharmacy.fictional)).toBe(true);
+    expect(medicationFixtures.map((medicine) => medicine.name)).toEqual(
+      expect.arrayContaining([
+        "Amlodipine",
+        "Metformin",
+        "Atorvastatin",
+        "Pantoprazole",
+      ]),
+    );
+    expect(pulseMeasurementFixtures.length).toBeGreaterThan(0);
+    expect(appointmentFixtures.every((appointment) => appointment.fictional)).toBe(
+      true,
+    );
+  });
+});
+
+describe("validateMedicationPlan", () => {
+  it("accepts a complete plan", () => {
+    expect(validateMedicationPlan(validPlan)).toEqual({});
+  });
+
+  it("requires a start date", () => {
+    expect(
+      validateMedicationPlan({ ...validPlan, startDate: "" }),
+    ).toHaveProperty("startDate");
+  });
+
+  it("reports missing fields, missing schedule, and an end date before start", () => {
+    expect(
+      validateMedicationPlan({
+        name: " ",
+        startDate: "2026-12-01",
+        endDate: "2026-10-01",
+        medicines: [
+          {
+            name: "",
+            strength: "",
+            dosage: "",
+            frequency: "",
+            times: { morning: false, afternoon: false, night: false },
+          },
+        ],
+      }),
+    ).toMatchObject({
+      name: expect.any(String),
+      endDate: expect.any(String),
+      "medicines.0.name": expect.any(String),
+      "medicines.0.strength": expect.any(String),
+      "medicines.0.dosage": expect.any(String),
+      "medicines.0.frequency": expect.any(String),
+      "medicines.0.times": expect.any(String),
+    });
+  });
+
+  it("requires at least one medicine", () => {
+    expect(validateMedicationPlan({ ...validPlan, medicines: [] })).toHaveProperty(
+      "medicines",
+    );
+  });
+});
+
+describe("planDurationDays", () => {
+  it("returns calendar-day distance and handles invalid dates", () => {
+    expect(planDurationDays("2026-11-29", "2026-12-29")).toBe(30);
+    expect(planDurationDays("2026-12-01", "2026-11-30")).toBe(-1);
+    expect(planDurationDays("", "2026-12-01")).toBe(0);
+  });
+});
+
+describe("adherenceSummary", () => {
+  it("calculates rounded adherence and pending count", () => {
+    expect(
+      adherenceSummary([
+        { status: "Taken" },
+        { status: "taken" },
+        { status: "Skipped" },
+        { status: "Missed" },
+        { status: "Pending" },
+        { status: "Upcoming" },
+      ]),
+    ).toEqual({ taken: 2, skipped: 1, missed: 1, pending: 2, rate: 50 });
+  });
+
+  it("returns zero rate when no doses are completed", () => {
+    expect(adherenceSummary([{ status: "Pending" }])).toEqual({
+      taken: 0,
+      skipped: 0,
+      missed: 0,
+      pending: 1,
+      rate: 0,
+    });
+  });
+});
+
+describe("isSlotBookable", () => {
+  it("rejects a booked time without regard to case or whitespace", () => {
+    expect(isSlotBookable("11:00 AM", [" 11:00 am "])).toBe(false);
+    expect(isSlotBookable("10:00 AM", ["11:00 AM"])).toBe(true);
+  });
+});
+
+describe("directory filters", () => {
+  it("combines doctor query, specialty, mode, and availability filters", () => {
+    expect(
+      filterDoctors(doctorFixtures, {
+        query: "Ahmed",
+        specialty: "Cardiology",
+        mode: "Video",
+        availability: "Monday",
+      }).map((doctor) => doctor.id),
+    ).toEqual(["demo-doctor-01"]);
+    expect(
+      filterDoctors(doctorFixtures, {
+        query: "no matching profile",
+      }),
+    ).toEqual([]);
+  });
+
+  it("combines pharmacy query and area filters", () => {
+    expect(
+      filterPharmacies(pharmacyFixtures, {
+        query: "healthplus",
+        area: "Dhanmondi",
+      }).map((pharmacy) => pharmacy.id),
+    ).toEqual(["demo-pharmacy-03"]);
+    expect(filterPharmacies(pharmacyFixtures, { area: "Nowhere" })).toEqual([]);
+  });
+});
+
+describe("nextOrderStatus", () => {
+  it("advances through the demo request workflow", () => {
+    const statuses = ["Draft"];
+    let status = nextOrderStatus("Draft");
+    while (status !== "Completed") {
+      statuses.push(status);
+      status = nextOrderStatus(status);
+    }
+    statuses.push(status);
+    expect(statuses).toEqual([
+      "Draft",
+      "Requested",
+      "Accepted",
+      "Preparing",
+      "Ready for Pickup",
+      "Completed",
+    ]);
+  });
+
+  it("keeps cancelled and completed orders terminal", () => {
+    expect(nextOrderStatus("Cancelled")).toBe("Cancelled");
+    expect(nextOrderStatus("Completed")).toBe("Completed");
+  });
+});
