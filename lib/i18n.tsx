@@ -1584,6 +1584,8 @@ const translations = {
     "পরিকল্পনাটি সংরক্ষণ করা হয়েছে; এটি {date} তারিখে শুরু হবে।",
   "Ongoing": "চলমান",
   "No end date": "শেষ তারিখ নেই",
+  "Plan saved; its medicines are already on today's schedule.":
+    "পরিকল্পনা সংরক্ষিত হয়েছে; এর ওষুধগুলো আজকের সময়সূচিতে আগেই আছে।",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;

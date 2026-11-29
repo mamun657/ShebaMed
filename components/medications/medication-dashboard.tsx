@@ -166,8 +166,22 @@ export function MedicationsModule() {
         Afternoon: "2:00 PM",
         Night: "9:00 PM",
       };
-      const scheduledMedications: MedicationFixture[] = draft.medicines.map(
-        (medicine, medicineIndex) => ({
+      const medicationKey = (name: string, strength: string) =>
+        `${name.trim().toLowerCase()}|${strength.trim().toLowerCase()}`;
+      const existingMedicationKeys = new Set(
+        medications.map((medicine) =>
+          medicationKey(medicine.name, medicine.strength),
+        ),
+      );
+      const scheduledMedications: MedicationFixture[] = draft.medicines
+        .flatMap((medicine, medicineIndex) =>
+          existingMedicationKeys.has(
+            medicationKey(medicine.name, medicine.strength),
+          )
+            ? []
+            : [{ medicine, medicineIndex }],
+        )
+        .map(({ medicine, medicineIndex }) => ({
           id: `${id}-medicine-${medicineIndex + 1}`,
           name: medicine.name,
           strength: medicine.strength,
@@ -184,12 +198,20 @@ export function MedicationsModule() {
             : 0,
           source: `Demo plan · ${draft.name}`,
           instructions: draft.instructions ?? "",
-        }),
-      );
-      setMedications((current) => [...scheduledMedications, ...current]);
-      pushToast(
-        translate("Plan saved and added to today's schedule.", locale),
-      );
+        }));
+      if (scheduledMedications.length) {
+        setMedications((current) => [...scheduledMedications, ...current]);
+        pushToast(
+          translate("Plan saved and added to today's schedule.", locale),
+        );
+      } else {
+        pushToast(
+          translate(
+            "Plan saved; its medicines are already on today's schedule.",
+            locale,
+          ),
+        );
+      }
     } else {
       pushToast(
         translateTemplate(
