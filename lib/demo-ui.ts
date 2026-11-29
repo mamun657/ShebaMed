@@ -1,5 +1,9 @@
 import type { DoctorFixture } from "../demo/doctor-fixtures";
-import type { MedicationStatus } from "../demo/medication-fixtures";
+import type {
+  MedicationDoseFixture,
+  MedicationFixture,
+  MedicationStatus,
+} from "../demo/medication-fixtures";
 import type { PharmacyFixture } from "../demo/pharmacy-fixtures";
 
 export interface MedicationPlanMedicineDraft {
@@ -24,6 +28,25 @@ export interface MedicationPlanDraft {
 
 export interface AdherenceDose {
   status: MedicationStatus | string;
+}
+
+export interface ScheduledMedicationDose extends MedicationDoseFixture {
+  medicationId: string;
+  medicationName: string;
+  strength: string;
+  dosage: string;
+  frequency: string;
+  durationDays: number;
+  source: string;
+  instructions: string;
+}
+
+export interface AdherenceSummary {
+  taken: number;
+  skipped: number;
+  missed: number;
+  pending: number;
+  rate: number;
 }
 
 export interface DoctorFilters {
@@ -64,6 +87,52 @@ const parseDate = (value: string): number => {
   }
   return date.getTime();
 };
+
+function parseDemoDateTime(value: string): Date {
+  const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value);
+  const parsed = new Date(
+    value.includes("T") && !hasTimezone ? `${value}Z` : value,
+  );
+  return parsed;
+}
+
+function formatDemoTime(value: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "UTC",
+  })
+    .format(value)
+    .toUpperCase();
+}
+
+export function formatDemoDate(value: string): string {
+  const date = parseDemoDateTime(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+export function formatDemoDateTime(value: string, time?: string): string {
+  const dateAndTime = time
+    ? `${value}T${timeToIsoTime(time)}`
+    : value;
+  const date = parseDemoDateTime(dateAndTime);
+  if (!Number.isFinite(date.getTime())) return time ? `${value}, ${time}` : value;
+  return `${formatDemoDate(dateAndTime)}, ${formatDemoTime(date)}`;
+}
+
+function timeToIsoTime(value: string): string {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(value);
+  if (!match) return value;
+  const hour = (Number(match[1]) % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
+  return `${String(hour).padStart(2, "0")}:${match[2]}:00Z`;
+}
 
 const normalized = (value: string | undefined): string =>
   (value ?? "").trim().toLocaleLowerCase();
@@ -109,9 +178,45 @@ export function planDurationDays(start: string, end: string): number {
   return Math.round((endTime - startTime) / 86_400_000);
 }
 
+function timeInMinutes(value: string): number {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(value);
+  if (!match) return Number.POSITIVE_INFINITY;
+  const hours = Number(match[1]) % 12;
+  const minutes = Number(match[2]);
+  return (hours + (match[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + minutes;
+}
+
+export function getDailyMedicationDoses(
+  medications: MedicationFixture[],
+): ScheduledMedicationDose[] {
+  return medications
+    .flatMap((medication) =>
+      medication.doses.map((dose) => ({
+        ...dose,
+        medicationId: medication.id,
+        medicationName: medication.name,
+        strength: medication.strength,
+        dosage: medication.dosage,
+        frequency: medication.frequency,
+        durationDays: medication.durationDays,
+        source: medication.source,
+        instructions: medication.instructions,
+      })),
+    )
+    .sort((first, second) => timeInMinutes(first.time) - timeInMinutes(second.time));
+}
+
+export function getNextMedicationDose(
+  doses: ScheduledMedicationDose[],
+): ScheduledMedicationDose | undefined {
+  return [...doses]
+    .filter((dose) => dose.status === "Pending" || dose.status === "Upcoming")
+    .sort((first, second) => timeInMinutes(first.time) - timeInMinutes(second.time))[0];
+}
+
 export function adherenceSummary(
   doses: AdherenceDose[],
-): { taken: number; skipped: number; missed: number; pending: number; rate: number } {
+): AdherenceSummary {
   const summary = { taken: 0, skipped: 0, missed: 0, pending: 0, rate: 0 };
   for (const dose of doses) {
     switch (dose.status.toLocaleLowerCase()) {

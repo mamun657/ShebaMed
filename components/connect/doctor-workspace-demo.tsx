@@ -14,11 +14,18 @@ import {
   type AppointmentFixture,
   type AppointmentStatus,
 } from "@/demo/appointment-fixtures";
-import { doctorFixtures } from "@/demo/doctor-fixtures";
 import { VideoConsultationPreview } from "./video-consultation-preview";
 import { Localize, translate, useI18n } from "@/lib/i18n";
+import { formatDemoDate, formatDemoDateTime } from "@/lib/demo-ui";
 
 const weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+function fixtureWeekday(date: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
 
 export function DoctorAppointments() {
   const { locale } = useI18n();
@@ -32,6 +39,10 @@ export function DoctorAppointments() {
   ]);
   const [call, setCall] = useState<AppointmentFixture | null>(null);
   const { pushToast, toastRegion } = useToast();
+  const todayDate = appointmentFixtures[0]?.date;
+  const todayAppointmentCount = appointments.filter(
+    (appointment) => appointment.date === todayDate,
+  ).length;
 
   function updateStatus(id: string, status: AppointmentStatus) {
     setAppointments((current) =>
@@ -66,19 +77,17 @@ export function DoctorAppointments() {
   return (
     <Localize>
       <section className="connect-doctor-workspace">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">DOCTOR WORKSPACE · DEMO</span>
-          <h2>Appointments</h2>
-          <p>Availability and patient appointments are synthetic previews.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="demo" />
       </div>
+      <div className="notice">
+        Availability and patient appointments are synthetic previews.
+      </div>
       <div className="stat-grid">
-        <StatCard label="Today’s appointments" value="4" detail="Demo calendar" icon={<CalendarDays size={18} />} />
+        <StatCard label="Today’s appointments" value={todayAppointmentCount} detail="Demo calendar" icon={<CalendarDays size={18} />} />
         <StatCard label="Requests" value={appointments.filter((item) => item.status === "Requested").length} detail="Local state" />
         <StatCard label="Video consultations" value="2" detail="Preview only" icon={<Video size={18} />} />
-        <StatCard label="Availability" value="On" detail="Synthetic schedule" icon={<Clock3 size={18} />} />
+        <StatCard label="Availability" value={activeDays.length ? "On" : "Off"} detail="Synthetic schedule" icon={<Clock3 size={18} />} />
       </div>
       <article className="panel connect-availability-panel">
         <div className="panel-heading">
@@ -117,35 +126,46 @@ export function DoctorAppointments() {
         <div className="panel-heading">
           <div>
             <h2>Week appointment calendar</h2>
-            <p className="medical-value">{doctorFixtures[0].name} · fictional profile</p>
+            <p>Your demo calendar</p>
           </div>
           <DemoBadge kind="demo" />
         </div>
         <div className="connect-week-calendar">
-          {weekdays.slice(0, 5).map((day, index) => {
-            const appointment = appointments[index % appointments.length];
+          {weekdays.map((day) => {
+            const dayAppointments = appointments.filter(
+              (appointment) => fixtureWeekday(appointment.date) === day,
+            );
+            const available = activeDays.includes(day);
             return (
               <article className="connect-calendar-day" key={day}>
                 <strong>{day}</strong>
-                <small>{index + 1} demo appointments</small>
-                <button
-                  type="button"
-                  disabled={!activeDays.includes(day)}
-                  title={!activeDays.includes(day) ? "This weekday is marked unavailable." : "Open demo appointment"}
-                  onClick={() =>
-                    appointment && updateStatus(appointment.id, "Confirmed")
-                  }
-                >
-                  {activeDays.includes(day) ? (
-                    appointment?.time ? (
-                      <span className="medical-value">{appointment.time}</span>
-                    ) : (
-                      "Open"
-                    )
-                  ) : (
-                    "Unavailable"
+                <small>
+                  <span className="medical-value">{dayAppointments.length}</span>{" "}
+                  {translate(
+                    dayAppointments.length === 1
+                      ? "demo appointment"
+                      : "demo appointments",
+                    locale,
                   )}
-                </button>
+                </small>
+                <span className={`connect-calendar-availability ${available ? "is-available" : ""}`}>
+                  {translate(
+                    available ? "Available" : "Unavailable for booking",
+                    locale,
+                  )}
+                </span>
+                {dayAppointments.map((appointment) => (
+                  <button
+                    type="button"
+                    key={appointment.id}
+                    disabled={!available}
+                    title={!available ? "This weekday is marked unavailable." : "Open demo appointment"}
+                    onClick={() => updateStatus(appointment.id, "Confirmed")}
+                  >
+                    <span className="medical-value">{appointment.time}</span>
+                    <StatusBadge status={appointment.status} />
+                  </button>
+                ))}
               </article>
             );
           })}
@@ -171,7 +191,9 @@ export function DoctorAppointments() {
                     Fictional patient ·{" "}
                     <span className="medical-value">{appointment.specialty}</span>
                   </td>
-                  <td className="medical-value">{appointment.date} · {appointment.time}</td>
+                  <td className="medical-value">
+                    {formatDemoDateTime(appointment.date, appointment.time)}
+                  </td>
                   <td><StatusBadge status={appointment.status} /></td>
                   <td className="connect-table-actions">
                     <select
@@ -189,12 +211,25 @@ export function DoctorAppointments() {
                       ))}
                     </select>
                     {appointment.mode === "Video" && (
-                      <Button
-                        size="small"
-                        onClick={() => setCall(appointment)}
-                      >
-                        <Video size={14} /> Consult preview
-                      </Button>
+                      <div className="connect-join-action">
+                        <Button
+                          size="small"
+                          disabled={appointment.status !== "Confirmed"}
+                          aria-describedby={
+                            appointment.status !== "Confirmed"
+                              ? `doctor-join-hint-${appointment.id}`
+                              : undefined
+                          }
+                          onClick={() => setCall(appointment)}
+                        >
+                          <Video size={14} /> Consult preview
+                        </Button>
+                        {appointment.status !== "Confirmed" && (
+                          <small id={`doctor-join-hint-${appointment.id}`}>
+                            Available once the doctor confirms
+                          </small>
+                        )}
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -251,13 +286,11 @@ export function DoctorConsultations() {
   return (
     <Localize>
       <section className="connect-doctor-workspace">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">DOCTOR WORKSPACE · PREVIEW</span>
-          <h2>Consultations</h2>
-          <p>Consultation tools are local previews with synthetic patient context.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="preview" />
+      </div>
+      <div className="notice">
+        Consultation tools are local previews with synthetic patient context.
       </div>
       <div className="connect-doctor-consult-grid">
         <div>
@@ -275,7 +308,7 @@ export function DoctorConsultations() {
               >
                 {appointmentFixtures.map((appointment) => (
                   <option className="medical-value" value={appointment.id} key={appointment.id}>
-                    {appointment.date} · {appointment.doctorName}
+                    {formatDemoDate(appointment.date)} · {appointment.doctorName}
                   </option>
                 ))}
               </select>

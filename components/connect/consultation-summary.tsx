@@ -1,6 +1,7 @@
 import { DemoBadge, StatusBadge } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { Localize } from "@/lib/i18n";
+import { formatDemoDateTime } from "@/lib/demo-ui";
 
 export function ConsultationSummary({
   appointment,
@@ -19,7 +20,7 @@ export function ConsultationSummary({
       </div>
       <dl className="demo-detail-list">
         <dt>Doctor</dt><dd className="medical-value">{appointment.doctorName}</dd>
-        <dt>Appointment</dt><dd className="medical-value">{appointment.date} · {appointment.time} · {appointment.mode}</dd>
+        <dt>Appointment</dt><dd className="medical-value">{formatDemoDateTime(appointment.date, appointment.time)} · {appointment.mode}</dd>
         <dt>Status</dt><dd><StatusBadge status={appointment.status} /></dd>
         <dt>Clinical note preview</dt>
         <dd>Fictional consultation summary placeholder for demonstration.</dd>

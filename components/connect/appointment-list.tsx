@@ -15,7 +15,7 @@ import {
   type AppointmentFixture,
 } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
-import { isSlotBookable } from "@/lib/demo-ui";
+import { formatDemoDateTime, isSlotBookable } from "@/lib/demo-ui";
 import { ConsultationSummary } from "./consultation-summary";
 import { VideoConsultationPreview } from "./video-consultation-preview";
 import { Localize } from "@/lib/i18n";
@@ -106,7 +106,8 @@ export function AppointmentList({
                       · {appointment.mode} · fictional
                     </p>
                     <span className="medical-value">
-                      <CalendarDays size={15} /> {appointment.date} · {appointment.time}
+                      <CalendarDays size={15} />{" "}
+                      {formatDemoDateTime(appointment.date, appointment.time)}
                     </span>
                     <small>
                       Reason: <span className="medical-value">{appointment.reason}</span>
@@ -116,12 +117,25 @@ export function AppointmentList({
                     <StatusBadge status={appointment.status} />
                     {appointment.mode === "Video" &&
                       !["Cancelled", "Completed"].includes(appointment.status) && (
-                        <Button
-                          size="small"
-                          onClick={() => setActiveCall(appointment)}
-                        >
-                          <Video size={15} /> Join consultation preview
-                        </Button>
+                        <div className="connect-join-action">
+                          <Button
+                            size="small"
+                            disabled={appointment.status !== "Confirmed"}
+                            aria-describedby={
+                              appointment.status !== "Confirmed"
+                                ? `join-hint-${appointment.id}`
+                                : undefined
+                            }
+                            onClick={() => setActiveCall(appointment)}
+                          >
+                            <Video size={15} /> Join consultation preview
+                          </Button>
+                          {appointment.status !== "Confirmed" && (
+                            <small id={`join-hint-${appointment.id}`}>
+                              Available once the doctor confirms
+                            </small>
+                          )}
+                        </div>
                       )}
                     {!["Cancelled", "Completed"].includes(appointment.status) && (
                       <>

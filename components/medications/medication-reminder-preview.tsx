@@ -8,21 +8,20 @@ import {
   DemoBadge,
 } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
-import type { MedicationFixture } from "@/demo/medication-fixtures";
+import { getNextMedicationDose, type ScheduledMedicationDose } from "@/lib/demo-ui";
 
 export function MedicationReminderPreview({
-  medications,
+  doses,
   onMarkTaken,
   onSkip,
   onSnooze,
 }: {
-  medications: MedicationFixture[];
+  doses: ScheduledMedicationDose[];
   onMarkTaken: (id: string) => void;
   onSkip: (id: string) => void;
   onSnooze: (id: string, minutes: number) => void;
 }) {
-  const nextDose =
-    medications.find((medicine) => medicine.status === "Pending") ?? medications[0];
+  const nextDose = getNextMedicationDose(doses);
   const [preferences, setPreferences] = useState({
     "In-app": true,
     "Web Push": false,
@@ -62,7 +61,7 @@ export function MedicationReminderPreview({
           </span>
           <div>
             <strong className="medical-value">
-              {nextDose?.name} {nextDose?.strength}
+              {nextDose?.medicationName} {nextDose?.strength}
             </strong>
             <small className="medical-value">
               {nextDose?.dosage} · {nextDose?.frequency}
@@ -75,7 +74,7 @@ export function MedicationReminderPreview({
               className="full-width"
               onClick={() => {
                 onMarkTaken(nextDose.id);
-                logAction(`${nextDose.time} · ${nextDose.name} · Marked taken (self-reported)`);
+                logAction(`${nextDose.time} · ${nextDose.medicationName} · Marked taken (self-reported)`);
               }}
             >
               <Check size={16} /> Mark as taken
@@ -88,7 +87,7 @@ export function MedicationReminderPreview({
                   size="small"
                   onClick={() => {
                     onSnooze(nextDose.id, minutes);
-                    logAction(`${nextDose.time} · ${nextDose.name} · Snoozed ${minutes} minutes`);
+                    logAction(`${nextDose.time} · ${nextDose.medicationName} · Snoozed ${minutes} minutes`);
                   }}
                 >
                   Snooze {minutes} min
@@ -109,7 +108,7 @@ export function MedicationReminderPreview({
               confirmLabel="Confirm skip"
               onConfirm={() => {
                 onSkip(nextDose.id);
-                logAction(`${nextDose.time} · ${nextDose.name} · Skipped (self-reported)`);
+                logAction(`${nextDose.time} · ${nextDose.medicationName} · Skipped (self-reported)`);
                 setSkipOpen(false);
               }}
               onCancel={() => setSkipOpen(false)}
@@ -125,53 +124,82 @@ export function MedicationReminderPreview({
           </div>
         </div>
         <div className="med-preference-list">
-          {(["In-app", "Web Push", "Email"] as const).map((name) => (
-            <label className="med-preference" key={name}>
-              <span className="med-preference-icon">
-                {name === "Email" ? (
-                  <Mail size={17} />
-                ) : name === "Web Push" ? (
-                  <Smartphone size={17} />
-                ) : (
-                  <Bell size={17} />
-                )}
-              </span>
-              <span>
-                <strong>{name}</strong>
-                <small>Preview Only</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={preferences[name]}
-                aria-label={`Preview-only ${name} preference`}
-                onChange={(event) =>
-                  setPreferences((current) => ({
-                    ...current,
-                    [name]: event.target.checked,
-                  }))
-                }
-              />
-            </label>
-          ))}
+          {(["In-app", "Web Push", "Email"] as const).map((name) => {
+            const preferenceId = `med-preference-${name.toLowerCase().replace(/[\s-]/g, "")}`;
+            return (
+              <div className="med-preference" key={name}>
+                <span className="med-preference-icon">
+                  {name === "Email" ? (
+                    <Mail size={17} />
+                  ) : name === "Web Push" ? (
+                    <Smartphone size={17} />
+                  ) : (
+                    <Bell size={17} />
+                  )}
+                </span>
+                <span>
+                  <strong id={preferenceId}>{name}</strong>
+                  <small>Preview Only</small>
+                </span>
+                <button
+                  type="button"
+                  className="med-preference-switch"
+                  role="switch"
+                  aria-checked={preferences[name]}
+                  aria-labelledby={preferenceId}
+                  onClick={() =>
+                    setPreferences((current) => ({
+                      ...current,
+                      [name]: !current[name],
+                    }))
+                  }
+                >
+                  <span aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
         </div>
         <div className="med-channel-previews">
-          <article>
-            <strong>
-              <Bell size={16} /> In-app reminder preview
-            </strong>
-            <p>It’s time for your scheduled demo medicine.</p>
+          <article className="med-channel-preview med-in-app-preview">
+            <div className="med-preview-heading">
+              <strong>
+                <Bell size={16} /> In-app reminder preview
+              </strong>
+              <DemoBadge kind="preview" />
+            </div>
+            <p>Your scheduled demo dose is ready to review.</p>
           </article>
-          <article>
-            <strong>
-              <Smartphone size={16} /> Web Push preview
-            </strong>
-            <p>Preview only · service worker and push delivery are not connected.</p>
+          <article className="med-channel-preview med-push-preview">
+            <div className="med-preview-heading">
+              <strong>
+                <Smartphone size={16} /> Web Push preview
+              </strong>
+              <DemoBadge kind="preview" />
+            </div>
+            <div className="med-phone-alert">
+              <div>
+                <strong>ShebaMed</strong>
+                <small>now · demo</small>
+              </div>
+              <strong>Medication reminder</strong>
+              <p>Your scheduled demo dose is ready to review.</p>
+            </div>
           </article>
-          <article>
-            <strong>
-              <Mail size={16} /> Email preview
-            </strong>
-            <p>Preview only · no email is sent.</p>
+          <article className="med-channel-preview med-email-preview">
+            <div className="med-preview-heading">
+              <strong>
+                <Mail size={16} /> Email preview
+              </strong>
+              <DemoBadge kind="preview" />
+            </div>
+            <dl>
+              <dt>From</dt>
+              <dd className="medical-value">ShebaMed demo</dd>
+              <dt>Subject</dt>
+              <dd>Medication reminder</dd>
+            </dl>
+            <p>Your scheduled demo dose is ready to review.</p>
           </article>
         </div>
       </article>

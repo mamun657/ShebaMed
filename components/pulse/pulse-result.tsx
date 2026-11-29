@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DemoBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
 import { pulseMeasurementFixtures } from "@/demo/pulse-fixtures";
+import { formatDemoDateTime } from "@/lib/demo-ui";
 
 export function PulseResult({
   measuredAt,
@@ -16,10 +17,7 @@ export function PulseResult({
   onSavePreview: () => void;
 }) {
   const sample = pulseMeasurementFixtures[0];
-  const dateLabel = new Date(measuredAt).toLocaleString("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const dateLabel = formatDemoDateTime(measuredAt);
   return (
     <Localize>
       <section className="panel pulse-result">
@@ -35,7 +33,11 @@ export function PulseResult({
         <span className="round-icon"><HeartPulse size={25} /></span>
         <strong className="medical-value">{sample.bpm} <small>BPM</small></strong>
         <span className="badge good">
-          Signal quality: <span className="medical-value">{sample.signalQuality}</span> · simulated
+          Signal quality:{" "}
+          <span className="medical-value">
+            {sample.signalQuality.replace(/Quality$/, "")}
+          </span>{" "}
+          quality · synthetic
         </span>
       </div>
       <dl className="demo-detail-list pulse-result-details">

@@ -8,6 +8,7 @@ import {
   type PharmacyOrderFixture,
 } from "@/demo/pharmacy-fixtures";
 import { Localize, translate, useI18n } from "@/lib/i18n";
+import { formatDemoDate } from "@/lib/demo-ui";
 import { PharmacyDirectory } from "./pharmacy-directory";
 import { PharmacyOrderPreview } from "./pharmacy-order-preview";
 
@@ -28,12 +29,7 @@ export function PharmacyModule() {
   return (
     <Localize>
       <section className="pharm-module">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">PHARMACY NETWORK · PATIENT DEMO</span>
-          <h2>Pharmacy</h2>
-          <p>Explore fictional pharmacies and preview a prescription request.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="demo" />
       </div>
       <div className="notice">
@@ -76,8 +72,14 @@ export function PharmacyModule() {
                       <p className="medical-value">Request {order.id}</p>
                       <small>
                         <span className="medical-value">{order.medicines.length}</span>{" "}
-                        demo medicine items ·{" "}
-                        <span className="medical-value">{order.date}</span>
+                        {translate(
+                          order.medicines.length === 1
+                            ? "demo medicine item"
+                            : "demo medicine items",
+                          locale,
+                        )}{" "}
+                        ·{" "}
+                        <span className="medical-value">{formatDemoDate(order.date)}</span>
                       </small>
                     </div>
                     <StatusBadge status={order.status} />

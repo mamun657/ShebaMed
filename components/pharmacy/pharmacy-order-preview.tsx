@@ -15,6 +15,7 @@ import {
   type PharmacyOrderFixture,
 } from "@/demo/pharmacy-fixtures";
 import { Localize } from "@/lib/i18n";
+import { formatDemoDate } from "@/lib/demo-ui";
 
 const steps = [
   "Prescription",
@@ -102,7 +103,9 @@ export function PharmacyOrderPreview({
               />
               <span>
                 <strong className="medical-value">{prescription.title}</strong>
-                <small className="medical-value">{prescription.issuedBy} · {prescription.date}</small>
+                <small className="medical-value">
+                  {prescription.issuedBy} · {formatDemoDate(prescription.date)}
+                </small>
               </span>
             </label>
           ))}
@@ -179,7 +182,9 @@ export function PharmacyOrderPreview({
             <dt>Items</dt>
             <dd>
               <span className="medical-value">{selectedPrescription.medicines.length}</span>{" "}
-              generic demo items
+              {selectedPrescription.medicines.length === 1
+                ? "demo medicine item"
+                : "demo medicine items"}
             </dd>
             <dt>Availability</dt><dd className="medical-value">Not connected · placeholder</dd>
             <dt>Payment</dt><dd>Not applicable · no real purchase</dd>

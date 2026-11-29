@@ -8,6 +8,7 @@ import {
   pulseMeasurementFixtures,
   pulseWeeklyTrend,
 } from "@/demo/pulse-fixtures";
+import { formatDemoDate, formatDemoDateTime } from "@/lib/demo-ui";
 
 const weeklyData = pulseWeeklyTrend.map((value, index) => ({
   label: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][index],
@@ -59,7 +60,7 @@ export function PulseHistory() {
                   · demo
                 </strong>
                 <small className="medical-value">
-                  {new Date(measurement.measuredAt).toLocaleString("en-GB")}
+                  {formatDemoDateTime(measurement.measuredAt)}
                 </small>
               </div>
               <div>
@@ -67,7 +68,9 @@ export function PulseHistory() {
                   <span className="badge info">Resting · demo</span>
                 )}
                 <span className="badge info">
-                  <span className="medical-value">{measurement.signalQuality}</span>{" "}
+                  <span className="medical-value">
+                    {measurement.signalQuality.replace(/Quality$/, "")}
+                  </span>{" "}
                   quality · synthetic
                 </span>
               </div>
@@ -81,14 +84,24 @@ export function PulseHistory() {
             <h2>Weekly trend</h2>
             <DemoBadge kind="demo" />
           </div>
-          <LineChart data={weeklyData} label="Weekly heart rate trend, synthetic demo" />
+          <LineChart
+            data={weeklyData}
+            label="Weekly heart rate trend, synthetic demo"
+            yDomain={[50, 100]}
+            yTicks={[50, 75, 100]}
+          />
         </article>
         <article className="panel">
           <div className="panel-heading">
             <h2>Monthly trend</h2>
             <DemoBadge kind="demo" />
           </div>
-          <LineChart data={monthlyData} label="Monthly heart rate trend, synthetic demo" />
+          <LineChart
+            data={monthlyData}
+            label="Monthly heart rate trend, synthetic demo"
+            yDomain={[50, 100]}
+            yTicks={[50, 75, 100]}
+          />
         </article>
       </div>
       <article className="panel">
@@ -102,9 +115,14 @@ export function PulseHistory() {
               {measurements.map((measurement) => (
                 <tr key={measurement.id}>
                   <td className="medical-value">
-                    {new Date(measurement.measuredAt).toLocaleDateString("en-GB")}
+                    {formatDemoDate(measurement.measuredAt)}
                   </td>
-                  <td className="medical-value">{measurement.signalQuality} · demo</td>
+                  <td>
+                    <span className="medical-value">
+                      {measurement.signalQuality.replace(/Quality$/, "")}
+                    </span>{" "}
+                    quality · synthetic
+                  </td>
                   <td className="medical-value">
                     {measurement.resting ? "Resting · demo" : "Sample · demo"}
                   </td>

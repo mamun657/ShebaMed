@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clock3, Eye, MoreHorizontal, X } from "lucide-react";
+import { Check, Clock3, Eye, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
@@ -10,17 +10,15 @@ import {
   StatusBadge,
 } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
-import type {
-  MedicationFixture,
-  MedicationStatus,
-} from "@/demo/medication-fixtures";
+import type { MedicationStatus } from "@/demo/medication-fixtures";
+import type { ScheduledMedicationDose } from "@/lib/demo-ui";
 
 export function MedicationCard({
-  medication,
+  dose,
   onStatusChange,
   onSnooze,
 }: {
-  medication: MedicationFixture;
+  dose: ScheduledMedicationDose;
   onStatusChange: (id: string, status: MedicationStatus) => void;
   onSnooze: (id: string, minutes: number) => void;
 }) {
@@ -36,83 +34,77 @@ export function MedicationCard({
       </span>
       <div className="med-card-copy">
         <h3>
-          <span className="medical-value">{medication.name}</span>{" "}
-          <span className="medical-value">{medication.strength}</span>
+          <span className="medical-value">{dose.medicationName}</span>{" "}
+          <span className="medical-value">{dose.strength}</span>
         </h3>
         <p className="medical-value">
-          {medication.dosage} · {medication.frequency} · {medication.durationDays} days
+          {dose.dosage} · {dose.frequency} · {dose.durationDays} days
         </p>
         <small className="medical-value">
-          {medication.time} · {medication.source}
+          {dose.timeOfDay} · {dose.time} · {dose.source}
         </small>
-        <small className="medical-value">{medication.instructions}</small>
+        <small className="medical-value">{dose.instructions}</small>
       </div>
       <div className="med-card-status">
-        <StatusBadge status={medication.status} />
+        <StatusBadge status={dose.status} />
         <span className="demo-status-note">Self-reported</span>
       </div>
       <div className="med-card-actions">
-        {medication.status !== "Taken" && (
+        {dose.status !== "Taken" && (
           <Button
+            className="med-primary-dose-action"
             size="small"
-            onClick={() => onStatusChange(medication.id, "Taken")}
+            onClick={() => onStatusChange(dose.id, "Taken")}
           >
             <Check size={16} /> Mark as taken
           </Button>
         )}
-        <div className="med-action-menu">
-          <Button
-            variant="outline"
-            size="small"
-            aria-expanded={snoozeMenuOpen}
-            aria-label={`Snooze ${medication.name}`}
-            onClick={() => setSnoozeMenuOpen((open) => !open)}
-          >
-            <Clock3 size={15} /> Snooze
-          </Button>
-          {snoozeMenuOpen && (
-            <div className="med-snooze-menu" role="group" aria-label="Snooze duration">
-              {[10, 30, 60].map((minutes) => (
-                <button
-                  key={minutes}
-                  type="button"
-                  onClick={() => {
-                    onSnooze(medication.id, minutes);
-                    setSnoozeMenuOpen(false);
-                  }}
-                >
-                  {minutes} min
-                </button>
-              ))}
-            </div>
+        <div className="med-secondary-dose-actions">
+          <div className="med-action-menu">
+            <Button
+              variant="outline"
+              size="small"
+              aria-expanded={snoozeMenuOpen}
+              aria-label={`Snooze ${dose.medicationName}`}
+              onClick={() => setSnoozeMenuOpen((open) => !open)}
+            >
+              <Clock3 size={15} /> Snooze
+            </Button>
+            {snoozeMenuOpen && (
+              <div className="med-snooze-menu" role="group" aria-label="Snooze duration">
+                {[10, 30, 60].map((minutes) => (
+                  <button
+                    key={minutes}
+                    type="button"
+                    onClick={() => {
+                      onSnooze(dose.id, minutes);
+                      setSnoozeMenuOpen(false);
+                    }}
+                  >
+                    {minutes} min
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {dose.status !== "Skipped" && (
+            <Button
+              variant="outline"
+              size="small"
+              onClick={() => setSkipOpen(true)}
+            >
+              <X size={15} /> Mark as skipped
+            </Button>
           )}
-        </div>
-        {medication.status !== "Skipped" && (
           <Button
-            variant="outline"
+            variant="ghost"
             size="small"
-            onClick={() => setSkipOpen(true)}
+            aria-label={`View ${dose.medicationName} details`}
+            onClick={() => setDetailsOpen(true)}
           >
-            <X size={15} /> Mark as skipped
+            <Eye size={16} /> View details
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="small"
-          aria-label={`View ${medication.name} details`}
-          onClick={() => setDetailsOpen(true)}
-        >
-          <Eye size={16} /> View details
-        </Button>
-        <button
-          type="button"
-          className="demo-icon-button med-more-button"
-          aria-label={`More options for ${medication.name}`}
-          title="View details"
-          onClick={() => setDetailsOpen(true)}
-        >
-          <MoreHorizontal size={18} />
-        </button>
+        </div>
       </div>
       <ConfirmDialog
         open={skipOpen}
@@ -120,7 +112,7 @@ export function MedicationCard({
         description="This demo status is self-reported and is not independently verified."
         confirmLabel="Mark as skipped"
         onConfirm={() => {
-          onStatusChange(medication.id, "Skipped");
+          onStatusChange(dose.id, "Skipped");
           setSkipOpen(false);
         }}
         onCancel={() => setSkipOpen(false)}
@@ -134,20 +126,20 @@ export function MedicationCard({
         <dl className="demo-detail-list">
           <dt>Medicine</dt>
           <dd className="medical-value">
-            {medication.name} {medication.strength}
+            {dose.medicationName} {dose.strength}
           </dd>
           <dt>Dosage and frequency</dt>
           <dd className="medical-value">
-            {medication.dosage} · {medication.frequency}
+            {dose.dosage} · {dose.frequency}
           </dd>
           <dt>Schedule and duration</dt>
           <dd className="medical-value">
-            {medication.times.join(", ")} · {medication.durationDays} days
+            {dose.timeOfDay} at {dose.time} · {dose.durationDays} days
           </dd>
           <dt>Prescription source</dt>
-          <dd className="medical-value">{medication.source}</dd>
+          <dd className="medical-value">{dose.source}</dd>
           <dt>Status</dt>
-          <dd>{medication.status} · self-reported, not verified</dd>
+          <dd>{dose.status} · self-reported, not verified</dd>
         </dl>
       </Modal>
       </article>

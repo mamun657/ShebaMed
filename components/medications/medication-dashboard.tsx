@@ -14,11 +14,16 @@ import { Localize, translate, useI18n } from "@/lib/i18n";
 import {
   medicationFixtures,
   medicationPlanFixtures,
+  weeklyMedicationHistoryFixtures,
   type MedicationFixture,
   type MedicationPlanFixture,
   type MedicationStatus,
 } from "@/demo/medication-fixtures";
 import {
+  adherenceSummary,
+  formatDemoDate,
+  getDailyMedicationDoses,
+  getNextMedicationDose,
   type MedicationPlanDraft,
   type MedicationPlanMedicineDraft,
 } from "@/lib/demo-ui";
@@ -44,27 +49,42 @@ export function MedicationsModule() {
   const [plans, setPlans] =
     useState<MedicationPlanFixture[]>(medicationPlanFixtures);
   const [formOpen, setFormOpen] = useState(false);
+  const [expandedPlanIds, setExpandedPlanIds] = useState<Set<string>>(
+    () => new Set(),
+  );
   const [initialDraft, setInitialDraft] = useState<
     Partial<MedicationPlanDraft> | undefined
   >(undefined);
   const { pushToast, toastRegion } = useToast();
-  const adherence = useMemo(() => {
-    const completed = medications.filter((medicine) =>
-      ["Taken", "Skipped", "Missed"].includes(medicine.status),
-    );
-    return completed.length
-      ? Math.round(
-          (completed.filter((medicine) => medicine.status === "Taken").length /
-            completed.length) *
-            100,
-        )
-      : 0;
-  }, [medications]);
+  const dailyDoses = useMemo(
+    () => getDailyMedicationDoses(medications),
+    [medications],
+  );
+  const todaySummary = useMemo(() => adherenceSummary(dailyDoses), [dailyDoses]);
+  const weeklySummary = useMemo(
+    () =>
+      adherenceSummary([
+        ...weeklyMedicationHistoryFixtures.flatMap((day) => day.doses),
+        ...dailyDoses,
+      ]),
+    [dailyDoses],
+  );
+  const nextDose = useMemo(
+    () => getNextMedicationDose(dailyDoses),
+    [dailyDoses],
+  );
 
   function changeStatus(id: string, status: MedicationStatus) {
     setMedications((current) =>
       current.map((medicine) =>
-        medicine.id === id ? { ...medicine, status } : medicine,
+        medicine.doses.some((dose) => dose.id === id)
+          ? {
+              ...medicine,
+              doses: medicine.doses.map((dose) =>
+                dose.id === id ? { ...dose, status } : dose,
+              ),
+            }
+          : medicine,
       ),
     );
     pushToast(
@@ -105,6 +125,20 @@ export function MedicationsModule() {
         endDate: draft.endDate,
         instructions: draft.instructions ?? "",
         medicineCount: draft.medicines.length,
+        medicines: draft.medicines.map((medicine) => ({
+          name: medicine.name,
+          times: (Object.keys(medicine.times) as Array<
+            keyof MedicationPlanMedicineDraft["times"]
+          >)
+            .filter((time) => medicine.times[time])
+            .map((time) =>
+              time === "morning"
+                ? "Morning"
+                : time === "afternoon"
+                  ? "Afternoon"
+                  : "Night",
+            ),
+        })),
         status: "Active",
       },
       ...current,
@@ -125,18 +159,11 @@ export function MedicationsModule() {
   return (
     <Localize>
       <section className="med-module">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">MEDADHERE · PATIENT DEMO</span>
-          <h2>Medications &amp; Reminders</h2>
-          <p>Manage your medicines, reminders, and adherence in one place.</p>
-        </div>
-        <div className="med-module-actions">
-          <DemoBadge kind="demo" />
-          <Button onClick={() => openPlan()}>
-            <Plus size={17} /> Add medication plan
-          </Button>
-        </div>
+      <div className="demo-module-toolbar">
+        <DemoBadge kind="demo" />
+        <Button onClick={() => openPlan()}>
+          <Plus size={17} /> Add medication plan
+        </Button>
       </div>
       <div className="stat-grid med-overview-stats">
         <StatCard
@@ -147,20 +174,20 @@ export function MedicationsModule() {
         />
         <StatCard
           label="Today’s doses"
-          value={`${medications.filter((medicine) => medicine.status === "Taken").length}/${medications.length} taken`}
+          value={`${todaySummary.taken}/${dailyDoses.length} taken`}
           detail="Self-reported"
           icon={<CalendarDays size={18} />}
         />
         <StatCard
           label="Weekly adherence"
-          value={`${adherence || 92}%`}
+          value={`${weeklySummary.rate}%`}
           detail="Demo estimate"
           icon={<TrendingUp size={18} />}
         />
         <StatCard
           label="Next reminder"
-          value="2:00 PM"
-          detail="Preview only"
+          value={nextDose?.time ?? translate("No upcoming dose", locale)}
+          detail={nextDose?.medicationName ?? "Preview only"}
           icon={<Bell size={18} />}
         />
         <StatCard
@@ -182,7 +209,7 @@ export function MedicationsModule() {
       >
         {selectedTab === "schedule" ? (
           <MedicationSchedule
-            medications={medications}
+            doses={dailyDoses}
             onStatusChange={changeStatus}
             onSnooze={snooze}
           />
@@ -205,12 +232,49 @@ export function MedicationsModule() {
                     <StatusBadge status={plan.status} />
                   </div>
                   <p className="medical-value">
-                    {plan.startDate} — {plan.endDate}
+                    {formatDemoDate(plan.startDate)} — {formatDemoDate(plan.endDate)}
                   </p>
                   <p>
                     <span className="medical-value">{plan.medicineCount}</span>{" "}
-                    medicines · <span className="medical-value">{plan.instructions}</span>
+                    {translate(plan.medicineCount === 1 ? "medicine" : "medicines", locale)} ·{" "}
+                    <span className="medical-value">{plan.instructions}</span>
                   </p>
+                  <Button
+                    variant="outline"
+                    size="small"
+                    aria-expanded={expandedPlanIds.has(plan.id)}
+                    aria-controls={`plan-details-${plan.id}`}
+                    onClick={() =>
+                      setExpandedPlanIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(plan.id)) next.delete(plan.id);
+                        else next.add(plan.id);
+                        return next;
+                      })
+                    }
+                  >
+                    {translate(
+                      expandedPlanIds.has(plan.id) ? "Hide details" : "View details",
+                      locale,
+                    )}
+                  </Button>
+                  <div
+                    className="med-plan-details"
+                    id={`plan-details-${plan.id}`}
+                    hidden={!expandedPlanIds.has(plan.id)}
+                  >
+                    <ul>
+                      {plan.medicines.map((medicine) => (
+                        <li key={medicine.name}>
+                          <span className="medical-value">{medicine.name}</span>
+                          {" · "}
+                          {medicine.times
+                            .map((time) => translate(time, locale))
+                            .join(", ")}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                   <DemoBadge kind="preview" />
                 </article>
               ))}
@@ -229,13 +293,13 @@ export function MedicationsModule() {
           />
         ) : selectedTab === "reminders" ? (
               <MedicationReminderPreview
-                medications={medications}
+                doses={dailyDoses}
                 onMarkTaken={(id) => changeStatus(id, "Taken")}
                 onSkip={(id) => changeStatus(id, "Skipped")}
                 onSnooze={snooze}
               />
         ) : (
-          <AdherenceChart />
+          <AdherenceChart doses={dailyDoses} summary={weeklySummary} />
         )}
       </Tabs>
       {formOpen && (

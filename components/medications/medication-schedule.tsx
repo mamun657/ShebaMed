@@ -8,11 +8,8 @@ import {
   EmptyState,
   Tabs,
 } from "@/components/ui/demo-kit";
-import type {
-  MedicationFixture,
-  MedicationStatus,
-  MedicationTime,
-} from "@/demo/medication-fixtures";
+import type { MedicationStatus, MedicationTime } from "@/demo/medication-fixtures";
+import type { ScheduledMedicationDose } from "@/lib/demo-ui";
 import { MedicationCard } from "./medication-card";
 
 const scheduleTabs: { id: MedicationTime | "All"; label: string }[] = [
@@ -29,11 +26,11 @@ const scheduleIcons = {
 };
 
 export function MedicationSchedule({
-  medications,
+  doses,
   onStatusChange,
   onSnooze,
 }: {
-  medications: MedicationFixture[];
+  doses: ScheduledMedicationDose[];
   onStatusChange: (id: string, status: MedicationStatus) => void;
   onSnooze: (id: string, minutes: number) => void;
 }) {
@@ -41,11 +38,11 @@ export function MedicationSchedule({
   const filtered = useMemo(
     () =>
       selected === "All"
-        ? medications
-        : medications.filter((medication) =>
-            medication.times.includes(selected as MedicationTime),
+        ? doses
+        : doses.filter(
+            (dose) => dose.timeOfDay === (selected as MedicationTime),
           ),
-    [medications, selected],
+    [doses, selected],
   );
   const items = scheduleTabs.map(({ id, label }) => ({ id, label }));
 
@@ -67,10 +64,10 @@ export function MedicationSchedule({
       >
         <div className="med-time-summary">
           {(["Morning", "Afternoon", "Night"] as MedicationTime[]).map((time) => {
-            const group = medications.filter((medication) =>
-              medication.times.includes(time),
+            const group = doses.filter(
+              (dose) => dose.timeOfDay === time,
             );
-            const taken = group.filter((medication) => medication.status === "Taken")
+            const taken = group.filter((dose) => dose.status === "Taken")
               .length;
             return (
               <div className="med-time-card" key={time}>
@@ -78,20 +75,22 @@ export function MedicationSchedule({
                 <div>
                   <strong>{time}</strong>
                   <small>
-                    {taken}/{group.length} taken
+                    {group.length ? `${taken}/${group.length} taken` : "No doses"}
                   </small>
                 </div>
-                <Check size={16} aria-hidden="true" />
+                {group.length > 0 && taken === group.length && (
+                  <Check size={16} aria-hidden="true" />
+                )}
               </div>
             );
           })}
         </div>
         <div className="med-dose-list">
           {filtered.length ? (
-            filtered.map((medication) => (
+            filtered.map((dose) => (
               <MedicationCard
-                key={medication.id}
-                medication={medication}
+                key={dose.id}
+                dose={dose}
                 onStatusChange={onStatusChange}
                 onSnooze={onSnooze}
               />

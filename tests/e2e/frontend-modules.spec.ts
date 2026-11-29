@@ -12,6 +12,15 @@ async function signInThroughUi(
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
+async function openNav(page: Page, name: string) {
+  const link = page.getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) {
+    await page.getByRole("button", { name: "Toggle menu" }).click();
+  }
+  await expect(link).toBeVisible();
+  await link.click();
+}
+
 async function expectNoHorizontalOverflow(page: Page) {
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -42,11 +51,11 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
     process.env.E2E_PATIENT_PASSWORD!,
   );
 
-  await page.getByRole("link", { name: "Medications & Reminders" }).click();
+  await openNav(page, "Medications & Reminders");
   await expect(
     page.getByRole("heading", {
       name: "Medications & Reminders",
-      level: 2,
+      level: 1,
     }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -69,9 +78,9 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
   await page.getByRole("button", { name: "Save plan" }).click();
   await expect(page.getByText("Synthetic morning plan")).toBeVisible();
 
-  await page.getByRole("link", { name: "Pulse monitoring" }).click();
+  await openNav(page, "Pulse monitoring");
   await expect(
-    page.getByRole("heading", { name: "ShebaMed Pulse", level: 2 }),
+    page.getByRole("heading", { name: "Pulse monitoring", level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -82,9 +91,9 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
     page.getByText("DEMO RESULT — NOT A REAL MEASUREMENT"),
   ).toBeVisible({ timeout: 90_000 });
 
-  await page.getByRole("link", { name: "Consult doctor" }).click();
+  await openNav(page, "Consult doctor");
   await expect(
-    page.getByRole("heading", { name: "Consult a doctor", level: 2 }),
+    page.getByRole("heading", { name: "Consult doctor", level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -109,9 +118,9 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
   await page.getByRole("button", { name: "View my appointments" }).click();
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole("link", { name: "Pharmacy", exact: true }).click();
+  await openNav(page, "Pharmacy");
   await expect(
-    page.getByRole("heading", { name: "Pharmacy", exact: true, level: 2 }),
+    page.getByRole("heading", { name: "Pharmacy", exact: true, level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -133,15 +142,15 @@ test("doctor workspace demo pages remain responsive", async ({ page }) => {
     process.env.E2E_DOCTOR_PHONE!,
     process.env.E2E_DOCTOR_PASSWORD!,
   );
-  await page.getByRole("link", { name: "Appointments" }).click();
+  await openNav(page, "Appointments");
   await expect(
-    page.getByRole("heading", { name: "Appointments", exact: true, level: 2 }),
+    page.getByRole("heading", { name: "Appointments", exact: true, level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("link", { name: "Consultations" }).click();
+  await openNav(page, "Consultations");
   await expect(
-    page.getByRole("heading", { name: "Consultations", exact: true, level: 2 }),
+    page.getByRole("heading", { name: "Consultations", exact: true, level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -156,15 +165,15 @@ test("pharmacy workspace demo pages remain responsive", async ({ page }) => {
     process.env.E2E_PHARMACY_PHONE!,
     process.env.E2E_PHARMACY_PASSWORD!,
   );
-  await page.getByRole("link", { name: "Orders & Requests" }).click();
+  await openNav(page, "Orders & Requests");
   await expect(
-    page.getByRole("heading", { name: "Orders & Requests", level: 2 }),
+    page.getByRole("heading", { name: "Orders & Requests", level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("link", { name: "Medicine Availability" }).click();
+  await openNav(page, "Medicine Availability");
   await expect(
-    page.getByRole("heading", { name: "Medicine Availability", level: 2 }),
+    page.getByRole("heading", { name: "Medicine Availability", level: 1 }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });

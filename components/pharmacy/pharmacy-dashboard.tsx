@@ -80,12 +80,7 @@ export function PharmacyOrders() {
   return (
     <Localize>
       <section className="pharm-workspace">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">PHARMACY WORKSPACE · DEMO</span>
-          <h2>Orders &amp; Requests</h2>
-          <p>Manage synthetic requests without accessing real dispensing services.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="demo" />
       </div>
       <div className="stat-grid">

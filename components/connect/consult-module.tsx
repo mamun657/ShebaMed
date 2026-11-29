@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { Stethoscope } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DemoBadge, Tabs, useToast } from "@/components/ui/demo-kit";
 import {
@@ -51,12 +50,7 @@ export function ConsultModule() {
   return (
     <Localize>
       <section className="connect-module">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">SHEBAMED CONNECT · PATIENT DEMO</span>
-          <h2><Stethoscope size={26} /> Consult a doctor</h2>
-          <p>Discover fictional demo profiles, request an appointment, and preview a consultation.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="preview" />
       </div>
       {selectedDoctor ? (

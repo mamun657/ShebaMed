@@ -1,34 +1,40 @@
 import { BarChart, LineChart } from "@/components/ui/charts";
 import { DemoBadge, StatCard, StatusBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
-import { medicationFixtures } from "@/demo/medication-fixtures";
-import { adherenceSummary } from "@/lib/demo-ui";
+import { weeklyMedicationHistoryFixtures } from "@/demo/medication-fixtures";
+import {
+  adherenceSummary,
+  type AdherenceSummary,
+  type ScheduledMedicationDose,
+} from "@/lib/demo-ui";
 
-const weekly = [
-  { label: "Mon", value: 92 },
-  { label: "Tue", value: 84 },
-  { label: "Wed", value: 92 },
-  { label: "Thu", value: 100 },
-  { label: "Fri", value: 86 },
-  { label: "Sat", value: 92 },
-  { label: "Sun", value: 92 },
-];
-const monthly = [
-  { label: "Week 1", value: 82 },
-  { label: "Week 2", value: 90 },
-  { label: "Week 3", value: 86 },
-  { label: "Week 4", value: 94 },
-];
-
-export function AdherenceChart() {
-  const summary = adherenceSummary(medicationFixtures);
+export function AdherenceChart({
+  doses,
+  summary,
+}: {
+  doses: ScheduledMedicationDose[];
+  summary: AdherenceSummary;
+}) {
+  const weekly = [
+    ...weeklyMedicationHistoryFixtures.map((day) => ({
+      label: day.day,
+      value: adherenceSummary(day.doses).rate,
+    })),
+    { label: "Today", value: adherenceSummary(doses).rate },
+  ];
+  const monthly = [
+    { label: "Week 1", value: 82 },
+    { label: "Week 2", value: 90 },
+    { label: "Week 3", value: 86 },
+    { label: "Week 4", value: summary.rate },
+  ];
   return (
     <Localize>
       <section className="med-adherence-layout">
       <div className="stat-grid med-adherence-stats">
-        <StatCard label="Adherence rate" value="92%" detail="This demo week" />
-        <StatCard label="Doses taken" value={summary.taken + 20} />
-        <StatCard label="Skipped" value={summary.skipped + 1} />
+        <StatCard label="Adherence rate" value={`${summary.rate}%`} detail="This demo week" />
+        <StatCard label="Doses taken" value={summary.taken} />
+        <StatCard label="Skipped" value={summary.skipped} />
         <StatCard label="Missed" value={summary.missed} />
       </div>
       <div className="med-chart-grid">
@@ -37,14 +43,24 @@ export function AdherenceChart() {
             <h2>Weekly adherence</h2>
             <DemoBadge kind="demo" />
           </div>
-          <BarChart data={weekly} label="Weekly adherence percentage, demo data" />
+          <BarChart
+            data={weekly}
+            label="Weekly adherence percentage, demo data"
+            yDomain={[0, 100]}
+            yTicks={[0, 50, 100]}
+          />
         </article>
         <article className="panel">
           <div className="panel-heading">
             <h2>Monthly trend</h2>
             <DemoBadge kind="demo" />
           </div>
-          <LineChart data={monthly} label="Monthly adherence trend, demo data" />
+          <LineChart
+            data={monthly}
+            label="Monthly adherence trend, demo data"
+            yDomain={[0, 100]}
+            yTicks={[0, 50, 100]}
+          />
         </article>
       </div>
       <article className="panel">
@@ -65,14 +81,14 @@ export function AdherenceChart() {
               </tr>
             </thead>
             <tbody>
-              {medicationFixtures.map((medicine) => (
-                <tr key={medicine.id}>
+              {doses.map((dose) => (
+                <tr key={dose.id}>
                   <td className="medical-value">
-                    {medicine.name} {medicine.strength}
+                    {dose.medicationName} {dose.strength}
                   </td>
-                  <td className="medical-value">{medicine.time}</td>
+                  <td className="medical-value">{dose.timeOfDay} · {dose.time}</td>
                   <td>
-                    <StatusBadge status={`${medicine.status} · self-reported`} />
+                    <StatusBadge status={`${dose.status} · self-reported`} />
                   </td>
                 </tr>
               ))}

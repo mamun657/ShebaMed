@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/demo-kit";
 import { LineChart } from "@/components/ui/charts";
 import { Localize, translate, useI18n } from "@/lib/i18n";
+import { formatDemoDateTime } from "@/lib/demo-ui";
 import { pulseMeasurementFixtures, pulseWeeklyTrend } from "@/demo/pulse-fixtures";
 import { DeviceCheck } from "./device-check";
 import { MeasurementGuide } from "./measurement-guide";
@@ -45,12 +46,7 @@ export function PulseModule() {
   return (
     <Localize>
       <section className="pulse-module">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">SHEBAMED PULSE · WELLNESS DEMO</span>
-          <h2>ShebaMed Pulse</h2>
-          <p>Explore a simulated smartphone PPG wellness measurement.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="demo" />
       </div>
       <div className="notice pulse-wellness-banner">
@@ -124,10 +120,13 @@ export function PulseModule() {
               <strong className="medical-value">{pulseMeasurementFixtures[0].bpm} BPM</strong>
               <p>
                 Signal quality:{" "}
-                <span className="medical-value">{pulseMeasurementFixtures[0].signalQuality}</span> · synthetic
+                <span className="medical-value">
+                  {pulseMeasurementFixtures[0].signalQuality.replace(/Quality$/, "")}
+                </span>{" "}
+                quality · synthetic
               </p>
               <small className="medical-value">
-                {pulseMeasurementFixtures[0].measuredAt.slice(0, 16)}
+                {formatDemoDateTime(pulseMeasurementFixtures[0].measuredAt)}
               </small>
             </article>
             <article className="panel">
@@ -141,6 +140,8 @@ export function PulseModule() {
                   value,
                 }))}
                 label="Weekly pulse trend, synthetic demo data"
+                yDomain={[50, 100]}
+                yTicks={[50, 75, 100]}
               />
             </article>
             <PulseSafety />

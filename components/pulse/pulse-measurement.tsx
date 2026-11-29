@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DemoBadge } from "@/components/ui/demo-kit";
-import { Localize } from "@/lib/i18n";
+import { Localize, translate, useI18n } from "@/lib/i18n";
 import { WaveformPreview } from "./waveform-preview";
 
 export function PulseMeasurement({
@@ -15,22 +15,30 @@ export function PulseMeasurement({
   onComplete: (measuredAt: string) => void;
   onCancel: () => void;
 }) {
+  const { locale } = useI18n();
   const [remaining, setRemaining] = useState(durationSeconds);
-  const progress = ((durationSeconds - remaining) / durationSeconds) * 100;
+  const completionCalled = useRef(false);
+  const progress = durationSeconds
+    ? ((durationSeconds - remaining) / durationSeconds) * 100
+    : 100;
+  const elapsed = durationSeconds - remaining;
+  const quality = elapsed < 5 ? "Weak" : elapsed < 10 ? "Fair" : "Good";
+  const litBars = quality === "Weak" ? 2 : quality === "Fair" ? 3 : 5;
 
   useEffect(() => {
-    const interval = window.setInterval(() => {
-      setRemaining((current) => {
-        if (current <= 1) {
-          window.clearInterval(interval);
-          onComplete(new Date().toISOString());
-          return 0;
-        }
-        return current - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [onComplete]);
+    if (remaining === 0) return;
+    const timeout = window.setTimeout(
+      () => setRemaining((current) => Math.max(0, current - 1)),
+      1000,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [remaining]);
+
+  useEffect(() => {
+    if (remaining !== 0 || completionCalled.current) return;
+    completionCalled.current = true;
+    onComplete(new Date().toISOString());
+  }, [onComplete, remaining]);
 
   return (
     <Localize>
@@ -57,9 +65,16 @@ export function PulseMeasurement({
         </div>
         <div className="pulse-waveform-wrap">
           <WaveformPreview />
-          <div className="pulse-signal-quality">
-            <span className="badge good">Good signal · simulated</span>
-            <div aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          <div className={`pulse-signal-quality signal-${quality.toLowerCase()}`}>
+            <span className={`badge ${quality === "Weak" ? "warn" : quality === "Fair" ? "info" : "good"}`}>
+              <span className="medical-value">{translate(quality, locale)}</span>{" "}
+              signal · simulated
+            </span>
+            <div aria-hidden="true">
+              {Array.from({ length: 5 }, (_, index) => (
+                <i className={index < litBars ? "active" : ""} key={index} />
+              ))}
+            </div>
           </div>
         </div>
         <div className="pulse-finger-guidance">

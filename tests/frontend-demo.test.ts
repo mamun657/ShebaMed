@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   adherenceSummary,
+  formatDemoDate,
+  formatDemoDateTime,
   filterDoctors,
   filterPharmacies,
+  getDailyMedicationDoses,
+  getNextMedicationDose,
   isSlotBookable,
   nextOrderStatus,
   planDurationDays,
@@ -10,7 +14,10 @@ import {
   type MedicationPlanDraft,
 } from "../lib/demo-ui";
 import { doctorFixtures } from "../demo/doctor-fixtures";
-import { medicationFixtures } from "../demo/medication-fixtures";
+import {
+  medicationFixtures,
+  weeklyMedicationHistoryFixtures,
+} from "../demo/medication-fixtures";
 import { pharmacyFixtures } from "../demo/pharmacy-fixtures";
 import { pulseMeasurementFixtures } from "../demo/pulse-fixtures";
 import { appointmentFixtures } from "../demo/appointment-fixtures";
@@ -29,6 +36,18 @@ const validPlan: MedicationPlanDraft = {
     },
   ],
 };
+
+describe("demo date formatting", () => {
+  it("formats dates and date-times using the English day-month-year style", () => {
+    expect(formatDemoDate("2026-12-02")).toBe("2 Dec 2026");
+    expect(formatDemoDateTime("2026-12-02", "10:00 AM")).toBe(
+      "2 Dec 2026, 10:00 AM",
+    );
+    expect(formatDemoDateTime("2026-11-29T10:24")).toBe(
+      "29 Nov 2026, 10:24 AM",
+    );
+  });
+});
 
 describe("synthetic demo fixtures", () => {
   it("uses clearly fictional profiles and common generic medicines", () => {
@@ -124,6 +143,35 @@ describe("adherenceSummary", () => {
       pending: 1,
       rate: 0,
     });
+  });
+});
+
+describe("scheduled medication doses", () => {
+  it("creates one dose entry per scheduled time and selects the next dose", () => {
+    const doses = getDailyMedicationDoses(medicationFixtures);
+    const metforminDoses = doses.filter(
+      (dose) => dose.medicationName === "Metformin",
+    );
+    expect(doses).toHaveLength(5);
+    expect(metforminDoses.map((dose) => dose.time)).toEqual([
+      "8:00 AM",
+      "8:00 PM",
+    ]);
+    expect(getNextMedicationDose(doses)?.medicationName).toBe("Pantoprazole");
+  });
+
+  it("combines fixture history with today's live dose states", () => {
+    const doses = getDailyMedicationDoses(medicationFixtures);
+    const history = weeklyMedicationHistoryFixtures.flatMap((day) => day.doses);
+    const firstSummary = adherenceSummary([...history, ...doses]);
+    const updatedDoses = doses.map((dose) =>
+      dose.id === "demo-dose-metformin-morning"
+        ? { ...dose, status: "Taken" as const }
+        : dose,
+    );
+    const updatedSummary = adherenceSummary([...history, ...updatedDoses]);
+    expect(firstSummary.rate).toBe(79);
+    expect(updatedSummary.rate).toBe(80);
   });
 });
 

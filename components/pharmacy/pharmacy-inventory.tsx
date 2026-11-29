@@ -47,12 +47,7 @@ export function PharmacyInventory() {
   return (
     <Localize>
       <section className="pharm-inventory">
-      <div className="med-module-heading">
-        <div>
-          <span className="section-kicker">PHARMACY WORKSPACE · PREVIEW</span>
-          <h2>Medicine Availability</h2>
-          <p>Illustrative availability management · not connected to live stock.</p>
-        </div>
+      <div className="demo-module-toolbar">
         <DemoBadge kind="preview" />
       </div>
       <div className="notice">Synthetic demo stock · no real inventory is read or changed.</div>

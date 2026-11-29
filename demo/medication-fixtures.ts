@@ -6,18 +6,28 @@ export type MedicationStatus =
   | "Skipped"
   | "Missed";
 
+export interface MedicationDoseFixture {
+  id: string;
+  timeOfDay: MedicationTime;
+  time: string;
+  status: MedicationStatus;
+}
+
 export interface MedicationFixture {
   id: string;
   name: string;
   strength: string;
   dosage: string;
   frequency: string;
-  times: MedicationTime[];
-  time: string;
+  doses: MedicationDoseFixture[];
   durationDays: number;
   source: string;
-  status: MedicationStatus;
   instructions: string;
+}
+
+export interface MedicationHistoryDayFixture {
+  day: string;
+  doses: Array<{ status: MedicationStatus }>;
 }
 
 export interface PrescriptionFixture {
@@ -43,6 +53,7 @@ export interface MedicationPlanFixture {
   endDate: string;
   instructions: string;
   medicineCount: number;
+  medicines: Array<{ name: string; times: MedicationTime[] }>;
   status: "Active" | "Completed";
 }
 
@@ -53,11 +64,16 @@ export const medicationFixtures: MedicationFixture[] = [
     strength: "5 mg",
     dosage: "1 tablet",
     frequency: "Once daily",
-    times: ["Morning"],
-    time: "8:00 AM",
+    doses: [
+      {
+        id: "demo-dose-amlodipine-morning",
+        timeOfDay: "Morning",
+        time: "8:00 AM",
+        status: "Taken",
+      },
+    ],
     durationDays: 30,
     source: "Demo prescription · 01 Nov 2026",
-    status: "Taken",
     instructions: "Take with water after breakfast.",
   },
   {
@@ -66,11 +82,22 @@ export const medicationFixtures: MedicationFixture[] = [
     strength: "500 mg",
     dosage: "1 tablet",
     frequency: "Twice daily",
-    times: ["Morning", "Night"],
-    time: "1:00 PM",
+    doses: [
+      {
+        id: "demo-dose-metformin-morning",
+        timeOfDay: "Morning",
+        time: "8:00 AM",
+        status: "Pending",
+      },
+      {
+        id: "demo-dose-metformin-night",
+        timeOfDay: "Night",
+        time: "8:00 PM",
+        status: "Upcoming",
+      },
+    ],
     durationDays: 30,
     source: "Demo prescription · 01 Nov 2026",
-    status: "Pending",
     instructions: "Take with a meal.",
   },
   {
@@ -79,11 +106,16 @@ export const medicationFixtures: MedicationFixture[] = [
     strength: "10 mg",
     dosage: "1 tablet",
     frequency: "Once daily",
-    times: ["Night"],
-    time: "9:00 PM",
+    doses: [
+      {
+        id: "demo-dose-atorvastatin-night",
+        timeOfDay: "Night",
+        time: "9:00 PM",
+        status: "Upcoming",
+      },
+    ],
     durationDays: 30,
     source: "Demo prescription · 01 Nov 2026",
-    status: "Upcoming",
     instructions: "Take in the evening.",
   },
   {
@@ -92,12 +124,44 @@ export const medicationFixtures: MedicationFixture[] = [
     strength: "40 mg",
     dosage: "1 tablet",
     frequency: "Once daily",
-    times: ["Morning"],
-    time: "7:30 AM",
+    doses: [
+      {
+        id: "demo-dose-pantoprazole-morning",
+        timeOfDay: "Morning",
+        time: "7:30 AM",
+        status: "Pending",
+      },
+    ],
     durationDays: 14,
     source: "Demo prescription · 01 Nov 2026",
-    status: "Pending",
     instructions: "Take before breakfast.",
+  },
+];
+
+export const weeklyMedicationHistoryFixtures: MedicationHistoryDayFixture[] = [
+  {
+    day: "Thu",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Skipped" }],
+  },
+  {
+    day: "Fri",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Missed" }],
+  },
+  {
+    day: "Sat",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Taken" }],
+  },
+  {
+    day: "Sun",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Skipped" }],
+  },
+  {
+    day: "Mon",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Missed" }],
+  },
+  {
+    day: "Tue",
+    doses: [{ status: "Taken" }, { status: "Taken" }, { status: "Taken" }],
   },
 ];
 
@@ -162,6 +226,11 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
     endDate: "2026-12-01",
     instructions: "Example treatment plan for interface preview only.",
     medicineCount: 3,
+    medicines: [
+      { name: "Amlodipine", times: ["Morning"] },
+      { name: "Metformin", times: ["Morning", "Night"] },
+      { name: "Atorvastatin", times: ["Night"] },
+    ],
     status: "Active",
   },
   {
@@ -171,6 +240,7 @@ export const medicationPlanFixtures: MedicationPlanFixture[] = [
     endDate: "2026-10-15",
     instructions: "Fictional sample plan.",
     medicineCount: 1,
+    medicines: [{ name: "Pantoprazole", times: ["Morning"] }],
     status: "Completed",
   },
 ];

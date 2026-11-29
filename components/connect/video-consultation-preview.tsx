@@ -19,10 +19,11 @@ import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
 import { ConsultationSummary } from "./consultation-summary";
 import { Localize } from "@/lib/i18n";
+import { formatDemoDateTime } from "@/lib/demo-ui";
 
 interface ChatMessage {
   id: number;
-  sender: "Doctor" | "You";
+  sender: "doctor" | "patient";
   text: string;
 }
 
@@ -56,8 +57,8 @@ export function VideoConsultationPreview({
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 1, sender: "Doctor", text: "Hello, how can I help today? (demo)" },
-    { id: 2, sender: "You", text: "I would like a follow-up. (demo)" },
+    { id: 1, sender: "doctor", text: "Hello, how can I help today? (demo)" },
+    { id: 2, sender: "patient", text: "I would like a follow-up. (demo)" },
   ]);
 
   useEffect(() => {
@@ -71,7 +72,11 @@ export function VideoConsultationPreview({
     if (!message.trim()) return;
     setMessages((current) => [
       ...current,
-      { id: Date.now(), sender: "You", text: `${message.trim()} (demo)` },
+      {
+        id: Date.now(),
+        sender: role === "doctor" ? "doctor" : "patient",
+        text: `${message.trim()} (demo)`,
+      },
     ]);
     setMessage("");
   }
@@ -96,13 +101,15 @@ export function VideoConsultationPreview({
             <span className="connect-avatar connect-avatar-large" aria-hidden="true">
               {selectedAppointment.doctorName.replace("Dr. ", "").split(" ").slice(0, 2).map((part) => part[0]).join("")}
             </span>
-            <strong className="medical-value">{selectedAppointment.doctorName}</strong>
+            <strong className="medical-value">
+              {role === "doctor" ? "You" : selectedAppointment.doctorName}
+            </strong>
             <small>{selectedAppointment.specialty} · demo profile</small>
             <span className="connect-video-placeholder">Clinician video placeholder</span>
           </div>
           <div className="connect-video-tile connect-patient-tile">
             <span className="connect-avatar" aria-hidden="true" translate="no">PD</span>
-            <strong>{role === "doctor" ? "Fictional patient" : "You · demo patient"}</strong>
+            <strong>{role === "doctor" ? "Patient (demo)" : "You · demo patient"}</strong>
             <small>Participant tile placeholder</small>
             <span className="connect-video-placeholder">
               {cameraOn ? "Camera toggle on · no camera access" : "Camera preview is off"}
@@ -149,7 +156,9 @@ export function VideoConsultationPreview({
           <div className="connect-video-info">
             <h3>Appointment information</h3>
             <p className="medical-value">{selectedAppointment.doctorName}</p>
-            <p className="medical-value">{selectedAppointment.date} · {selectedAppointment.time}</p>
+            <p className="medical-value">
+              {formatDemoDateTime(selectedAppointment.date, selectedAppointment.time)}
+            </p>
             <p className="medical-value">{selectedAppointment.mode} · demo</p>
           </div>
           <div className="connect-video-info">
@@ -161,8 +170,21 @@ export function VideoConsultationPreview({
             <h3>Chat · local preview</h3>
             <div className="connect-chat-messages" aria-live="polite">
               {messages.map((item) => (
-                <p className={`connect-chat-message ${item.sender === "You" ? "is-mine" : ""}`} key={item.id}>
-                  <strong>{item.sender}</strong>
+                <p
+                  className={`connect-chat-message ${
+                    item.sender === (role === "doctor" ? "doctor" : "patient")
+                      ? "is-mine"
+                      : ""
+                  }`}
+                  key={item.id}
+                >
+                  <strong>
+                    {item.sender === (role === "doctor" ? "doctor" : "patient")
+                      ? "You"
+                      : role === "doctor"
+                        ? "Patient (demo)"
+                        : "Doctor"}
+                  </strong>
                   <span>{item.text}</span>
                 </p>
               ))}

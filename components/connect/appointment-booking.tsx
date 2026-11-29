@@ -6,7 +6,11 @@ import { Button } from "@/components/ui/button";
 import { DemoBadge, Stepper } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import type { ConsultationMode, DoctorFixture } from "@/demo/doctor-fixtures";
-import { isSlotBookable } from "@/lib/demo-ui";
+import {
+  formatDemoDate,
+  formatDemoDateTime,
+  isSlotBookable,
+} from "@/lib/demo-ui";
 import { Localize } from "@/lib/i18n";
 
 const steps = [
@@ -35,13 +39,8 @@ export function AppointmentBooking({
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
   const [created, setCreated] = useState<AppointmentFixture | null>(null);
-  const dateLabel = date
-    ? new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })
-    : "";
+  const dateLabel = date ? formatDemoDate(date) : "";
+  const dateTimeLabel = date && slot ? formatDemoDateTime(date, slot) : dateLabel;
 
   function continueStep() {
     if (step === 3 && !slot) return;
@@ -173,7 +172,7 @@ export function AppointmentBooking({
             <dl className="demo-detail-list">
               <dt>Doctor</dt><dd className="medical-value">{doctor.name}</dd>
               <dt>Mode</dt><dd className="medical-value">{mode}</dd>
-              <dt>Date and time</dt><dd className="medical-value">{dateLabel} · {slot}</dd>
+              <dt>Date and time</dt><dd className="medical-value">{dateTimeLabel}</dd>
               <dt>Reason</dt><dd className="medical-value">{reason}</dd>
               <dt>Request status</dt><dd>Requested · demo only</dd>
             </dl>
@@ -184,7 +183,7 @@ export function AppointmentBooking({
             <span className="round-icon"><Check size={22} /></span>
             <h3>Demo appointment requested</h3>
             <p>
-              {created?.doctorName} · {dateLabel} · {slot}
+              {created?.doctorName} · {dateTimeLabel}
             </p>
             <span className="badge warn">Requested</span>
             <DemoBadge kind="preview" />

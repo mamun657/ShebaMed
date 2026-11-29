@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DemoBadge, StatusBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
 import { prescriptionFixtures } from "@/demo/medication-fixtures";
+import { formatDemoDate } from "@/lib/demo-ui";
 
 interface ExtractedMedicine {
   id: string;
@@ -60,10 +61,10 @@ export function PrescriptionReview({
       </div>
       <div className="rx-review-grid">
         <article className="rx-document-preview">
-          <span aria-hidden="true" translate="no">Rx</span>
+          <span className="rx-document-symbol" aria-hidden="true" translate="no">Rx</span>
           <strong className="medical-value">{prescription.title}</strong>
           <small className="medical-value">
-            {prescription.issuedBy} · {prescription.date}
+            {prescription.issuedBy} · {formatDemoDate(prescription.date)}
           </small>
           <p>Original document preview placeholder</p>
           <DemoBadge kind="demo" />
