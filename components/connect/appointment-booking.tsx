@@ -67,7 +67,7 @@ export function AppointmentBooking({
       }
       setDateError("");
     }
-    if (step === 3 && !slot) return;
+    if (step === 3 && (!slot || !isSlotBookable(slot, bookedSlots))) return;
     if (step === 4) {
       if (reason.trim().length < 5) {
         setReasonError("Enter a consultation reason with at least 5 characters.");
@@ -148,6 +148,7 @@ export function AppointmentBooking({
               aria-describedby={dateError ? "connect-date-error" : undefined}
               onChange={(event) => {
                 setDate(event.target.value);
+                setSlot("");
                 setDateError("");
               }}
             />
