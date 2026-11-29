@@ -29,6 +29,7 @@ import {
   formatDemoDate,
   getDailyMedicationDoses,
   getNextMedicationDose,
+  timesFromFrequency,
   type MedicationPlanDraft,
   type MedicationPlanMedicineDraft,
 } from "@/lib/demo-ui";
@@ -107,7 +108,7 @@ export function MedicationsModule() {
     const initialMedicine: MedicationPlanMedicineDraft | undefined = medicine
       ? {
           ...medicine,
-          times: { morning: true, afternoon: false, night: false },
+          times: timesFromFrequency(medicine.frequency),
         }
       : undefined;
     setInitialDraft(

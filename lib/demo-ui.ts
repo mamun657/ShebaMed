@@ -27,6 +27,22 @@ export interface MedicationPlanDraft {
   medicines: MedicationPlanMedicineDraft[];
 }
 
+export function timesFromFrequency(frequency: string) {
+  const value = normalized(frequency);
+  const threeTimes = /\bthree\b|\b3\s*times?\b|\btds\b|\btid\b/.test(value);
+  if (threeTimes) {
+    return { morning: true, afternoon: true, night: true };
+  }
+  const twice = /\btwice\b|\b2\s*times?\b|\bbd\b|\bbid\b/.test(value);
+  if (twice) {
+    return { morning: true, afternoon: false, night: true };
+  }
+  if (/\bnight\b|\bbedtime\b|\bevening\b/.test(value)) {
+    return { morning: false, afternoon: false, night: true };
+  }
+  return { morning: true, afternoon: false, night: false };
+}
+
 export interface AdherenceDose {
   status: MedicationStatus | string;
 }

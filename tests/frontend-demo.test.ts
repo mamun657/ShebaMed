@@ -11,6 +11,7 @@ import {
   nextOrderStatus,
   occupiedSlots,
   planDurationDays,
+  timesFromFrequency,
   validateMedicationPlan,
   type MedicationPlanDraft,
 } from "../lib/demo-ui";
@@ -119,6 +120,50 @@ describe("planDurationDays", () => {
     expect(planDurationDays("2026-11-29", "2026-12-29")).toBe(30);
     expect(planDurationDays("2026-12-01", "2026-11-30")).toBe(-1);
     expect(planDurationDays("", "2026-12-01")).toBe(0);
+  });
+});
+
+describe("timesFromFrequency", () => {
+  it("uses the matching evening or night slot when no multiple dose frequency is present", () => {
+    expect(timesFromFrequency("At BEDTIME")).toEqual({
+      morning: false,
+      afternoon: false,
+      night: true,
+    });
+    expect(timesFromFrequency("Night")).toEqual({
+      morning: false,
+      afternoon: false,
+      night: true,
+    });
+    expect(timesFromFrequency("Once daily in the evening")).toEqual({
+      morning: false,
+      afternoon: false,
+      night: true,
+    });
+  });
+
+  it("maps twice-daily and equivalent abbreviations to morning and night", () => {
+    const expected = { morning: true, afternoon: false, night: true };
+    expect(timesFromFrequency("Twice daily")).toEqual(expected);
+    expect(timesFromFrequency("2 TIMES per day")).toEqual(expected);
+    expect(timesFromFrequency("BD")).toEqual(expected);
+    expect(timesFromFrequency("bid")).toEqual(expected);
+  });
+
+  it("maps three-times-daily frequencies to all slots", () => {
+    const expected = { morning: true, afternoon: true, night: true };
+    expect(timesFromFrequency("Three times daily")).toEqual(expected);
+    expect(timesFromFrequency("3 TIMES")).toEqual(expected);
+    expect(timesFromFrequency("TDS")).toEqual(expected);
+    expect(timesFromFrequency("tid")).toEqual(expected);
+  });
+
+  it("defaults other frequencies to morning only", () => {
+    expect(timesFromFrequency("Once daily")).toEqual({
+      morning: true,
+      afternoon: false,
+      night: false,
+    });
   });
 });
 
