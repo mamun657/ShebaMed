@@ -9,7 +9,7 @@ import {
   prescriptionFixtures,
   type MedicationTime,
 } from "@/demo/medication-fixtures";
-import { formatDemoDate } from "@/lib/demo-ui";
+import { formatDemoDate, timesFromFrequency } from "@/lib/demo-ui";
 
 interface ExtractedMedicine {
   id: string;
@@ -43,9 +43,17 @@ export function PrescriptionReview({
     value: string,
   ) {
     setMedicines((current) =>
-      current.map((medicine) =>
-        medicine.id === id ? { ...medicine, [key]: value } : medicine,
-      ),
+      current.map((medicine) => {
+        if (medicine.id !== id) return medicine;
+        if (key !== "frequency") return { ...medicine, [key]: value };
+
+        const inferredTimes = timesFromFrequency(value);
+        const times: MedicationTime[] = [];
+        if (inferredTimes.morning) times.push("Morning");
+        if (inferredTimes.afternoon) times.push("Afternoon");
+        if (inferredTimes.night) times.push("Night");
+        return { ...medicine, frequency: value, times };
+      }),
     );
   }
 
