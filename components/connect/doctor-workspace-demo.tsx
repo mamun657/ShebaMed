@@ -265,6 +265,9 @@ export function DoctorConsultations() {
   const [medicines, setMedicines] = useState<PrescriptionMedicine[]>([
     blankPrescriptionMedicine(),
   ]);
+  const [previewMedicines, setPreviewMedicines] = useState<
+    PrescriptionMedicine[] | null
+  >(null);
   const [errors, setErrors] = useState<string[]>([]);
   const { pushToast, toastRegion } = useToast();
 
@@ -280,7 +283,7 @@ export function DoctorConsultations() {
     pushToast(
       translate("Preview only — not issued. No prescription was saved.", locale),
     );
-    setMedicines([blankPrescriptionMedicine()]);
+    setPreviewMedicines(medicines.map((medicine) => ({ ...medicine })));
   }
 
   return (
@@ -402,6 +405,34 @@ export function DoctorConsultations() {
               </Button>
               <p className="notice">Preview only — not issued</p>
             </form>
+            {previewMedicines && (
+              <article className="panel">
+                <div className="panel-heading">
+                  <h3>Prescription preview — not issued</h3>
+                  <DemoBadge kind="preview" />
+                </div>
+                <ul>
+                  {previewMedicines.map((medicine, index) => (
+                    <li key={`${medicine.name}-${index}`}>
+                      <span className="medical-value">
+                        {medicine.name} · {medicine.strength}
+                      </span>{" "}
+                      · {medicine.dosage} · {medicine.frequency}
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setMedicines([blankPrescriptionMedicine()]);
+                    setPreviewMedicines(null);
+                    setErrors([]);
+                  }}
+                >
+                  Start new draft
+                </Button>
+              </article>
+            )}
           </article>
         </aside>
       </div>

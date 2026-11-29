@@ -1570,6 +1570,9 @@ const translations = {
   "View {medicine} details": "{medicine}-এর বিস্তারিত দেখুন",
   "Request {id}": "অনুরোধ {id}",
   "· demo quantity": "· ডেমো পরিমাণ",
+  "Prescription preview — not issued":
+    "প্রেসক্রিপশন প্রিভিউ — ইস্যু করা হয়নি",
+  "Start new draft": "নতুন খসড়া শুরু করুন",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;
