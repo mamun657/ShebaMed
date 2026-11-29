@@ -5,6 +5,7 @@ import { CalendarDays, Check, Clock3, Plus, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DemoBadge,
+  Modal,
   StatCard,
   StatusBadge,
   useToast,
@@ -37,6 +38,8 @@ export function DoctorAppointments() {
     "Wednesday",
     "Thursday",
   ]);
+  const [calendarAppointment, setCalendarAppointment] =
+    useState<AppointmentFixture | null>(null);
   const [call, setCall] = useState<AppointmentFixture | null>(null);
   const { pushToast, toastRegion } = useToast();
   const todayDate = appointmentFixtures[0]?.date;
@@ -158,9 +161,8 @@ export function DoctorAppointments() {
                   <button
                     type="button"
                     key={appointment.id}
-                    disabled={!available}
-                    title={!available ? "This weekday is marked unavailable." : "Open demo appointment"}
-                    onClick={() => updateStatus(appointment.id, "Confirmed")}
+                    title="Open demo appointment"
+                    onClick={() => setCalendarAppointment(appointment)}
                   >
                     <span className="medical-value">{appointment.time}</span>
                     <StatusBadge status={appointment.status} />
@@ -238,6 +240,26 @@ export function DoctorAppointments() {
           </table>
         </div>
       </article>
+      <Modal
+        open={Boolean(calendarAppointment)}
+        onClose={() => setCalendarAppointment(null)}
+        title="Appointment details"
+      >
+        {calendarAppointment && (
+          <dl className="demo-detail-list">
+            <dt>Doctor</dt>
+            <dd className="medical-value">{calendarAppointment.doctorName}</dd>
+            <dt>Patient</dt>
+            <dd>Fictional patient</dd>
+            <dt>Date and time</dt>
+            <dd>{formatDemoDateTime(calendarAppointment.date, calendarAppointment.time)}</dd>
+            <dt>Mode</dt>
+            <dd>{translate(calendarAppointment.mode, locale)}</dd>
+            <dt>Status</dt>
+            <dd><StatusBadge status={calendarAppointment.status} /></dd>
+          </dl>
+        )}
+      </Modal>
       {toastRegion}
       </section>
     </Localize>

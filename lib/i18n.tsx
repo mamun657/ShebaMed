@@ -1575,6 +1575,8 @@ const translations = {
   "Start new draft": "নতুন খসড়া শুরু করুন",
   "Choose a date on or after {date}.":
     "{date} বা তার পরের তারিখ বেছে নিন।",
+  "Appointment details": "অ্যাপয়েন্টমেন্টের বিস্তারিত",
+  "Fictional patient": "কাল্পনিক রোগী",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;
