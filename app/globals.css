@@ -3317,8 +3317,43 @@ th.actions-cell {
 }
 .review-form {
   margin-top: 26px;
-  padding-top: 24px;
+  padding: 24px 22px 22px;
   border-top: 1px solid var(--border);
+}
+.review-form .form-row,
+.review-form .observation-form {
+  flex-wrap: wrap;
+}
+.review-form .form-row > label,
+.review-form .observation-form label {
+  flex: 1 1 min(100%, 118px);
+}
+.review-form fieldset,
+.review-form input,
+.review-form select,
+.review-form textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+.review-form .button,
+.review-batch .button,
+.upload-panel .button {
+  min-height: 44px;
+}
+.review-batch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.file-preview > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 430px) {
+  .review-form {
+    padding-inline: 12px;
+  }
 }
 .review-form > p {
   font-size: var(--text-ui);
@@ -3596,7 +3631,7 @@ th.actions-cell {
 }
 .medicine-row {
   display: grid;
-  grid-template-columns: 2fr repeat(4, 1fr) auto;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
   padding-bottom: 12px;

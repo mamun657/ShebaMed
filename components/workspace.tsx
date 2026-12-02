@@ -58,6 +58,7 @@ import {
 } from "@/lib/i18n";
 import { loadWorkspace, workspacePlan, type WorkspaceResource } from "@/lib/workspace-load";
 import { originalFileUrl } from "@/lib/original-file";
+import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -203,7 +204,7 @@ const timestamp = (v?: string | Date | null) =>
         timeZone: "UTC",
       }) + " UTC"
     : "—";
-const label = (value: string) => value.toLowerCase().replaceAll("_", " ");
+const label = (value?: string | null) => (value || "UNREVIEWED").toLowerCase().replaceAll("_", " ");
 const patientNav: [string, string, typeof FileText][] = [
   ["Overview", "dashboard", LayoutDashboard],
   ["My medical records", "records", FolderHeart],
@@ -416,7 +417,8 @@ export function Workspace({ role }: { role: string }) {
     const request = new AbortController();
     const loadedBy = controller.current;
     const active = () => !request.signal.aborted && controller.current === loadedBy;
-    let delay = 3000;
+    let delay = pollResource === "detail" ? 1500 : 3000;
+    const maxDelay = pollResource === "detail" ? 5000 : 15000;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       if (document.visibilityState === "visible") {
@@ -446,7 +448,7 @@ export function Workspace({ role }: { role: string }) {
         }
       }
       if (!active()) return;
-      delay = Math.min(15000, Math.round(delay * 1.4));
+      delay = Math.min(maxDelay, Math.round(delay * 1.4));
       timer = setTimeout(tick, delay);
     };
     timer = setTimeout(tick, delay);
@@ -566,8 +568,8 @@ export function Workspace({ role }: { role: string }) {
                     </span>
                   </Link>
                 </td>
-                <td data-label="Report date">{date(r.reportDate)}</td>
-                <td data-label="Created / uploaded">{date(r.createdAt)}</td>
+                <td data-label="Report date">{formatReportDate(r.reportDate) ?? "Report date not available — review required"}</td>
+                <td data-label="Created / uploaded">{formatUploadTime(r.createdAt) ?? "Date not recorded"}</td>
                 <td data-label="Category">
                   <span className="badge">
                     {r.category === "PHARMACY_ENCOUNTER" ||
@@ -1333,6 +1335,10 @@ export function Workspace({ role }: { role: string }) {
                         user.professionalStatus !== "APPROVED")
                     }
                     onError={reportError}
+                    onUploaded={role === "patient" ? (ids) => {
+                      if (activeRoute.current === scope) router.push("/patient/records/" + ids[0] +
+                        (ids.length > 1 ? "?batch=" + ids.join(",") : ""));
+                    } : undefined}
                   />
                 ) : detail ? (
                   <DocumentDetail
@@ -1340,6 +1346,8 @@ export function Workspace({ role }: { role: string }) {
                     busy={busy}
                     workerOnline={workerOnline}
                     canReview={role === "patient"}
+                    relatedUploadIds={role === "patient" ? (searchParams.get("batch") ?? "").split(",")
+                      .filter((id) => /^[a-f0-9]{24}$/.test(id)).slice(0, 15) : []}
                     backHref={
                       "/" +
                       role +
@@ -1355,7 +1363,7 @@ export function Workspace({ role }: { role: string }) {
                     onRetry={() =>
                       action(
                         () => api("records/" + detail._id + "/retry", "POST"),
-                        "Queued for processing",
+                        "Retry requested",
                       )
                     }
                   />
@@ -1956,7 +1964,7 @@ export function Workspace({ role }: { role: string }) {
                           <article key={r._id}>
                             <span className="timeline-dot" />
                             <div className="timeline-date">
-                              {date(r.reportDate)}
+                              {formatReportDate(r.reportDate) ?? "Report date not available — review required"}
                             </div>
                             <div className="timeline-body">
                               <span className="badge">
@@ -1973,7 +1981,7 @@ export function Workspace({ role }: { role: string }) {
                                   : r.encounter
                                     ? `Recorded by ${r.authorName || "Doctor"}`
                                     : `${label(r.verification)} · ${r.authorName ? "Uploaded" : "Added"}`}{" "}
-                                {date(r.createdAt)}
+                                {formatUploadTime(r.createdAt) ?? "Date not recorded"}
                                 {r.organizationName
                                   ? ` · ${r.documentSource === "PHARMACY_UPLOAD" ? "Pharmacy upload" : "Pharmacy"}: ${r.organizationName}`
                                   : ""}
@@ -2047,7 +2055,7 @@ export function Workspace({ role }: { role: string }) {
               </Button>
               <h2 className="medical-value">{displayTitle(openedRecord)}</h2>
               <p>
-                {date(openedRecord.reportDate)} ·{" "}
+                {formatReportDate(openedRecord.reportDate) ?? "Report date not available — review required"} ·{" "}
                 {label(openedRecord.verification)}
               </p>
               {openedRecord.encounter ? (
@@ -2107,30 +2115,39 @@ function UploadPanel({
   target,
   disabled,
   onError,
+  onUploaded,
 }: {
   target?: string;
   disabled: boolean;
   onError: (error: unknown) => void;
+  onUploaded?: (ids: string[]) => void;
 }) {
   const { locale } = useI18n();
   const [files, setFiles] = useState<File[]>([]),
     [status, setStatus] = useState(""),
     [progress, setProgress] = useState(0),
     [uploading, setUploading] = useState(false);
+  const running = useRef<XMLHttpRequest | null>(null);
+  const uploaded = useRef<string[]>([]);
+  useEffect(() => () => running.current?.abort(), []);
   async function upload() {
     if (!target) return;
     setUploading(true);
+    const ids: string[] = [];
     onError("");
     try {
       for (const file of files) {
         setStatus("Uploading " + file.name);
+        setProgress(0);
         const form = new FormData();
         form.set("file", file);
-        await new Promise<void>((resolve, reject) => {
+        const id = await new Promise<string>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
+          running.current = xhr;
           xhr.open("POST", "/api/records/upload?patientId=" + target);
           xhr.timeout = 60000;
           xhr.ontimeout = () => reject(new Error("Request timed out. Please try again."));
+          xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
           xhr.upload.onprogress = (e) =>
             setProgress(
               e.lengthComputable ? Math.round((e.loaded / e.total) * 100) : 0,
@@ -2143,21 +2160,31 @@ function UploadPanel({
               reject(new ApiError("Upload failed", xhr.status));
               return;
             }
-            if (xhr.status >= 200 && xhr.status < 300) resolve();
-            else reject(new ApiError(result.error, xhr.status));
+            if (xhr.status >= 200 && xhr.status < 300 && typeof result.id === "string" && /^[a-f0-9]{24}$/.test(result.id))
+              resolve(result.id);
+            else reject(new ApiError(result.error || "Upload failed", xhr.status));
           };
           xhr.onerror = () =>
             reject(new Error("Upload interrupted. Try again."));
           xhr.send(form);
         });
+        ids.push(id);
       }
-      setStatus(
-        "Uploaded and queued. Run the processing worker, then review extracted details.",
-      );
+      setStatus("Upload complete. OCR processing will start automatically.");
       setFiles([]);
+      const completed = [...new Set([...uploaded.current, ...ids])];
+      uploaded.current = [];
+      if (completed.length) onUploaded?.(completed);
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       onError(e);
+      if (ids.length && files[ids.length]) {
+        uploaded.current.push(...ids);
+        setFiles(files.slice(ids.length));
+        setStatus("Some files were uploaded. Retry the remaining files to open the review.");
+      }
     } finally {
+      running.current = null;
       setUploading(false);
     }
   }
@@ -2214,7 +2241,7 @@ function UploadPanel({
         <UploadCloud size={17} />
         {uploading ? "Uploading…" : "Upload & process"}
       </Button>
-      {uploading && <progress max={100} value={progress} />}
+      {uploading && <progress aria-label="Upload progress" max={100} value={progress} />}
       <p role="status">{status}</p>
       <div className="upload-steps">
         <span>01 · Private storage</span>

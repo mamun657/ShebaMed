@@ -15,6 +15,8 @@ import { Button } from "./ui/button";
 import { OriginalPreview } from "./original-preview";
 import { Localize } from "@/lib/i18n";
 import { originalFileUrl } from "@/lib/original-file";
+import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
+import { reliableOcrConfidence } from "@/lib/prescription";
 
 export type ExtractionView = {
   title: string;
@@ -70,9 +72,9 @@ export function weakestRead(record: DocumentView) {
   if (!pages.length) return null;
   if (pages.some((page) => page.method === "HANDWRITING_AI"))
     return { handwriting: true, confidence: null };
-  const confidence = Math.min(...pages.map((page) => page.confidence));
-  return confidence < 60
-    ? { handwriting: false, confidence: Math.round(confidence) }
+  const confidence = Math.min(...pages.map((page) => page.confidence ?? -1));
+  return confidence < reliableOcrConfidence || !Number.isFinite(confidence)
+    ? { handwriting: false, confidence: Number.isFinite(confidence) && confidence >= 0 ? Math.round(confidence) : null }
     : null;
 }
 
@@ -90,6 +92,8 @@ export type DocumentView = {
   status: string;
   extractionState?: string;
   verification: string;
+  reviewedAt?: string;
+  patientCorrected?: boolean;
   fileId?: string;
   error?: string | null;
   attempts?: number;
@@ -101,7 +105,7 @@ export type DocumentView = {
   pageTexts?: {
     page: number;
     method: string;
-    confidence: number;
+    confidence: number | null;
     text: string;
   }[];
   extracted?: ExtractionView;
@@ -141,29 +145,11 @@ export type DocumentView = {
   };
 };
 
-const label = (value: string) => value.toLowerCase().replaceAll("_", " ");
-const date = (value?: string | null) =>
-  value
-    ? new Date(value).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : "Date not recorded";
-const timestamp = (value?: string | null) =>
-  value
-    ? new Date(value).toLocaleString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        timeZone: "UTC",
-      }) + " UTC"
-    : "—";
+const label = (value?: string | null) => (value || "UNREVIEWED").toLowerCase().replaceAll("_", " ");
+const date = (value?: string | null) => formatReportDate(value) ?? "Date not recorded";
+const timestamp = (value?: string | null) => formatUploadTime(value) ?? "—";
 
-const stageOrder = ["UPLOADED", "QUEUED", "PROCESSING", "NEEDS_REVIEW", "COMPLETED"];
+const stageOrder = ["Uploaded", "OCR processing", "Extracting information", "Needs review", "Patient confirmed", "Completed"];
 
 const UNINFORMATIVE_TITLE =
   /^(untitled|document|report|scan|image|file|unknown)$|not a medical record|not for treatment/i;
@@ -212,7 +198,11 @@ export function statusBadgeClass(status: string) {
   return "";
 }
 
-export function ProcessingStages({ status }: { status: string }) {
+export function ProcessingStages({ status, extractionState, verification }: {
+  status: string;
+  extractionState?: string;
+  verification?: string;
+}) {
   if (status === "FAILED")
     return (
       <Localize>
@@ -221,11 +211,14 @@ export function ProcessingStages({ status }: { status: string }) {
         </div>
       </Localize>
     );
-  const currentIndex = stageOrder.indexOf(status);
+  const currentIndex = status === "COMPLETED" ? 5
+    : status === "NEEDS_REVIEW" ? 3
+    : status === "PROCESSING" ? extractionState === "OCR_COMPLETED" ? 2 : 1
+    : 0;
   return (
     <Localize>
       <ol className="stage-track">
-        {stageOrder.map((stage, index) => (
+        {stageOrder.map((stage, index) => (index !== 4 || status !== "COMPLETED" || verification === "PATIENT_CONFIRMED") && (
           <li
             key={stage}
             className={
@@ -236,7 +229,7 @@ export function ProcessingStages({ status }: { status: string }) {
                   : "stage"
             }
           >
-            {label(stage)}
+            {stage}
           </li>
         ))}
       </ol>
@@ -252,6 +245,7 @@ export function DocumentDetail({
   canReview,
   workerOnline = true,
   backHref = "/patient/records",
+  relatedUploadIds = [],
 }: {
   record: DocumentView;
   busy: boolean;
@@ -260,6 +254,7 @@ export function DocumentDetail({
   onRetry: () => Promise<void>;
   canReview: boolean;
   backHref?: string;
+  relatedUploadIds?: string[];
 }) {
   const source = record.confirmed || record.extracted;
   const [values, setValues] = useState<ExtractionView | undefined>(source);
@@ -271,11 +266,13 @@ export function DocumentDetail({
     setValues(source);
   }
   const ocrText = record.extracted
-    ? "Extracted page text is stored with the document and is available for retrieval."
+    ? "Original OCR text is stored for comparison with your corrections."
     : "";
   const pageTexts = record.pageTexts ?? [];
   const weak = weakestRead(record);
   const prescription = values?.prescription;
+  const medications = values?.medications.filter(Boolean) ?? [];
+  const diagnoses = values?.diagnoses.filter(Boolean) ?? [];
   const setMedicines = (medicines: MedicineView[]) =>
     values &&
     setValues({
@@ -306,6 +303,16 @@ export function DocumentDetail({
       <Link className="back-link" href={backHref}>
         <ArrowLeft size={16} /> All records
       </Link>
+      {relatedUploadIds.some((id) => id !== record._id) && (
+        <nav className="review-batch" aria-label="Uploaded reports">
+          {relatedUploadIds.map((id, index) => (
+            <Link key={id} className="button outline" aria-current={id === record._id ? "page" : undefined}
+              href={"/patient/records/" + id + "?batch=" + relatedUploadIds.join(",")}>
+              <span>Uploaded report</span> {index + 1}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div className="panel-heading">
         <div>
           <h2>{displayTitle(record)}</h2>
@@ -322,6 +329,8 @@ export function DocumentDetail({
               {record.fileId ? record.filename : recordTypeLabel(record)}
             </span>
           </p>
+          <p className="muted-line"><span>Uploaded</span> · {timestamp(record.createdAt)}</p>
+          {record.patientCorrected && <span className="badge good">Patient corrected</span>}
         </div>
         {record.fileId && (
           <a
@@ -332,7 +341,7 @@ export function DocumentDetail({
           </a>
         )}
       </div>
-      <ProcessingStages status={record.status} />
+      {record.fileId && <ProcessingStages status={record.status} extractionState={record.extractionState} verification={record.verification} />}
       {record.error && (
         <div className="error">
           <AlertTriangle size={15} /> {record.error}
@@ -348,6 +357,15 @@ export function DocumentDetail({
         <Button onClick={() => void onRetry()} disabled={busy}>
           <RotateCcw size={16} /> Retry processing
         </Button>
+      )}
+      {record.status === "FAILED" && record.fileId && canReview && !values && (
+        <Button type="button" variant="outline" onClick={() => {
+          setTab("extracted");
+          setValues({
+            title: "", category: "UNKNOWN", reportDate: null, hospital: null, laboratory: null,
+            observations: [], medications: [], diagnoses: [],
+          });
+        }}>Enter information manually</Button>
       )}
       {record.status === "NEEDS_REVIEW" && weak && (
         <div className="notice" role="status">
@@ -388,7 +406,7 @@ export function DocumentDetail({
         (workerOnline ? (
           <div className="notice" role="status">
             {record.status === "PROCESSING"
-              ? "This report is being read now. Text and medical details appear here automatically when it finishes."
+              ? record.extractionState === "OCR_COMPLETED" ? "Extracting information…" : "OCR processing…"
               : "This report is queued. It will be read automatically and this page updates on its own."}
           </div>
         ) : (
@@ -483,7 +501,7 @@ export function DocumentDetail({
                       <dt>Report date</dt>
                       <dd>
                         {values.reportDate
-                          ? date(values.reportDate)
+                          ? formatReportDate(values.reportDate) ?? "Report date not available — review required"
                           : "Report date not available — review required"}
                       </dd>
                     </div>
@@ -613,12 +631,12 @@ export function DocumentDetail({
                       </p>
                     </div>
                   )}
-                {!!values?.medications.length &&
+                {!!medications.length &&
                   !prescription?.medicines.length && (
                   <div className="extraction-block">
                     <h4>Medications documented</h4>
                     <ul>
-                      {values.medications.map((medication) => (
+                      {medications.map((medication) => (
                         <li className="medical-value" key={medication}>
                           {medication}
                         </li>
@@ -626,11 +644,11 @@ export function DocumentDetail({
                     </ul>
                   </div>
                 )}
-                {!!values?.diagnoses.length && (
+                {!!diagnoses.length && (
                   <div className="extraction-block">
                     <h4>Diagnoses documented</h4>
                     <ul>
-                      {values.diagnoses.map((diagnosis) => (
+                      {diagnoses.map((diagnosis) => (
                         <li className="medical-value" key={diagnosis}>
                           {diagnosis}
                         </li>
@@ -653,8 +671,9 @@ export function DocumentDetail({
                       <div className="ocr-page-head">
                         <span>Page {page.page}</span>
                         <small>
-                          {label(page.method)} · confidence{" "}
-                          {Math.round(page.confidence)}%
+                          {label(page.method)}
+                          {page.method !== "SELECTABLE_TEXT" && page.method !== "HANDWRITING_AI" &&
+                            typeof page.confidence === "number" && <> · confidence {Math.round(page.confidence)}%</>}
                         </small>
                       </div>
                       <pre className="ocr-text">
@@ -694,6 +713,7 @@ export function DocumentDetail({
                     <dt>Verification</dt>
                     <dd>{label(record.verification)}</dd>
                   </div>
+                  {record.reviewedAt && <div><dt>Confirmed at</dt><dd>{timestamp(record.reviewedAt)}</dd></div>}
                   <div>
                     <dt>Classification reason</dt>
                     <dd>{record.classificationReason || "Not recorded"}</dd>
@@ -701,240 +721,242 @@ export function DocumentDetail({
                 </dl>
               </div>
             )}
-          </div>
-        </div>
-      )}
-      {values && canReview && (
-        <form
-          className="review-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void onSave(
-              values.prescription
-                ? {
+      {values && canReview && ["NEEDS_REVIEW", "COMPLETED", "FAILED"].includes(record.status) && tab === "extracted" && (
+              <form
+                className="review-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void onSave({
                     ...values,
-                    prescription: {
+                    medications,
+                    diagnoses,
+                    observations: values.observations.filter((row) => row.test.trim() && row.result.trim()),
+                    ...(values.prescription ? { prescription: {
                       ...values.prescription,
-                      medicines: values.prescription.medicines.filter(
-                        (medicine) => medicine.name.trim(),
-                      ),
-                    },
-                  }
-                : values,
-            );
-          }}
-        >
-          <h3>Review extracted information</h3>
-          <p>
-            Compare these details with the original. Patient confirmation is not
-            clinician verification. The original extracted text is preserved
-            alongside your corrections.
-          </p>
-          <div className="form-row">
-            <label>
-              Report title
-              <input
-                value={values.title}
-                onChange={(event) =>
-                  setValues({ ...values, title: event.target.value })
-                }
-              />
-            </label>
-            <label>
-              Report date
-              <input
-                type="date"
-                value={values.reportDate || ""}
-                onChange={(event) =>
-                  setValues({
-                    ...values,
-                    reportDate: event.target.value || null,
-                  })
-                }
-              />
-            </label>
-          </div>
-          <div className="form-row">
-            <label>
-              Category
-              <select
-                value={values.category}
-                onChange={(event) =>
-                  setValues({ ...values, category: event.target.value })
-                }
+                      medicines: values.prescription.medicines.filter((medicine) => medicine.name.trim()),
+                    } } : {}),
+                  });
+                }}
               >
-                {[
-                  "LAB_REPORT",
-                  "PRESCRIPTION",
-                  "DIAGNOSTIC_REPORT",
-                  "CLINICAL_NOTE",
-                  "DISCHARGE_SUMMARY",
-                  "OTHER_MEDICAL",
-                  "NON_MEDICAL",
-                  "UNKNOWN",
-                ].map((category) => (
-                  <option key={category} value={category}>
-                    {category}
-                  </option>
+                <h3>Review extracted information</h3>
+                <p>
+                  Compare these details with the original. Patient confirmation is not
+                  clinician verification. The original extracted text is preserved
+                  alongside your corrections.
+                </p>
+                <div className="form-row">
+                  <label>
+                    Report title
+                    <input
+                      value={values.title}
+                      required
+                      onChange={(event) =>
+                        setValues({ ...values, title: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Report date
+                    <input
+                      type="date"
+                      value={values.reportDate || ""}
+                      onChange={(event) =>
+                        setValues({
+                          ...values,
+                          reportDate: event.target.value || null,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="form-row">
+                  <label>
+                    Category
+                    <select
+                      value={values.category}
+                      onChange={(event) =>
+                        setValues({ ...values, category: event.target.value })
+                      }
+                    >
+                      {[
+                        "LAB_REPORT",
+                        "PRESCRIPTION",
+                        "DIAGNOSTIC_REPORT",
+                        "CLINICAL_NOTE",
+                        "DISCHARGE_SUMMARY",
+                        "OTHER_MEDICAL",
+                        "NON_MEDICAL",
+                        "UNKNOWN",
+                      ].map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Laboratory
+                    <input
+                      value={values.laboratory || ""}
+                      onChange={(event) =>
+                        setValues({
+                          ...values,
+                          laboratory: event.target.value || null,
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    Hospital
+                    <input
+                      value={values.hospital || ""}
+                      onChange={(event) =>
+                        setValues({
+                          ...values,
+                          hospital: event.target.value || null,
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+                {values.observations.map((observation, index) => (
+                  <fieldset className="observation-form" key={index}>
+                    <legend>Finding {index + 1}</legend>
+                    {(
+                      ["test", "result", "unit", "referenceRange", "page"] as const
+                    ).map((key) => (
+                      <label key={key}>
+                        {label(key)}
+                        <input
+                          value={observation[key] ?? ""}
+                          type={key === "page" ? "number" : "text"}
+                          min={1}
+                          onChange={(event) =>
+                            setValues({
+                              ...values,
+                              observations: values.observations.map((entry, position) =>
+                                position === index
+                                  ? {
+                                      ...entry,
+                                      [key]:
+                                        key === "page"
+                                          ? Number(event.target.value)
+                                          : event.target.value,
+                                    }
+                                  : entry,
+                              ),
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </fieldset>
                 ))}
-              </select>
-            </label>
-            <label>
-              Laboratory
-              <input
-                value={values.laboratory || ""}
-                onChange={(event) =>
-                  setValues({
-                    ...values,
-                    laboratory: event.target.value || null,
-                  })
-                }
-              />
-            </label>
-            <label>
-              Hospital
-              <input
-                value={values.hospital || ""}
-                onChange={(event) =>
-                  setValues({
-                    ...values,
-                    hospital: event.target.value || null,
-                  })
-                }
-              />
-            </label>
-          </div>
-          {values.observations.map((observation, index) => (
-            <fieldset className="observation-form" key={index}>
-              <legend>Finding {index + 1}</legend>
-              {(
-                ["test", "result", "unit", "referenceRange", "page"] as const
-              ).map((key) => (
-                <label key={key}>
-                  {label(key)}
-                  <input
-                    value={observation[key] ?? ""}
-                    type={key === "page" ? "number" : "text"}
-                    min={1}
+                <Button type="button" variant="outline" onClick={() => setValues({
+                  ...values,
+                  observations: [...values.observations, { test: "", result: "", unit: null, referenceRange: null, page: 1 }],
+                })}>Add finding</Button>
+                <fieldset className="medicine-editor">
+                  <legend>Prescribed medicines</legend>
+                  <p className="muted-line">
+                    Type each medicine exactly as written on the original. Leave a
+                    box empty if you cannot read it.
+                  </p>
+                  {(values.prescription?.medicines ?? []).map((medicine, index) => (
+                    <div className="medicine-row" key={index}>
+                      {medicineFields.map(([key, name]) => (
+                        <label key={key}>
+                          {name}
+                          <input
+                            value={medicine[key] ?? ""}
+                            maxLength={key === "name" ? 120 : 60}
+                            onChange={(event) =>
+                              setMedicines(
+                                (values.prescription?.medicines ?? []).map(
+                                  (entry, position) =>
+                                    position === index
+                                      ? {
+                                          ...entry,
+                                          [key]:
+                                            event.target.value ||
+                                            (key === "name" ? "" : null),
+                                          review: "PATIENT_ENTERED" as const,
+                                        }
+                                      : entry,
+                                ),
+                              )
+                            }
+                          />
+                        </label>
+                      ))}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() =>
+                          setMedicines(
+                            (values.prescription?.medicines ?? []).filter(
+                              (_, position) => position !== index,
+                            ),
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    className="button outline"
+                    onClick={() =>
+                      setMedicines([
+                        ...(values.prescription?.medicines ?? []),
+                        {
+                          name: "",
+                          strength: null,
+                          dosage: null,
+                          frequency: null,
+                          duration: null,
+                          sourceText: "",
+                          page: 1,
+                          review: "PATIENT_ENTERED",
+                        },
+                      ])
+                    }
+                  >
+                    Add a medicine
+                  </button>
+                </fieldset>
+                <label>
+                  Recorded medications (one per line)
+                  <textarea
+                    value={values.medications.join("\n")}
                     onChange={(event) =>
                       setValues({
                         ...values,
-                        observations: values.observations.map((entry, position) =>
-                          position === index
-                            ? {
-                                ...entry,
-                                [key]:
-                                  key === "page"
-                                    ? Number(event.target.value)
-                                    : event.target.value,
-                              }
-                            : entry,
-                        ),
+                        medications: event.target.value.split("\n"),
                       })
                     }
                   />
                 </label>
-              ))}
-            </fieldset>
-          ))}
-          <fieldset className="medicine-editor">
-            <legend>Prescribed medicines</legend>
-            <p className="muted-line">
-              Type each medicine exactly as written on the original. Leave a
-              box empty if you cannot read it.
-            </p>
-            {(values.prescription?.medicines ?? []).map((medicine, index) => (
-              <div className="medicine-row" key={index}>
-                {medicineFields.map(([key, name]) => (
-                  <label key={key}>
-                    {name}
-                    <input
-                      value={medicine[key] ?? ""}
-                      maxLength={key === "name" ? 120 : 60}
-                      onChange={(event) =>
-                        setMedicines(
-                          (values.prescription?.medicines ?? []).map(
-                            (entry, position) =>
-                              position === index
-                                ? {
-                                    ...entry,
-                                    [key]:
-                                      event.target.value ||
-                                      (key === "name" ? "" : null),
-                                    review: "PATIENT_ENTERED" as const,
-                                  }
-                                : entry,
-                          ),
-                        )
-                      }
-                    />
-                  </label>
-                ))}
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() =>
-                    setMedicines(
-                      (values.prescription?.medicines ?? []).filter(
-                        (_, position) => position !== index,
-                      ),
-                    )
-                  }
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              className="button outline"
-              onClick={() =>
-                setMedicines([
-                  ...(values.prescription?.medicines ?? []),
-                  {
-                    name: "",
-                    strength: null,
-                    dosage: null,
-                    frequency: null,
-                    duration: null,
-                    sourceText: "",
-                    page: 1,
-                    review: "PATIENT_ENTERED",
-                  },
-                ])
-              }
-            >
-              Add a medicine
-            </button>
-          </fieldset>
-          <label>
-            Recorded medications (one per line)
-            <textarea
-              value={values.medications.join("\n")}
-              onChange={(event) =>
-                setValues({
-                  ...values,
-                  medications: event.target.value.split("\n").filter(Boolean),
-                })
-              }
-            />
-          </label>
-          <label>
-            Documented diagnoses (one per line)
-            <textarea
-              value={values.diagnoses.join("\n")}
-              onChange={(event) =>
-                setValues({
-                  ...values,
-                  diagnoses: event.target.value.split("\n").filter(Boolean),
-                })
-              }
-            />
-          </label>
-          <Button disabled={busy}>
-            <Check size={17} /> Confirm reviewed details
-          </Button>
-        </form>
+                <label>
+                  Documented diagnoses (one per line)
+                  <textarea
+                    value={values.diagnoses.join("\n")}
+                    onChange={(event) =>
+                      setValues({
+                        ...values,
+                        diagnoses: event.target.value.split("\n"),
+                      })
+                    }
+                  />
+                </label>
+                <Button disabled={busy}>
+                  <Check size={17} /> Confirm &amp; Save Medical Record
+                </Button>
+              </form>
+            )}
+          </div>
+        </div>
       )}
     </section>
     </Localize>

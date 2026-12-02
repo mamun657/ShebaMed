@@ -31,7 +31,7 @@ type SourcePage = {
   page: number;
   text: string;
   method: string;
-  confidence: number;
+  confidence: number | null;
 };
 
 const compact = (value: string) =>
@@ -42,11 +42,11 @@ const text = (value: unknown, max: number) =>
     ? value.trim().slice(0, max)
     : null;
 
-function pageIsReliable(page: SourcePage) {
+export function hasReliableText(page: Pick<SourcePage, "method" | "confidence">) {
   return (
     page.method === "SELECTABLE_TEXT" ||
     (page.method !== "HANDWRITING_AI" &&
-      page.confidence >= reliableOcrConfidence)
+      page.confidence !== null && page.confidence >= reliableOcrConfidence)
   );
 }
 
@@ -128,7 +128,7 @@ export function groundPrescription(
       sourceText: written(sourceText, home.compact) ? sourceText! : name,
       page: home.page.page,
       review:
-        own !== null && pageIsReliable(home.page)
+        own !== null && hasReliableText(home.page)
           ? "READ_FROM_DOCUMENT"
           : "NEEDS_REVIEW",
     };

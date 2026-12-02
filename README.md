@@ -69,7 +69,7 @@ These are fictional development identifiers, **not verified phone owners**. Use 
 - HTTP-only server sessions, logout, password changes, one-time hashed recovery codes and session invalidation.
 - Patient, doctor, pharmacy and admin workspaces; pharmacy registration requires administrator verification; no public admin signup.
 - PDF/JPG/PNG/WEBP signature validation, configurable byte/storage/page limits, private GridFS streaming.
-- Selectable PDF text extraction; actual local image and scanned-PDF OCR. English OCR data installs with npm, so it requires no runtime model download. Bangla OCR can be configured using `OCR_LANGUAGES=eng+ben` and a suitable local `OCR_LANG_PATH`; Bengali OCR assets are not included.
+- Selectable PDF text extraction and local OCR for images and scanned PDFs. English data ships with npm. For Bangla, set `OCR_LANGUAGES=eng+ben` and point `OCR_LANG_PATH` to a local directory containing both models, either both `.traineddata` or both `.traineddata.gz`. The worker does not download models or send images to Groq.
 - Durable MongoDB jobs, leases, heartbeat, bounded restart attempts and manual retry.
 - Groq structured extraction with Zod validation; original text, AI extraction, patient confirmation and clinician-authored notes remain distinct.
 - Report-date timeline, record search and category/year filters.

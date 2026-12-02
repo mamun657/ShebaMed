@@ -4,11 +4,14 @@ import { db } from "./db";
 import { allowedRecords, authorize, AppError, audit, digest } from "./security";
 import { originalFileUrl } from "./original-file";
 import { groqJSON, recordAiUsage } from "./processing";
+import { medicineChunkText, medicineLine, type Medicine } from "./prescription";
 import {
   AnswerIntent,
   classifyIntent,
   DocumentCategory,
   isClinicalCategory,
+  isConfirmedHistory,
+  historyVerification,
   normalizeCategory,
   requestedTestNames,
   testAliasIndex,
@@ -30,7 +33,7 @@ export const answerSchema = z.object({
 
 export type SourceCard = {
   documentId: string;
-  page: number;
+  page: number | null;
   quote: string;
   filename: string;
   reportDate: string | null;
@@ -38,6 +41,8 @@ export type SourceCard = {
   verification: string;
   documentSource?: string;
   organizationName?: string;
+  uploadedAt?: string | null;
+  recordUrl?: string;
   url: string;
 };
 
@@ -146,11 +151,223 @@ type Observation = {
   verification: string;
 };
 
+const historyStopWords = new Set([
+  "are", "does", "did", "have", "has", "been", "his", "her", "for", "from", "this", "that",
+  "the", "their", "patient", "use", "used", "taking", "take", "with", "was", "were",
+]);
+
+function medicationSubject(question: string) {
+  const text = question.normalize("NFKC").trim().replace(/\s+/gu, " ").replace(/[?!।]+$/u, "").trim();
+  const subject = [
+    /^(?:do|does|did)\s+(?:(?:this|the)\s+)?(?:patient|i|they|he|she)\s+(?:(?:currently\s+)?(?:use|take)|have)\s+(.+)$/iu,
+    /^(?:is|was|am|are|were)\s+(?:(?:this|the)\s+)?(?:patient|i|they|he|she)\s+(?:currently\s+)?(?:using|taking)\s+(.+)$/iu,
+    /^(?:show|find|list)\s+(?:(?:my|the|this patient's)\s+)?(?:prescriptions?|medications?|dispensing records?)\s+for\s+(.+)$/iu,
+    /^(?:was|were)\s+(.+?)\s+(?:prescribed|dispensed|supplied)(?:\s+(?:to|for)\s+(?:me|(?:this|the) patient))?$/iu,
+    /^(?:have|has)\s+(?:i|(?:this|the) patient)\s+(?:(?:ever|previously)\s+)?been\s+(?:prescribed|dispensed|supplied)\s+(.+)$/iu,
+    /^(?:এই\s+)?(?:রোগী|আমি)\s+কি\s+(.+?)\s+(?:খাই|খান|নিই|নেন|ব্যবহার\s+করেন)$/u,
+  ].map((pattern) => pattern.exec(text)?.[1]).find(Boolean);
+  return subject && !/^(?:any|a|an|some)\s+/iu.test(subject) ? subject : undefined;
+}
+
+function medicationKey(value: string) {
+  return value.normalize("NFKC").toLowerCase()
+    .replace(/(\p{N})(\p{L})/gu, "$1 $2")
+    .replace(/[^\p{L}\p{N}\p{M}.]+/gu, " ")
+    .replace(/\.(?!\p{N})/gu, " ")
+    .trim().replace(/\s+/gu, " ");
+}
+
+function matchesMedication(subject: string, entry: string) {
+  const query = medicationKey(subject);
+  const candidate = medicationKey(entry);
+  if (!query || !candidate) return false;
+  if (candidate === query) return true;
+  const phrase = ` ${query} `;
+  const offset = ` ${candidate} `.indexOf(phrase);
+  if (offset < 0) return false;
+  const suffix = candidate.slice(offset + query.length).trim();
+  return !suffix || /^(?:mg|mcg|μg|g|ml|l|iu|%)$/iu.test(suffix) ||
+    /^\d+(?:\.\d+)?(?:\s+\d+(?:\.\d+)?)?(?:\s*(?:mg|mcg|μg|g|ml|l|iu|%))?(?:\s+(?:tablets?|tabs?|capsules?|caps?|drops?|syrup|injections?))?$/iu.test(suffix);
+}
+
+type MedicationMatch = {
+  name: string;
+  quote: string;
+  page: number | null;
+  strength?: string | null;
+  dosage?: string | null;
+  frequency?: string | null;
+  duration?: string | null;
+  origin: "AI_EXTRACTED" | "PATIENT_ENTERED" | "RECORDED" | "DOCTOR_NOTE" | "DISPENSED";
+};
+
+function medicationMatches(doc: Document, subject: string): MedicationMatch[] {
+  if (!doc.fileId && doc.documentSource === "PHARMACY_DISPENSING" && doc.pharmacyDispensing) {
+    const { medicineName, strength } = doc.pharmacyDispensing;
+    if (typeof medicineName !== "string") return [];
+    const label = [medicineName, strength].filter(Boolean).join(" ");
+    return [medicineName, label].some((entry) => matchesMedication(subject, entry))
+      ? [{
+          name: medicineName,
+          strength: strength ?? null,
+          quote: `Medicine: ${medicineName}`,
+          page: 1,
+          origin: "DISPENSED",
+        }]
+      : [];
+  }
+  if (normalizeCategory(doc.category) === "NON_MEDICAL") return [];
+  const confirmed = isConfirmedHistory(doc.verification);
+  const extraction = confirmed
+    ? doc.confirmed ?? (doc.verification === "CLINICIAN_VERIFIED" ? doc.extracted : undefined)
+    : doc.extracted;
+  const medicines: Medicine[] = extraction?.prescription?.medicines ?? [];
+  const matches: MedicationMatch[] = medicines
+    .filter((medicine) => [medicine.name, [medicine.name, medicine.strength].filter(Boolean).join(" ")]
+      .some((entry) => matchesMedication(subject, entry)))
+    .map((medicine) => ({
+      name: medicine.name,
+      strength: medicine.strength,
+      dosage: medicine.dosage,
+      frequency: medicine.frequency,
+      duration: medicine.duration,
+      quote: medicineLine(medicine),
+      page: medicine.review === "PATIENT_ENTERED" && !medicine.sourceText ? null : medicine.page,
+      origin: confirmed && medicine.review === "PATIENT_ENTERED"
+        ? "PATIENT_ENTERED"
+        : "AI_EXTRACTED",
+    }));
+  for (const line of (extraction?.medications ?? []) as string[]) {
+    if (medicines.some((medicine) =>
+      medicationKey(medicine.name) === medicationKey(line.split(/[·|;]/u, 1)[0].trim()) ||
+      medicationKey(medicineLine(medicine)) === medicationKey(line) ||
+      matchesMedication(medicine.name, line)
+    )) continue;
+    if (matchesMedication(subject, line)) matches.push({
+      name: line, quote: line, page: null,
+      origin: confirmed ? "RECORDED" : "AI_EXTRACTED",
+    });
+  }
+  for (const page of (doc.pageTexts ?? []) as { page?: number; text?: string }[]) {
+    if (typeof page.text !== "string") continue;
+    for (const line of page.text.split(/\r?\n/u)) {
+      const value = line.trim();
+      if (!value || !matchesMedication(subject, value)) continue;
+      const existing = matches.find((match) => matchesMedication(subject, match.name));
+      if (existing) {
+        if (existing.page === null && Number.isInteger(page.page) && Number(page.page) > 0) {
+          existing.page = Number(page.page);
+          existing.quote = value;
+        }
+        continue;
+      }
+      matches.push({
+        name: value,
+        quote: value,
+        page: Number.isInteger(page.page) && Number(page.page) > 0 ? Number(page.page) : null,
+        origin: "AI_EXTRACTED",
+      });
+    }
+  }
+  if (confirmed && doc.verification === "CLINICIAN_AUTHORED" && doc.encounter) {
+    for (const field of [doc.encounter.notes, doc.encounter.followUp]) {
+      if (typeof field !== "string") continue;
+      for (const line of field.split(/\r?\n/u)) {
+        const entries = /^\s*(?:medications?|medicines?|prescribed)\s*:\s*(.+)$/iu.exec(line)?.[1];
+        for (const entry of entries?.split(/;\s*/u) ?? []) {
+          if (matchesMedication(subject, entry)) matches.push({
+            name: entry, quote: line.trim(), page: 1, origin: "DOCTOR_NOTE",
+          });
+        }
+      }
+    }
+  }
+  return matches;
+}
+
+function medicationStatement(match: MedicationMatch, verification: string, bangla: boolean) {
+  const confirmedRecord = isConfirmedHistory(verification);
+  const origin = match.origin === "DISPENSED"
+    ? (bangla ? "ফার্মেসির বিতরণ রেকর্ড" : "Pharmacy dispensing record")
+    : match.origin === "DOCTOR_NOTE"
+      ? (bangla ? "চিকিৎসকের লেখা নোট" : "Clinician-authored note")
+      : !confirmedRecord
+      ? (bangla ? "যাচাই না করা AI-উদ্ধৃত লেখায়" : "Unverified AI-extracted text mentions")
+        : match.origin === "PATIENT_ENTERED"
+        ? (bangla ? "রোগীর নিশ্চিত করা রেকর্ডে" : "The patient's confirmed record lists")
+          : verification === "CLINICIAN_VERIFIED"
+            ? (bangla ? "চিকিৎসক-যাচাইকৃত রেকর্ডে" : "The clinician-verified record lists")
+            : verification === "CLINICIAN_AUTHORED"
+              ? (bangla ? "চিকিৎসকের লেখা নোটে" : "The clinician-authored note records")
+              : (bangla ? "রোগীর নিশ্চিত করা রেকর্ডে" : "The patient's confirmed record lists");
+  const details = [
+    match.strength ? `${bangla ? "শক্তি" : "Strength"}: ${match.strength}` : null,
+    match.dosage ? `${bangla ? "মাত্রা" : "Dose"}: ${match.dosage}` : null,
+    match.frequency ? `${bangla ? "বার" : "Frequency"}: ${match.frequency}` : null,
+    match.duration ? `${bangla ? "সময়কাল" : "Duration"}: ${match.duration}` : null,
+  ].filter(Boolean);
+  const evidenceNote = match.origin === "DISPENSED"
+    ? (bangla ? " বিতরণ রেকর্ড রোগী ওষুধটি খেয়েছেন তা প্রমাণ করে না।" : " A dispensing record does not establish that the patient consumed it.")
+    : !confirmedRecord
+      ? (bangla ? " রোগী নিশ্চিত করেননি; মূল নথি যাচাই করুন।" : " Not patient-confirmed; check the source document.")
+    : match.origin === "PATIENT_ENTERED"
+      ? (bangla ? " রোগী লিখেছেন; রোগী নিশ্চিত করেছেন, চিকিৎসক যাচাই করেননি।" : " Entered by the patient. Patient-confirmed, not clinician-verified.")
+        : match.origin === "AI_EXTRACTED"
+          ? (bangla ? " নথি থেকে AI-উদ্ধৃত; রোগী নিশ্চিত করেছেন, চিকিৎসক যাচাই করেননি।" : " AI-extracted from the document; patient-confirmed, not clinician-verified.")
+          : "";
+  const statement = `${origin} ${match.name}${details.length ? ` (${details.join("; ")})` : ""}.`;
+  return statement + evidenceNote;
+}
+
+function isoTimestamp(value: unknown): string | null {
+  const date = value instanceof Date
+    ? value
+    : typeof value === "string" ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function recordUrl(user: Document, patientId: string, documentId: string) {
+  return user.role === "PATIENT"
+    ? `/patient/records/${documentId}`
+    : `/${String(user.role).toLowerCase()}/records/${documentId}?patientId=${encodeURIComponent(patientId)}`;
+}
+
+async function medicationAnswer(
+  user: Document, patientId: string, subject: string, language: string, intent: AnswerIntent,
+): Promise<AiAnswer> {
+  const docs = await allowedRecords(user, patientId, "QUERY_MEDICAL_HISTORY");
+  const hits = docs.flatMap((doc) => medicationMatches(doc, subject).map((match) => ({ doc, match }))).slice(0, 8);
+  const sources: SourceCard[] = [];
+  const bangla = language === "Bangla";
+  for (const { doc, match } of hits) {
+    await authorize(user, patientId, "QUERY_MEDICAL_HISTORY", doc);
+    const documentId = String(doc._id);
+    sources.push({
+      documentId, page: match.page, quote: match.quote, filename: doc.filename ?? "Medical record",
+      reportDate: doc.reportDate ?? null, category: normalizeCategory(doc.category),
+      verification: doc.verification ?? "UNREVIEWED", documentSource: doc.documentSource,
+      organizationName: doc.organizationName, url: sourceUrl(user, patientId, documentId, doc),
+      uploadedAt: isoTimestamp(doc.createdAt),
+      recordUrl: recordUrl(user, patientId, documentId),
+    });
+  }
+  await audit(String(user._id), "HISTORY_QUERIED", patientId);
+  const pendingDocuments = docs.filter((doc) => ["UPLOADED", "QUEUED", "PROCESSING"].includes(doc.status)).length;
+  const limitation = bangla
+    ? " এসব রেকর্ড থেকে রোগী বর্তমানে ওষুধটি নিচ্ছেন কি না নিশ্চিত করা যায় না।"
+    : " These records do not establish whether the patient is currently taking the medicine.";
+  const answer = hits.length
+    ? hits.map(({ doc, match }, index) => `[${index + 1}] ${medicationStatement(match, doc.verification, bangla)}`).join("\n") + limitation
+    : (bangla ? `উপলভ্য ওষুধের রেকর্ডে ${subject} পাওয়া যায়নি।` : `I could not find ${subject} in the available medication records.`) +
+      (pendingDocuments ? " " + pendingResponses[language] : "") + limitation;
+  return { answer, sources, intent, pendingDocuments, usedModel: false };
+}
+
 function expandTerms(question: string) {
   const lower = question.toLowerCase();
   const terms = new Set<string>();
   for (const word of lower.split(/[^\p{L}\p{N}]+/u))
-    if (word.length > 2) terms.add(word);
+    if (word.length > 2 && !historyStopWords.has(word)) terms.add(word);
   for (const entry of testAliasIndex)
     if (textContainsAlias(lower, entry.aliases))
       for (const alias of entry.aliases) terms.add(alias);
@@ -251,6 +468,7 @@ export type RetrievalResult = {
   }[];
   documents: Document[];
   pendingDocuments: number;
+  reviewDocuments: number;
 };
 
 type ChunkShape = {
@@ -271,19 +489,24 @@ export async function retrieveEvidence(
 ): Promise<RetrievalResult> {
   const docs = await allowedRecords(user, patientId, "QUERY_MEDICAL_HISTORY");
   const d = await db();
-  const ids = docs.map((doc) => String(doc._id));
+  const isDispensingRecord = (doc: Document) => !doc.fileId &&
+    doc.documentSource === "PHARMACY_DISPENSING" && !!doc.pharmacyDispensing;
   const clinicalDocs = docs.filter((doc) =>
+    (isConfirmedHistory(doc.verification) || isDispensingRecord(doc)) &&
     isClinicalCategory(normalizeCategory(doc.category)),
   );
+  const ids = clinicalDocs.map((doc) => String(doc._id));
   const pendingDocuments = docs.filter((doc) =>
     ["UPLOADED", "QUEUED", "PROCESSING"].includes(doc.status),
   ).length;
+  const reviewDocuments = docs.filter((doc) => doc.status === "NEEDS_REVIEW").length;
   if (!ids.length)
     return {
       observations: [],
       passages: [],
-      documents: docs,
+      documents: [],
       pendingDocuments,
+      reviewDocuments,
     };
   const terms = expandTerms(question);
   const wantedTests = testNamesOf(question);
@@ -294,6 +517,7 @@ export async function retrieveEvidence(
       .find({
         patientId,
         documentId: { $in: ids },
+        verification: { $in: [...historyVerification] },
         ...(wantedYear ? { reportDate: { $regex: `^${wantedYear}` } } : {}),
       })
       .limit(200)
@@ -329,8 +553,21 @@ export async function retrieveEvidence(
     })
     .limit(300)
     .toArray();
-  const documentById = new Map(docs.map((doc) => [String(doc._id), doc]));
-  const rankedChunks = chunks
+  const documentById = new Map(clinicalDocs.map((doc) => [String(doc._id), doc]));
+  const reviewedChunks = clinicalDocs.flatMap((doc) => {
+    const confirmed = doc.confirmed;
+    if (!confirmed || (wantedYear && !confirmed.reportDate?.startsWith(wantedYear))) return [];
+    const base = { documentId: String(doc._id), verification: doc.verification, extractionMethod: "PATIENT_REVIEW" };
+    const medicines = medicineChunkText(confirmed.prescription);
+    return [
+      {
+        ...base, page: 1,
+        text: [confirmed.title, confirmed.hospital, confirmed.laboratory, ...(confirmed.diagnoses ?? []), ...(confirmed.medications ?? [])].filter(Boolean).join("\n"),
+      },
+      ...(medicines ? [{ ...base, page: confirmed.prescription.medicines[0].page, text: medicines }] : []),
+    ];
+  });
+  const rankedChunks = [...chunks, ...reviewedChunks as Document[]]
     .map((chunk) => {
       const document = documentById.get(String(chunk.documentId));
       const enriched: ChunkShape = {
@@ -389,6 +626,7 @@ export async function retrieveEvidence(
     passages,
     documents: selectedDocuments,
     pendingDocuments,
+    reviewDocuments,
   };
 }
 
@@ -557,6 +795,8 @@ function evidenceFallback(
     };
   let evidence: RetrievalResult;
   try {
+    const subject = medicationSubject(question);
+    if (subject) return await medicationAnswer(user, patientId, subject, answerLanguage, intent);
     evidence = await retrieveEvidence(user, patientId, question);
   } catch (error) {
     if (error instanceof AppError && error.status === 403)
@@ -564,14 +804,7 @@ function evidenceFallback(
     throw error;
   }
   if (!evidence.passages.length && !evidence.observations.length) {
-    const d = await db();
-    const doc = await d
-      .collection("medical_documents")
-      .findOne({
-        patientId,
-        status: { $in: ["UPLOADED", "QUEUED", "PROCESSING"] },
-      });
-    if (doc)
+    if (evidence.pendingDocuments)
       return {
         answer:
           pendingResponses[answerLanguage] +
@@ -580,6 +813,13 @@ function evidenceFallback(
         intent,
         pendingDocuments: evidence.pendingDocuments,
         usedModel: false,
+      };
+    if (evidence.reviewDocuments)
+      return {
+        answer: answerLanguage === "Bangla"
+          ? "কিছু নথি এখনও রোগীর পর্যালোচনার অপেক্ষায় আছে। নিশ্চিত না করা পর্যন্ত সেগুলো উত্তরে ব্যবহার করা হয় না।"
+          : "Some records still need patient review. They are not used in answers until confirmed.",
+        sources: [], intent, pendingDocuments: 0, usedModel: false,
       };
     const wanted = testNamesOf(question);
     const subject = wanted.length ? wanted[0].toLowerCase() : "that test";
@@ -632,6 +872,8 @@ function evidenceFallback(
   }
   const cacheKey = digest(
     JSON.stringify({
+      evidenceVersion: "confirmed-history-v2",
+      actorId: String(user._id),
       patientId,
       question: question.trim().toLowerCase(),
       language: answerLanguage,
@@ -639,6 +881,7 @@ function evidenceFallback(
         id: String(doc._id),
         version: doc.processingVersion ?? "",
         hash: doc.contentHash ?? "",
+        reviewedAt: doc.reviewedAt ?? null,
       })),
       observations: evidence.observations.map((observation) => ({
         documentId: observation.documentId,
@@ -649,6 +892,7 @@ function evidenceFallback(
       passages: evidence.passages.map((passage) => ({
         documentId: passage.documentId,
         page: passage.page,
+        hash: digest(passage.text),
       })),
     }),
   );
@@ -670,7 +914,7 @@ function evidenceFallback(
       "When the question asks about a test that has no matching record, state that it was not found in the available records and that this does not confirm the test was never performed.",
       "Return JSON {answer:string,citations:[{documentId:string,page:integer,quote:string}]}.",
       "Every factual record claim must carry a citation whose quote is an exact substring of the supplied evidence text.",
-      "State the report date and the verification level. Patient confirmations are unverified edits, not clinician verification.",
+      "State the report date and the verification level. Patient confirmation is not clinician verification. A prescription, patient-entered list, clinician note, or dispensing entry alone does not establish current use.",
       "Evidence with textReliability LOW_CONFIDENCE_OCR or HANDWRITING_AI was machine-read from a poor scan or handwriting and may be wrong. Say so plainly, describe medicines in it only as 'prescribed according to this document, not yet confirmed', never as taken or dispensed, and tell the user to check the original document.",
       ...(user.role === "PHARMACY"
         ? [
@@ -754,11 +998,7 @@ function evidenceFallback(
         (entry) =>
           entry.documentId === citation.documentId &&
           entry.page === citation.page &&
-          (entry.text.includes(citation.quote) ||
-            citation.quote
-              .split(/\s+/)
-              .filter((word) => word.length > 3)
-              .every((word) => entry.text.includes(word))),
+          entry.text.includes(citation.quote),
       ),
     );
     if (verifiedCitations.length !== (answer.citations ?? []).length)

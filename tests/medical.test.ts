@@ -90,6 +90,8 @@ describe("Report date handling", () => {
   });
   it("returns null when no date is present", () => {
     expect(findReportDate("Test: Lipase\nResult: 42 U/L")).toBeNull();
+    expect(findReportDate("Birth date: 2000-12-03\nResult: 42 U/L")).toBeNull();
+    expect(findReportDate("তারিখ: ০৩/১২/২০২৬")).toBe("2026-12-03");
   });
   it("rejects impossible calendar dates", () => {
     expect(normalizeDate("2026-02-31")).toBeNull();

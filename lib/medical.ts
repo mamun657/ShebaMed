@@ -1,3 +1,5 @@
+import { isReportDate } from "./record-dates";
+
 export const documentCategories = [
   "LAB_REPORT",
   "PRESCRIPTION",
@@ -31,6 +33,10 @@ export const verificationStates = [
   "CLINICIAN_AUTHORED",
 ] as const;
 export type VerificationState = (typeof verificationStates)[number];
+export const historyVerification = ["PATIENT_CONFIRMED", "CLINICIAN_VERIFIED", "CLINICIAN_AUTHORED"] as const;
+export function isConfirmedHistory(verification: unknown) {
+  return historyVerification.some((state) => state === verification);
+}
 
 export const extractionStates = [
   "PENDING",
@@ -210,43 +216,29 @@ const datePattern =
   /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/;
 
 export function normalizeDate(value: string): string | null {
+  value = value.replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6));
   const iso = value.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   if (iso) {
     const candidate = `${iso[1]}-${iso[2]}-${iso[3]}`;
-    if (
-      !Number.isNaN(Date.parse(candidate)) &&
-      new Date(candidate).toISOString().slice(0, 10) === candidate
-    )
-      return candidate;
-    return null;
+    return isReportDate(candidate) ? candidate : null;
   }
   const parts = value.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/);
   if (!parts) return null;
-  const day = Number(parts[1]),
-    month = Number(parts[2]),
-    year = Number(parts[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const candidate = new Date(Date.UTC(year, month - 1, day));
-  if (
-    candidate.getUTCFullYear() !== year ||
-    candidate.getUTCMonth() !== month - 1 ||
-    candidate.getUTCDate() !== day
-  )
-    return null;
-  return candidate.toISOString().slice(0, 10);
+  const candidate = `${parts[3]}-${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}`;
+  return isReportDate(candidate) ? candidate : null;
 }
 
 export function findReportDate(text: string): string | null {
-  const labeled = text.match(
-    /(?:report\s*date|collection\s*date|sample\s*date|specimen\s*date|date\s*of\s*report|date)\s*[:\-]?\s*([^\n]{4,30})/i,
-  );
-  if (labeled) {
-    const match = labeled[1].match(datePattern);
-    const normalized = match ? normalizeDate(match[0]) : null;
-    if (normalized) return normalized;
-  }
-  const any = text.match(datePattern);
-  return any ? normalizeDate(any[0]) : null;
+  const ascii = text.replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6));
+  const explicit = /\b(?:report[ \t]*date|collection[ \t]*date|sample[ \t]*date|specimen[ \t]*date|date[ \t]*of[ \t]*report)\b[\s:\-]*([^\n]{4,30})/gi;
+  const lineStart = /^[ \t]*(?:Date\b|তারিখ)[\s:\-]*([^\n]{4,30})/gim;
+  for (const pattern of [explicit, lineStart])
+    for (const [, value] of ascii.matchAll(pattern)) {
+      const match = value.match(datePattern);
+      const normalized = match ? normalizeDate(match[0]) : null;
+      if (normalized) return normalized;
+    }
+  return null;
 }
 
 const labelVocabulary = [

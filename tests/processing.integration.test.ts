@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { createCanvas } from "@napi-rs/canvas";
 import { db, setup, connection } from "../lib/db";
+import { retrieveEvidence } from "../lib/rag";
 import {
   storeDocument,
   processNext,
@@ -83,6 +84,22 @@ describe.skipIf(!enabled)("Document processing lifecycle", () => {
   const docOf = async (id: string) =>
     (await documents()).findOne({ _id: new ObjectId(id) });
 
+  it("reuses one original and one job across concurrent and repeated submissions", async () => {
+    const bytes = prescriptionImage(false, 22);
+    const upload = () => storeDocument(bytes, "repeat.png", patientId, patientId);
+    const [id, repeated] = await Promise.all([upload(), upload()]);
+    expect(repeated).toBe(id);
+    expect(await upload()).toBe(id);
+    expect(await (await jobs()).countDocuments({ documentId: id })).toBe(1);
+    const d = await db();
+    expect(await d.collection("medical_files.files").countDocuments({ filename: "repeat.png" })).toBe(1);
+    await d.collection("processing_jobs").updateOne({ documentId: id }, { $set: { status: "FAILED" } });
+    await (await documents()).updateOne({ _id: new ObjectId(id) }, { $set: { status: "FAILED" } });
+    const retry = await Promise.allSettled([retryDocument(id, patientId), retryDocument(id, patientId)]);
+    expect(retry.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    await d.collection("processing_jobs").updateOne({ documentId: id }, { $set: { status: "COMPLETED" } });
+  });
+
   it("queues an upload, processes it once and stores the text", async () => {
     const id = String(
       await storeDocument(
@@ -102,6 +119,10 @@ describe.skipIf(!enabled)("Document processing lifecycle", () => {
     expect(done.pageCount).toBe(1);
     expect(done.pageTexts[0].method).toBe("IMAGE_OCR");
     expect(done.pageTexts[0].text).toContain("Demozol 500 mg");
+    expect(done.extracted.prescription?.medicines[0]?.name).toBe("Demozol");
+    const evidence = await retrieveEvidence({ role: "PATIENT", _id: new ObjectId(patientId) }, patientId, "Demozol");
+    expect(evidence.passages).toEqual([]);
+    expect(evidence.reviewDocuments).toBeGreaterThan(0);
     expect(done.processingStartedAt).toBeInstanceOf(Date);
     expect((await jobOf(id))!.status).toBe("COMPLETED");
     expect(await processNext("test-worker")).toBe(false);

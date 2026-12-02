@@ -13,11 +13,12 @@ import {
 import { Button } from "./ui/button";
 import { api, ApiError } from "@/lib/client-api";
 import { originalFileUrl } from "@/lib/original-file";
+import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 
 export type ChatSource = {
   documentId: string;
-  page: number;
+  page: number | null;
   quote: string;
   filename: string;
   reportDate: string | null;
@@ -25,6 +26,8 @@ export type ChatSource = {
   verification: string;
   documentSource?: string;
   organizationName?: string;
+  uploadedAt?: string | null;
+  recordUrl?: string;
   url: string;
 };
 
@@ -54,15 +57,7 @@ const exampleQuestions = [
 ];
 
 const label = (value: string) => value.toLowerCase().replaceAll("_", " ");
-const date = (value?: string | null) =>
-  value
-    ? new Date(value).toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : "Report date not available";
+const date = (value?: string | null) => formatReportDate(value) ?? "Report date not available";
 
 export function AiAssistant({
   suffix,
@@ -238,11 +233,13 @@ export function AiAssistant({
                     <div className="citation" key={index}>
                       <strong>
                         <FileText size={14} />{" "}
-                        <span translate="no">{source.filename}</span> · Page{" "}
-                        {source.page}
+                        <span translate="no">{source.filename}</span>
+                        {source.page === null ? " · Record entry" : ` · Page ${source.page}`}
                       </strong>
                       <small>
-                        {date(source.reportDate)} · {label(source.category)} ·{" "}
+                        {date(source.reportDate)} · Uploaded{" "}
+                        {formatUploadTime(source.uploadedAt) ?? "date not available"} ·{" "}
+                        {label(source.category)} ·{" "}
                         {label(source.verification)}
                         {source.organizationName
                           ? ` · ${source.documentSource || "Pharmacy record"}: ${source.organizationName}`
@@ -254,13 +251,16 @@ export function AiAssistant({
                       <div className="citation-actions">
                         {hasOriginal ? (
                           <>
-                            <a href={originalFileUrl(source.documentId, true)} target="_blank" rel="noreferrer">
+                            {source.recordUrl && (
+                              <a href={source.recordUrl}>Open medical record</a>
+                            )}
+                            <a href={source.url + (source.page === null ? "" : `#page=${source.page}`)} target="_blank" rel="noreferrer">
                               Open original report <ArrowUpRight size={14} />
                             </a>
                             <a href={originalFileUrl(source.documentId)}>Download original document</a>
                           </>
                         ) : (
-                          <a href={source.url}>Open digital record <ArrowUpRight size={14} /></a>
+                          <a href={source.recordUrl ?? source.url}>Open digital record <ArrowUpRight size={14} /></a>
                         )}
                       </div>
                     </div>

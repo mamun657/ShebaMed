@@ -32,7 +32,6 @@ import {
   reconcileOrphanDocuments,
 } from "@/lib/processing";
 import {
-  medicineChunkText,
   reconcileReviewedMedicines,
 } from "@/lib/prescription";
 import { queryHistory } from "@/lib/rag";
@@ -588,8 +587,8 @@ async function handle(
         );
       if (action === "review" && method === "POST") {
         if (
-          !doc.extracted ||
-          !["NEEDS_REVIEW", "COMPLETED"].includes(doc.status)
+          !((doc.extracted || doc.confirmed) && ["NEEDS_REVIEW", "COMPLETED"].includes(doc.status)) &&
+          !(doc.status === "FAILED" && doc.fileId)
         )
           throw new AppError(
             409,
@@ -600,91 +599,48 @@ async function handle(
           throw new AppError(400, "Invalid source page");
         const prescription = reconcileReviewedMedicines(
           submitted.prescription,
-          doc.extracted.prescription,
+          doc.extracted?.prescription,
           doc.pageCount || 1,
         );
         const confirmed = { ...submitted, prescription };
         if (!prescription) delete confirmed.prescription;
-        await d
-          .collection("medical_documents")
-          .updateOne(
-            { _id: doc._id },
-            {
-              $set: {
-                confirmed,
-                title: confirmed.title,
-                category: confirmed.category,
-                reportDate: confirmed.reportDate,
-                status: "COMPLETED",
-                verification:
-                  doc.verification === "CLINICIAN_VERIFIED"
-                    ? "CLINICIAN_VERIFIED"
-                    : "PATIENT_CONFIRMED",
-                extractionState: "EXTRACTED",
-                reviewedAt: new Date(),
+        const session = connection().startSession();
+        const reviewedAt = new Date();
+        const verification = "PATIENT_CONFIRMED";
+        try {
+          await session.withTransaction(async () => {
+            const result = await d.collection("medical_documents").updateOne(
+              { _id: doc._id, status: doc.status, reviewedAt: doc.reviewedAt ?? null },
+              {
+                $set: {
+                  confirmed, title: confirmed.title, category: confirmed.category,
+                  reportDate: confirmed.reportDate, status: "COMPLETED", verification,
+                  extractionState: "EXTRACTED", reviewedAt, reviewedBy: uid, error: null,
+                  patientCorrected: !doc.extracted || digest(JSON.stringify(doc.extracted)) !== digest(JSON.stringify(confirmed)),
+                },
               },
-            },
-          );
-        await d
-          .collection("medical_observations")
-          .deleteMany({ documentId: id });
-        const clinical = confirmed.category !== "NON_MEDICAL";
-        if (clinical && confirmed.observations.length)
-          await d.collection("medical_observations").insertMany(
-            confirmed.observations.map((observation) => ({
-              ...observation,
-              documentId: id,
-              patientId: doc.patientId,
-              filename: doc.filename,
-              reportDate: confirmed.reportDate,
-              category: confirmed.category,
-              verification: "PATIENT_CONFIRMED",
-              processingVersion: doc.processingVersion ?? null,
-              contentHash: doc.contentHash ?? null,
-              createdAt: new Date(),
-            })),
-          );
-        await d
-          .collection("document_chunks")
-          .updateMany(
-            { documentId: id },
-            {
-              $set: {
-                category: confirmed.category,
-                reportDate: confirmed.reportDate,
-                verification: "PATIENT_CONFIRMED",
-              },
-            },
-          );
-        const medicineText = clinical ? medicineChunkText(prescription) : null;
-        if (medicineText)
-          await d.collection("document_chunks").updateOne(
-            { chunkId: `${id}:medicines` },
-            {
-              $set: {
-                patientId: doc.patientId,
-                documentId: id,
-                filename: doc.filename,
-                page: prescription!.medicines[0].page,
-                text: medicineText,
-                extractionMethod: "STRUCTURED_MEDICINES",
-                ocrConfidence: 100,
-                needsReview: false,
-                category: confirmed.category,
-                reportDate: confirmed.reportDate,
-                verification: "PATIENT_CONFIRMED",
-                processingVersion: doc.processingVersion ?? null,
-                contentHash: doc.contentHash ?? null,
-              },
-              $setOnInsert: { createdAt: new Date() },
-            },
-            { upsert: true },
-          );
-        else
-          await d
-            .collection("document_chunks")
-            .deleteOne({ chunkId: `${id}:medicines` });
-        await audit(uid, "EXTRACTION_REVIEWED", id);
+              { session },
+            );
+            if (!result.matchedCount) throw new AppError(409, "This report changed. Refresh it and review again.");
+            const filter = { documentId: id, patientId: doc.patientId };
+            await d.collection("medical_observations").deleteMany(filter, { session });
+            if (confirmed.category !== "NON_MEDICAL" && confirmed.observations.length)
+              await d.collection("medical_observations").insertMany(
+                confirmed.observations.map((observation) => ({
+                  ...observation, ...filter, filename: doc.filename, reportDate: confirmed.reportDate,
+                  category: confirmed.category, verification, processingVersion: doc.processingVersion ?? null,
+                  contentHash: doc.contentHash ?? null, createdAt: reviewedAt,
+                })),
+                { session },
+              );
+            await d.collection("audit_events").insertOne(
+              { actorId: uid, action: "EXTRACTION_REVIEWED", targetId: id, createdAt: reviewedAt },
+              { session },
+            );
+          });
+        } finally {
+          await session.endSession();
+        }
         return json({ ok: true });
       }
       if (action === "retry" && method === "POST") {
@@ -976,7 +932,7 @@ async function handle(
       return json({ error: error.message }, error.status);
     if (error instanceof z.ZodError)
       return json({ error: error.issues[0]?.message || "Invalid input" }, 400);
-    console.error("[api] unhandled error", route, method, error);
+    console.error("[api] unhandled error", path[0], method);
     return json(
       {
         error:
