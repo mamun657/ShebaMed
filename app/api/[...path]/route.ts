@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import argon2 from "argon2";
 import { z } from "zod";
 import { Document } from "mongodb";
-import { db, bucket, connection } from "@/lib/db";
+import { db, connection } from "@/lib/db";
+import { privateFileCache, serveOriginalFile } from "@/lib/gridfs-file";
 import {
   register,
   createSession,
@@ -19,7 +20,7 @@ import {
   digest,
   oid,
   authorize,
-  allowedRecords,
+  listRecords,
   audit,
   passwordSchema,
 } from "@/lib/security";
@@ -46,11 +47,17 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const pendingRecord = (record: Document) =>
+  ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status);
+const recordWorker = (pending: boolean) =>
+  pending ? workerStatus().catch(() => ({ online: false, lastSeenAt: null })) : null;
 async function handle(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
-  const route = (await params).path.join("/");
+  const { path } = await params;
+  const route = path.join("/");
+  const originalFile = path.length === 3 && path[0] === "records" && path[2] === "file";
   const method = req.method;
   try {
     checkOrigin(req);
@@ -97,7 +104,7 @@ async function handle(
     if (route === "auth/me")
       return json({
         user: publicUser(user),
-        profile: await d
+        profile: req.nextUrl.searchParams.get("profile") === "0" ? null : await d
           .collection(
             user.role === "DOCTOR"
               ? "doctor_profiles"
@@ -232,31 +239,24 @@ async function handle(
       if (user.role !== "ADMIN")
         throw new AppError(403, "Administrator required");
       const sub = route.slice(6);
-      if (sub === "overview")
+      if (sub === "overview") {
+        const usersCollection = d.collection("users");
+        const [users, patients, doctors, pharmacies, pending, storage, failedJobs] = await Promise.all([
+          usersCollection.countDocuments(),
+          usersCollection.countDocuments({ role: "PATIENT" }),
+          usersCollection.countDocuments({ role: "DOCTOR" }),
+          usersCollection.countDocuments({ role: "PHARMACY" }),
+          usersCollection.countDocuments({
+            role: { $in: ["DOCTOR", "PHARMACY"] },
+            professionalStatus: "PENDING",
+          }),
+          d.collection("storage_usage").findOne({ key: "global" }),
+          d.collection("processing_jobs").countDocuments({ status: "FAILED" }),
+        ]);
         return json({
-          users: await d.collection("users").countDocuments(),
-          patients: await d
-            .collection("users")
-            .countDocuments({ role: "PATIENT" }),
-          doctors: await d
-            .collection("users")
-            .countDocuments({ role: "DOCTOR" }),
-          pharmacies: await d
-            .collection("users")
-            .countDocuments({ role: "PHARMACY" }),
-          pending: await d
-            .collection("users")
-            .countDocuments({
-              role: { $in: ["DOCTOR", "PHARMACY"] },
-              professionalStatus: "PENDING",
-            }),
-          storage: await d
-            .collection("storage_usage")
-            .findOne({ key: "global" }),
-          failedJobs: await d
-            .collection("processing_jobs")
-            .countDocuments({ status: "FAILED" }),
+          users, patients, doctors, pharmacies, pending, storage, failedJobs,
         });
+      }
       if (sub === "users" && method === "GET")
         return json({
           users: (await d.collection("users").find().limit(200).toArray()).map(
@@ -421,52 +421,26 @@ async function handle(
         throw new AppError(403, "Provider or patient account required");
       const patient = user.role === "PATIENT";
       const pharmacy = user.role === "PHARMACY";
-      const requestsCollection = pharmacy
-        ? "pharmacy_access_requests"
-        : "doctor_access_requests";
-      const grantsCollection = pharmacy
-        ? "pharmacy_access_grants"
-        : "doctor_access_grants";
-      const requests = patient
-        ? [
-            ...(await d
-              .collection("doctor_access_requests")
-              .find({ patientId: uid })
-              .toArray())
-              .map((row) => ({ ...row, providerRole: "DOCTOR" })),
-            ...(await d
-              .collection("pharmacy_access_requests")
-              .find({ patientId: uid })
-              .toArray()),
-          ]
-        : await d
-            .collection(requestsCollection)
-            .find(
-              pharmacy
-                ? { pharmacyUserId: uid }
-                : { doctorId: uid },
-            )
-            .toArray();
-      const grants = patient
-        ? [
-            ...(await d
-              .collection("doctor_access_grants")
-              .find({ patientId: uid })
-              .toArray())
-              .map((row) => ({ ...row, providerRole: "DOCTOR" })),
-            ...(await d
-              .collection("pharmacy_access_grants")
-              .find({ patientId: uid })
-              .toArray()),
-          ]
-        : await d
-            .collection(grantsCollection)
-            .find(
-              pharmacy
-                ? { pharmacyUserId: uid }
-                : { doctorId: uid },
-            )
-            .toArray();
+      const readAccess = async (kind: "requests" | "grants") => {
+        if (patient) {
+          const [doctorRows, pharmacyRows] = await Promise.all([
+            d.collection(`doctor_access_${kind}`).find({ patientId: uid }).toArray(),
+            d.collection(`pharmacy_access_${kind}`).find({ patientId: uid }).toArray(),
+          ]);
+          return [
+            ...doctorRows.map((row) => ({ ...row, providerRole: "DOCTOR" })),
+            ...pharmacyRows,
+          ];
+        }
+        return d
+          .collection(`${pharmacy ? "pharmacy" : "doctor"}_access_${kind}`)
+          .find(pharmacy ? { pharmacyUserId: uid } : { doctorId: uid })
+          .toArray();
+      };
+      const [requests, grants] = await Promise.all([
+        readAccess("requests"),
+        readAccess("grants"),
+      ]);
       return json({
         requests: requests.sort(
           (a, b) =>
@@ -518,18 +492,17 @@ async function handle(
     }
     const patientId = req.nextUrl.searchParams.get("patientId") || uid;
     if (route === "records" && method === "GET") {
-      const records = await allowedRecords(user, patientId);
-      await audit(uid, "RECORDS_VIEWED", patientId);
+      const records = await listRecords(user, patientId);
+      const [, worker] = await Promise.all([
+        audit(uid, "RECORDS_VIEWED", patientId),
+        recordWorker(records.some(pendingRecord)),
+      ]);
       return json({
         records: records.map((record) => ({
           ...record,
           category: normalizeCategory(record.category),
         })),
-        worker: records.some((record) =>
-          ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status),
-        )
-          ? await workerStatus()
-          : null,
+        worker,
       });
     }
     if (route === "records/upload" && method === "POST") {
@@ -589,37 +562,25 @@ async function handle(
         doc = await d.collection("medical_documents").findOne({ _id: oid(id) });
       if (!doc) throw new AppError(404, "Record not found");
       await authorize(user, doc.patientId, "READ_RECORDS", doc);
-      if (action === "file" && method === "GET") {
-        if (!doc.fileId)
-          throw new AppError(
-            404,
-            "This is a clinical note; no original file exists",
-          );
-        await audit(uid, "DOCUMENT_DOWNLOADED", id);
-        const inline =
-          req.nextUrl.searchParams.get("view") === "inline" &&
-          doc.mime !== "application/pdf";
-        const stream = (await bucket()).openDownloadStream(doc.fileId);
-        const { Readable } = await import("node:stream");
-        return new Response(Readable.toWeb(stream) as ReadableStream, {
-          headers: {
-            "Content-Type": doc.mime,
-            "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="report-${id}.${doc.mime === "application/pdf" ? "pdf" : doc.mime.split("/")[1]}"`,
-            "X-Frame-Options": "SAMEORIGIN",
-            "Cache-Control": "no-store",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox; default-src 'none'",
-          },
-        });
-      }
-      if (!action && method === "GET")
+      if (originalFile && method === "GET")
+        return await serveOriginalFile(req, doc, uid, id);
+      if (!action && method === "GET") {
+        const requestedPatient = req.nextUrl.searchParams.get("patientId");
+        if (requestedPatient && doc.patientId !== requestedPatient)
+          throw new AppError(404, "Record not found");
+        const [, worker] = await Promise.all([
+          audit(uid, "DOCUMENT_VIEWED", id),
+          recordWorker(pendingRecord(doc)),
+        ]);
         return json({
           record: {
             ...doc,
             category: normalizeCategory(doc.category),
             pageTexts: doc.pageTexts ?? [],
           },
+          worker,
         });
+      }
       if (user.role !== "PATIENT" || doc.patientId !== uid)
         throw new AppError(
           403,
@@ -1003,6 +964,14 @@ async function handle(
     }
     throw new AppError(404, "Endpoint not found");
   } catch (error) {
+    if (originalFile) {
+      const failure = error instanceof AppError ? error : null;
+      if (!failure && !req.signal.aborted) console.error("[original-file] request-failed");
+      return NextResponse.json(
+        { error: failure?.message ?? "Original file storage is temporarily unavailable" },
+        { status: failure?.status ?? 503, headers: { "Cache-Control": privateFileCache } },
+      );
+    }
     if (error instanceof AppError)
       return json({ error: error.message }, error.status);
     if (error instanceof z.ZodError)

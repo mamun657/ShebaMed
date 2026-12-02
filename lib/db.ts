@@ -187,6 +187,12 @@ export async function setup() {
   await d
     .collection("pharmacy_access_requests")
     .createIndex({ patientId: 1, status: 1, createdAt: -1 });
+  await Promise.all([
+    d.collection("doctor_access_requests").createIndex({ doctorId: 1 }),
+    d.collection("doctor_access_grants").createIndex({ doctorId: 1, patientId: 1 }),
+    d.collection("pharmacy_access_requests").createIndex({ pharmacyUserId: 1 }),
+    d.collection("pharmacy_access_grants").createIndex({ pharmacyUserId: 1, patientId: 1 }),
+  ]);
   await d
     .collection("processing_jobs")
     .createIndex({ status: 1, leaseUntil: 1 });

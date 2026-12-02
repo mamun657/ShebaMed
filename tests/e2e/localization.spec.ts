@@ -50,7 +50,14 @@ test("language selection persists from the landing page through login and refres
 
 test("patient, doctor and admin screens use the selected language", async ({
   page,
+  isMobile,
 }) => {
+  async function expectNavigationLink(name: string) {
+    const menu = page.getByRole("button", { name: "মেনু খুলুন বা বন্ধ করুন" });
+    if (isMobile) await menu.click();
+    await expect(page.getByRole("link", { name })).toBeVisible();
+    if (isMobile) await menu.click();
+  }
   let activeRole: "PATIENT" | "DOCTOR" | "ADMIN" = "PATIENT";
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -101,9 +108,7 @@ test("patient, doctor and admin screens use the selected language", async ({
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
 
   await page.goto("/patient/dashboard");
-  await expect(
-    page.getByRole("link", { name: "আমার চিকিৎসা-নথি" }),
-  ).toBeVisible();
+  await expectNavigationLink("আমার চিকিৎসা-নথি");
   await expect(page.getByText("মোট নথি", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "রিফ্রেশ" })).toBeVisible();
   await page.reload();
@@ -112,14 +117,12 @@ test("patient, doctor and admin screens use the selected language", async ({
 
   activeRole = "DOCTOR";
   await page.goto("/doctor/dashboard");
-  await expect(
-    page.getByRole("link", { name: "প্রবেশাধিকারের অনুরোধ" }),
-  ).toBeVisible();
+  await expectNavigationLink("প্রবেশাধিকারের অনুরোধ");
   await expect(page.getByRole("heading", { name: "সারসংক্ষেপ" })).toBeVisible();
 
   activeRole = "ADMIN";
   await page.goto("/admin/dashboard");
-  await expect(page.getByRole("link", { name: "ব্যবহারকারী" })).toBeVisible();
+  await expectNavigationLink("ব্যবহারকারী");
   await expect(page.getByText("মোট ব্যবহারকারী", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "কার্যক্রম এক নজরে" }),
@@ -187,6 +190,8 @@ test("records and AI controls localize while source content and answer overrides
       await route.fulfill({ json: { requests: [], grants: [] } });
     } else if (url.pathname.endsWith("/api/records")) {
       await route.fulfill({ json: { records: [record] } });
+    } else if (url.pathname.endsWith("/api/records/" + record._id)) {
+      await route.fulfill({ json: { record } });
     } else if (url.pathname.endsWith("/api/ai")) {
       const request = route.request().postDataJSON() as { language: string };
       aiLanguage = request.language;

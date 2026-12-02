@@ -11,7 +11,8 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import { api } from "./auth-form";
+import { api, ApiError } from "@/lib/client-api";
+import { originalFileUrl } from "@/lib/original-file";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 
 export type ChatSource = {
@@ -69,12 +70,14 @@ export function AiAssistant({
   disabled,
   aiPermissionMissing,
   role,
+  onSessionExpired,
 }: {
   suffix: string;
   target?: string;
   disabled: boolean;
   aiPermissionMissing: boolean;
   role?: string;
+  onSessionExpired: () => void;
 }) {
   const { locale } = useI18n();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -136,6 +139,10 @@ export function AiAssistant({
         },
       ]);
     } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        onSessionExpired();
+        return;
+      }
       setFailed(true);
       setMessages((current) => [
         ...current,
@@ -225,7 +232,9 @@ export function AiAssistant({
               )}
               {!!message.sources?.length && (
                 <div className="chat-sources">
-                  {message.sources.map((source, index) => (
+                  {message.sources.map((source, index) => {
+                    const hasOriginal = /^\/api\/records\/[^/]+\/file(?:\?|$)/.test(source.url);
+                    return (
                     <div className="citation" key={index}>
                       <strong>
                         <FileText size={14} />{" "}
@@ -242,14 +251,21 @@ export function AiAssistant({
                       <blockquote className="medical-content">
                         {source.quote}
                       </blockquote>
-                      <a href={source.url}>
-                        {source.url.startsWith("/api/records/")
-                          ? "Open original report"
-                          : "Open digital record"}{" "}
-                        <ArrowUpRight size={14} />
-                      </a>
+                      <div className="citation-actions">
+                        {hasOriginal ? (
+                          <>
+                            <a href={originalFileUrl(source.documentId, true)} target="_blank" rel="noreferrer">
+                              Open original report <ArrowUpRight size={14} />
+                            </a>
+                            <a href={originalFileUrl(source.documentId)}>Download original document</a>
+                          </>
+                        ) : (
+                          <a href={source.url}>Open digital record <ArrowUpRight size={14} /></a>
+                        )}
+                      </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

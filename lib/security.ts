@@ -179,12 +179,13 @@ export async function allowedRecords(
   user: Document,
   patientId: string,
   capability: Capability = "READ_RECORDS",
+  projection?: Document,
 ) {
   const d = await db();
   if (user.role === "PATIENT" && String(user._id) === patientId)
     return d
       .collection("medical_documents")
-      .find({ patientId })
+      .find({ patientId }, { projection })
       .sort({ reportDate: -1, createdAt: -1 })
       .toArray();
   const grants = await grantsFor(user, patientId);
@@ -192,10 +193,39 @@ export async function allowedRecords(
     throw new AppError(403, "No active permission");
   const docs = await d
     .collection("medical_documents")
-    .find({ patientId })
+    .find({ patientId }, { projection })
     .sort({ reportDate: -1 })
     .toArray();
   return docs.filter((doc) =>
     grants.some((g) => grantMatches(g, capability, doc)),
   );
+}
+
+const recordListProjection = {
+  patientId: 1,
+  title: 1,
+  filename: 1,
+  category: 1,
+  reportDate: 1,
+  createdAt: 1,
+  status: 1,
+  extractionState: 1,
+  verification: 1,
+  fileId: 1,
+  authorId: 1,
+  authorName: 1,
+  documentSource: 1,
+  organizationName: 1,
+  uploadedByStaffName: 1,
+  "encounter.chiefComplaint": 1,
+  "encounter.diagnosis": 1,
+  "pharmacyEncounter.staffName": 1,
+  "pharmacyDispensing.medicineName": 1,
+  "pharmacyDispensing.activeIngredient": 1,
+  "extracted.medications": 1,
+  "confirmed.medications": 1,
+};
+
+export function listRecords(user: Document, patientId: string) {
+  return allowedRecords(user, patientId, "READ_RECORDS", recordListProjection);
 }

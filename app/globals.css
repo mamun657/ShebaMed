@@ -3098,15 +3098,57 @@ th.actions-cell {
   gap: 5px;
   color: var(--orange-text);
   font-size: var(--text-helper);
-  min-height: 32px;
+  min-height: 44px;
 }
-.preview-frame {
+.preview-image,
+.preview-canvas {
   width: 100%;
-  height: 560px;
-  border: 0;
-  display: block;
+  height: auto;
+  max-width: 100%;
+  max-height: 72vh;
+  margin-inline: auto;
   background: #fff;
   object-fit: contain;
+}
+.preview-image:not([hidden]),
+.preview-canvas:not([hidden]) {
+  display: block;
+}
+.preview-pagination,
+.citation-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.preview-pagination {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.preview-pagination .button,
+.preview-placeholder .button,
+.citation-actions a {
+  min-height: 44px;
+}
+.preview-loading {
+  min-height: 180px;
+  background: var(--bg);
+}
+.citation-actions {
+  justify-content: flex-start;
+  gap: 4px 16px;
+}
+.document-detail .panel-heading > div,
+.document-detail .review-form label,
+.citation strong span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.document-detail .panel-heading h2,
+.citation blockquote,
+.citation small {
+  overflow-wrap: anywhere;
 }
 .preview-placeholder {
   padding: 50px 20px;
@@ -3125,22 +3167,22 @@ th.actions-cell {
   overflow: hidden;
 }
 .tab-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border-bottom: 1px solid var(--border);
   background: #fafbfc;
-  overflow-x: auto;
 }
 .tab {
   background: none;
   border: 0;
   border-bottom: 3px solid transparent;
-  padding: 13px 18px;
+  padding: 9px 6px;
   font-size: var(--text-ui);
   color: var(--muted-strong);
   cursor: pointer;
   font-weight: 600;
   min-height: 48px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .tab.active {
   color: #8a5300;
@@ -3408,12 +3450,38 @@ th.actions-cell {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .document-detail-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
-  .preview-frame {
-    height: 320px;
+}
+@media (max-width: 900px) {
+  .app-layout .sidebar {
+    visibility: hidden;
+    transform: translateX(-100%);
+    width: min(288px, 86vw);
+    transition: transform 0.2s;
+    padding-top: 78px;
+  }
+  .app-layout .sidebar.visible {
+    visibility: visible;
+    transform: translateX(0);
+    box-shadow: 10px 0 30px #0003;
+  }
+  .app-layout .workspace-main {
+    margin-left: 0;
+    width: 100%;
+  }
+  .app-layout .app-header {
+    position: relative;
+    z-index: 25;
+  }
+  .app-layout .mobile-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
   }
   .extraction-fields {
     grid-template-columns: 1fr;

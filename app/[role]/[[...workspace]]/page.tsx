@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { AuthForm } from "@/components/auth-form";
-import { Workspace } from "@/components/workspace";
 import { InfoPage, infoSlugs } from "@/components/info-page";
 export default async function Page({
   params,
 }: {
-  params: Promise<{ slug: string[] }>;
+  params: Promise<{ role: string; workspace?: string[] }>;
 }) {
-  const { slug } = await params;
+  const { role, workspace = [] } = await params;
+  const slug = [role, ...workspace];
   if (slug[0] === "login") return <AuthForm mode="login" />;
   if (slug[0] === "register")
     return (
@@ -26,6 +26,6 @@ export default async function Page({
     return <AuthForm mode="recover" />;
   if (infoSlugs.includes(slug[0])) return <InfoPage slug={slug[0]} />;
   if (["patient", "doctor", "pharmacy", "admin"].includes(slug[0]))
-    return <Workspace role={slug[0]} path={slug.slice(1)} />;
+    return null;
   notFound();
 }

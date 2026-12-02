@@ -14,24 +14,7 @@ import {
 import { Brand } from "./brand";
 import { Button } from "./ui/button";
 import { Localize, LocaleSwitcher } from "@/lib/i18n";
-export async function api(path: string, method = "GET", body?: unknown) {
-  const response = await fetch("/api/" + path, {
-    method,
-    headers:
-      body instanceof FormData
-        ? undefined
-        : { "Content-Type": "application/json" },
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Request failed");
-  return result;
-}
+import { api } from "@/lib/client-api";
 export function AuthForm({
   mode,
   initialRole = "PATIENT",

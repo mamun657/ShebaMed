@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { fileTypeFromBuffer } from "file-type";
 import { db, bucket, connection } from "./db";
 import { AppError, audit } from "./security";
+import { originalFileExtensions } from "./original-file";
 import { z } from "zod";
 import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import {
@@ -38,12 +39,6 @@ export const maxAttempts = 4;
 export const workerHeartbeatMs = 15 * 1000;
 export const workerOfflineAfterMs = 60 * 1000;
 const abandonedJobAfterMs = 3 * heartbeatIntervalMs;
-export const supportedMimeTypes = [
-  "application/pdf",
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-] as const;
 
 export const extractionSchema = z.object({
   title: z.string().max(200),
@@ -338,7 +333,7 @@ export async function validateFile(bytes: Buffer) {
   if (bytes.length > Number(process.env.MAX_FILE_MB || 5) * 1024 * 1024)
     throw new AppError(413, "File exceeds configured size limit");
   const type = await fileTypeFromBuffer(bytes);
-  if (!type || !supportedMimeTypes.includes(type.mime as never))
+  if (!type || !Object.hasOwn(originalFileExtensions, type.mime))
     throw new AppError(
       400,
       "Only actual PDF, PNG, JPG and WEBP files are supported",
@@ -363,7 +358,7 @@ export async function storeDocument(
   const d = await db(),
     b = await bucket();
   const stream = b.openUploadStream(
-    filename.replace(/[^\p{L}\p{N} ._()-]/gu, "_").slice(0, 150),
+    Array.from(filename.replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, "_")).slice(0, 150).join(""),
     { contentType: mime, metadata: { patientId } },
   );
   let documentId: ObjectId | undefined;

@@ -12,7 +12,9 @@ import {
   Eye,
 } from "lucide-react";
 import { Button } from "./ui/button";
-import { Localize, translate, useI18n } from "@/lib/i18n";
+import { OriginalPreview } from "./original-preview";
+import { Localize } from "@/lib/i18n";
+import { originalFileUrl } from "@/lib/original-file";
 
 export type ExtractionView = {
   title: string;
@@ -259,7 +261,6 @@ export function DocumentDetail({
   canReview: boolean;
   backHref?: string;
 }) {
-  const { locale } = useI18n();
   const source = record.confirmed || record.extracted;
   const [values, setValues] = useState<ExtractionView | undefined>(source);
   const [syncedFor, setSyncedFor] = useState(`${record._id}:${record.status}`);
@@ -296,15 +297,12 @@ export function DocumentDetail({
         ]),
       ],
     });
-  const previewUrl =
-    "/api/records/" + record._id + "/file" + (record.mime === "application/pdf" ? "" : "?view=inline");
-
   if (record.pharmacyEncounter || record.pharmacyDispensing)
     return <PharmacyRecordDetails record={record} backHref={backHref} />;
 
   return (
     <Localize>
-    <section className="panel">
+    <section className="panel document-detail">
       <Link className="back-link" href={backHref}>
         <ArrowLeft size={16} /> All records
       </Link>
@@ -328,9 +326,9 @@ export function DocumentDetail({
         {record.fileId && (
           <a
             className="button outline"
-            href={"/api/records/" + record._id + "/file"}
+            href={originalFileUrl(record._id)}
           >
-            <Download size={16} /> Original report
+            <Download size={16} /> Download original document
           </a>
         )}
       </div>
@@ -430,25 +428,17 @@ export function DocumentDetail({
               <span>Original document</span>
               {record.fileId && (
                 <a
-                  href={"/api/records/" + record._id + "/file"}
+                  href={originalFileUrl(record._id, true)}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <ExternalLink size={14} /> Open
+                  <ExternalLink size={14} /> Open original report
                 </a>
               )}
             </div>
             {record.fileId ? (
-              <object
-                className="preview-frame"
-                data={previewUrl}
-                type={record.mime || "application/octet-stream"}
-                aria-label={
-                  translate("Original report preview", locale) +
-                  " " +
-                  record.filename
-                }
-              />
+              <OriginalPreview key={record._id + ":" + record.fileId} recordId={record._id}
+                mime={record.mime} filename={record.filename} />
             ) : (
               <div className="preview-placeholder">
                 <Eye size={22} />

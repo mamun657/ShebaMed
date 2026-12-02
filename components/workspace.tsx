@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   LayoutDashboard,
@@ -39,18 +40,7 @@ import {
 } from "lucide-react";
 import { Brand } from "./brand";
 import { Button } from "./ui/button";
-import { api } from "./auth-form";
-import { AiAssistant } from "./ai-assistant";
-import { MedicationsModule } from "./medications/medication-dashboard";
-import { PulseModule } from "./pulse/pulse-dashboard";
-import { ConsultModule } from "./connect/consult-module";
-import {
-  DoctorAppointments,
-  DoctorConsultations,
-} from "./connect/doctor-workspace-demo";
-import { PharmacyModule } from "./pharmacy/pharmacy-module";
-import { PharmacyOrders } from "./pharmacy/pharmacy-dashboard";
-import { PharmacyInventory } from "./pharmacy/pharmacy-inventory";
+import { api, ApiError } from "@/lib/client-api";
 import {
   DocumentDetail,
   displayTitle,
@@ -66,6 +56,48 @@ import {
   translate,
   useI18n,
 } from "@/lib/i18n";
+import { loadWorkspace, workspacePlan, type WorkspaceResource } from "@/lib/workspace-load";
+import { originalFileUrl } from "@/lib/original-file";
+
+function SectionLoading() {
+  return <div className="panel loading" role="status">Loading…</div>;
+}
+const AiAssistant = dynamic(
+  () => import("./ai-assistant").then((m) => m.AiAssistant),
+  { loading: SectionLoading },
+);
+const MedicationsModule = dynamic(
+  () => import("./medications/medication-dashboard").then((m) => m.MedicationsModule),
+  { loading: SectionLoading },
+);
+const PulseModule = dynamic(
+  () => import("./pulse/pulse-dashboard").then((m) => m.PulseModule),
+  { loading: SectionLoading },
+);
+const ConsultModule = dynamic(
+  () => import("./connect/consult-module").then((m) => m.ConsultModule),
+  { loading: SectionLoading },
+);
+const DoctorAppointments = dynamic(
+  () => import("./connect/doctor-workspace-demo").then((m) => m.DoctorAppointments),
+  { loading: SectionLoading },
+);
+const DoctorConsultations = dynamic(
+  () => import("./connect/doctor-workspace-demo").then((m) => m.DoctorConsultations),
+  { loading: SectionLoading },
+);
+const PharmacyModule = dynamic(
+  () => import("./pharmacy/pharmacy-module").then((m) => m.PharmacyModule),
+  { loading: SectionLoading },
+);
+const PharmacyOrders = dynamic(
+  () => import("./pharmacy/pharmacy-dashboard").then((m) => m.PharmacyOrders),
+  { loading: SectionLoading },
+);
+const PharmacyInventory = dynamic(
+  () => import("./pharmacy/pharmacy-inventory").then((m) => m.PharmacyInventory),
+  { loading: SectionLoading },
+);
 type User = {
   _id: string;
   name: string;
@@ -133,6 +165,24 @@ type PharmacyProfile = {
   dateOfBirth?: string;
   gender?: string;
 };
+type WorkspaceSession = { user: User; profile?: PharmacyProfile };
+type WorkspaceData = {
+  access?: { requests: RequestItem[]; grants: Grant[] };
+  records?: { records: RecordItem[]; worker?: { online: boolean } };
+  detail?: { record: RecordItem; worker?: { online: boolean } };
+  admin?: AdminData;
+};
+type WorkspaceLoad = {
+  scope: string;
+  pending: boolean;
+  session?: WorkspaceSession;
+  data: WorkspaceData;
+  errors: Partial<Record<WorkspaceResource | "session", string>>;
+};
+const isPendingRecord = (record: RecordItem) =>
+  ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status);
+const readWorkspace = (endpoint: string, signal: AbortSignal) =>
+  api(endpoint, "GET", undefined, signal);
 const date = (v?: string | null) =>
   v
     ? new Date(v).toLocaleDateString("en-GB", {
@@ -228,39 +278,44 @@ function Empty({
     </Localize>
   );
 }
-export function Workspace({ role, path }: { role: string; path: string[] }) {
+export function Workspace({ role }: { role: string }) {
   const router = useRouter();
+  const path = usePathname().split("/").filter(Boolean).slice(1).map(decodeURIComponent);
+  const route = path.join("/");
   const searchParams = useSearchParams();
   const { locale } = useI18n();
-  const [user, setUser] = useState<User | null>(null),
-    [records, setRecords] = useState<RecordItem[]>([]),
-    [workerOnline, setWorkerOnline] = useState(true),
-    [requests, setRequests] = useState<RequestItem[]>([]),
-    [grants, setGrants] = useState<Grant[]>([]),
-    [patientId, setPatientId] = useState(
-      (path[0] === "patients" && path[1]
-        ? path[1]
-        : searchParams.get("patientId")) || "",
-    ),
+  const [load, setLoad] = useState<WorkspaceLoad>({ scope: "", pending: false, data: {}, errors: {} }),
+    [hasSession, setHasSession] = useState(false),
+    [selectedPatient, setSelectedPatient] = useState(""),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true),
     [menu, setMenu] = useState(false),
     [filter, setFilter] = useState(""),
     [medicineMatch, setMedicineMatch] = useState(""),
     [category, setCategory] = useState("ALL"),
     [year, setYear] = useState("ALL"),
     [code, setCode] = useState(""),
-    [openedRecord, setOpenedRecord] = useState<RecordItem | null>(null),
-    [profile, setProfile] = useState<PharmacyProfile>({});
+    [openRecord, setOpenRecord] = useState<{ scope: string; id: string } | null>(null),
+    [modal, setModal] = useState<{ selection: typeof openRecord; record: RecordItem } | null>(null);
+  const patientFromUrl = role === "doctor" || role === "pharmacy"
+    ? (path[0] === "patients" && path[1]) || searchParams.get("patientId")
+    : null;
+  const patientId = patientFromUrl || selectedPatient;
+  const plan = workspacePlan(role, route, patientId);
+  const scope = JSON.stringify([role, route, patientId]);
+  const current = load.scope === scope ? load : undefined;
+  const user = current?.session?.user;
+  const profile = current?.session?.profile ?? {};
+  const { access, records: recordList, detail: recordDetail, admin } = current?.data ?? {};
+  const records = recordList?.records ?? [];
+  const requests = access?.requests ?? [];
+  const grants = access?.grants ?? [];
+  const detail = recordDetail?.record;
+  const workerOnline = (recordDetail?.worker ?? recordList?.worker)?.online ?? true;
+  const selectedRecord = openRecord?.scope === scope ? openRecord : null;
+  const openedRecord = user && selectedRecord && modal?.selection === selectedRecord ? modal.record : null;
   const section = path[0] || "dashboard";
-  const isNewDemoSection =
-    (role === "patient" &&
-      ["medications", "pulse", "consult", "pharmacy"].includes(section)) ||
-    (role === "doctor" &&
-      ["appointments", "consultations"].includes(section)) ||
-    (role === "pharmacy" && ["orders", "inventory"].includes(section));
   const nav =
     role === "patient"
       ? patientNav
@@ -278,93 +333,162 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
         : "Overview");
   const target = role === "patient" ? user?._id : patientId;
   const suffix = target ? "?patientId=" + encodeURIComponent(target) : "";
-  const refresh = useCallback(async () => {
+  const controller = useRef<AbortController | null>(null);
+  const accountId = useRef("");
+  const activeRoute = useRef<string | null>(null);
+  const redirecting = useRef(false);
+  const clearPrivateState = useCallback(() => {
+    controller.current?.abort();
+    accountId.current = "";
+    setHasSession(false);
+    setLoad({ scope, pending: false, data: {}, errors: {} });
+    setSelectedPatient("");
+    setOpenRecord(null);
+    setModal(null);
+    setCode("");
+    setNotice("");
     setError("");
-    try {
-      const me = await api("auth/me");
-      if (me.user.role.toLowerCase() !== role) {
-        router.replace("/" + me.user.role.toLowerCase() + "/dashboard");
-        return;
-      }
-      setUser(me.user);
-      setProfile(me.profile || {});
-      if (role !== "admin") {
-        const access = await api("access");
-        setRequests(access.requests);
-        setGrants(access.grants);
-        if (role === "patient" || patientId) {
-          try {
-            const result = await api(
-              "records?patientId=" +
-                (role === "patient" ? me.user._id : patientId),
-            );
-            setRecords(result.records);
-            setWorkerOnline(result.worker ? result.worker.online : true);
-          } catch (e) {
-            setRecords([]);
-            setError((e as Error).message);
-          }
+    setFilter("");
+    setMedicineMatch("");
+    setCategory("ALL");
+    setYear("ALL");
+  }, [scope]);
+  const redirect = useCallback((url: string) => {
+    redirecting.current = true;
+    clearPrivateState();
+    router.replace(url);
+  }, [clearPrivateState, router]);
+  const reportError = useCallback((error: unknown) => {
+    if (activeRoute.current !== scope || redirecting.current) return;
+    if (error instanceof ApiError && error.status === 401) redirect("/login");
+    else setError((error as Error).message);
+  }, [redirect, scope]);
+  const refresh = useCallback(async () => {
+    if (activeRoute.current !== scope || redirecting.current) return;
+    controller.current?.abort();
+    const request = new AbortController();
+    controller.current = request;
+    setError("");
+    setLoad({ scope, pending: true, data: {}, errors: {} });
+    const update = (apply: (previous: WorkspaceLoad) => WorkspaceLoad) =>
+      setLoad((previous) => previous.scope === scope ? apply(previous) : previous);
+    await loadWorkspace<WorkspaceSession>({
+      role, route, patientId, signal: request.signal, read: readWorkspace,
+      onSession: (session) => {
+        if (accountId.current && accountId.current !== session.user._id) {
+          redirecting.current = true;
+          clearPrivateState();
+          window.location.reload();
+          return;
         }
-      }
-    } catch (e) {
-      if (
-        (e as Error).message.includes("sign in") ||
-        (e as Error).message.includes("session")
-      )
-        router.replace("/login");
-      else setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [role, patientId, router]);
-  const [refreshKey, setRefreshKey] = useState("");
-  const scope = role + ":" + (patientId || "") + ":" + path.join("/");
-  if (refreshKey !== scope) {
-    setRefreshKey(scope);
-    void refresh();
-  }
-  const hasPending = records.some((r) =>
-    ["UPLOADED", "QUEUED", "PROCESSING"].includes(r.status),
-  );
-  const pollRecords = useCallback(async () => {
-    if (!target) return;
-    try {
-      const result = await api("records?patientId=" + target);
-      setRecords(result.records);
-      setWorkerOnline(result.worker ? result.worker.online : true);
-    } catch {
-      return;
-    }
-  }, [target]);
-  const pollRef = useRef(pollRecords);
+        accountId.current = session.user._id;
+        setHasSession(true);
+        update((previous) => ({ ...previous, session }));
+      },
+      onData: (resource, data) => update((previous) => ({
+        ...previous, data: { ...previous.data, [resource]: data },
+      })),
+      onError: (error, resource) => update((previous) => ({
+        ...previous, errors: { ...previous.errors, [resource ?? "session"]: (error as Error).message },
+      })),
+      onRedirect: redirect,
+      onSettled: () => {
+        if (controller.current === request && !request.signal.aborted)
+          update((previous) => ({ ...previous, pending: false }));
+      },
+    });
+  }, [clearPrivateState, patientId, redirect, role, route, scope]);
   useEffect(() => {
-    pollRef.current = pollRecords;
-  }, [pollRecords]);
+    activeRoute.current = scope;
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) void refresh(); });
+    return () => {
+      cancelled = true;
+      activeRoute.current = null;
+      controller.current?.abort();
+    };
+  }, [refresh, scope]);
+  const pollResource = detail && isPendingRecord(detail) ? "detail"
+    : recordList?.records.some(isPendingRecord) ? "records" : null;
+  const pollEndpoint = pollResource === "detail" ? "records/" + encodeURIComponent(plan.detail) + suffix : "records" + suffix;
   useEffect(() => {
-    if (!hasPending) return;
+    if (!pollResource || current?.pending) return;
+    const request = new AbortController();
+    const loadedBy = controller.current;
+    const active = () => !request.signal.aborted && controller.current === loadedBy;
     let delay = 3000;
     let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      if (document.visibilityState === "visible") void pollRef.current();
+    const tick = async () => {
+      if (document.visibilityState === "visible") {
+        try {
+          const result = await readWorkspace(pollEndpoint, request.signal);
+          if (active()) setLoad((previous) => previous.scope === scope
+            ? { ...previous, data: { ...previous.data, [pollResource]: result }, errors: { ...previous.errors, [pollResource]: undefined } }
+            : previous);
+        } catch (error) {
+          if (!active()) return;
+          if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
+            if (error.status === 401) reportError(error);
+            else {
+              setLoad((previous) => previous.scope === scope ? {
+                ...previous,
+                data: { ...previous.data, [pollResource]: undefined },
+                errors: { ...previous.errors, [pollResource]: error.message },
+              } : previous);
+              setOpenRecord(null);
+              setModal(null);
+            }
+            return;
+          }
+          setLoad((previous) => previous.scope === scope ? {
+            ...previous, errors: { ...previous.errors, [pollResource]: (error as Error).message },
+          } : previous);
+        }
+      }
+      if (!active()) return;
       delay = Math.min(15000, Math.round(delay * 1.4));
       timer = setTimeout(tick, delay);
     };
     timer = setTimeout(tick, delay);
-    return () => clearTimeout(timer);
-  }, [hasPending, scope, refreshKey]);
+    return () => { request.abort(); clearTimeout(timer); };
+  }, [current?.pending, pollEndpoint, pollResource, reportError, scope]);
+  useEffect(() => {
+    if (!selectedRecord || !user?._id) return;
+    const request = new AbortController();
+    queueMicrotask(async () => {
+      if (request.signal.aborted) return;
+      try {
+        const result = await readWorkspace("records/" + encodeURIComponent(selectedRecord.id) + suffix, request.signal);
+        if (!request.signal.aborted) setModal({ selection: selectedRecord, record: result.record });
+      } catch (error) {
+        if (!request.signal.aborted) {
+          setOpenRecord(null);
+          reportError(error);
+        }
+      }
+    });
+    return () => request.abort();
+  }, [reportError, selectedRecord, suffix, user?._id]);
+  function selectPatient(id: string) {
+    setSelectedPatient(id);
+    if (patientFromUrl) router.push("/" + role + "/history" + (id ? "?patientId=" + encodeURIComponent(id) : ""));
+  }
   async function action(
     work: () => Promise<unknown>,
     message = "Saved successfully",
+    refreshAfter = true,
   ) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await work();
-      await refresh();
-      setNotice(message);
+      if (activeRoute.current === scope && refreshAfter) {
+        await refresh();
+        if (activeRoute.current === scope && accountId.current) setNotice(message);
+      }
     } catch (e) {
-      setError((e as Error).message);
+      reportError(e);
     } finally {
       setBusy(false);
     }
@@ -390,6 +514,8 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
         g.capabilities.includes("QUERY_MEDICAL_HISTORY"),
     );
   function recordsTable(list: RecordItem[]) {
+    if (plan.records && !recordList)
+      return current?.pending && !current.errors.records ? <SectionLoading /> : null;
     return list.length ? (
       <div className="table-wrap">
         <table className="records-table">
@@ -418,7 +544,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                       role === "doctor" || role === "pharmacy"
                         ? (e) => {
                             e.preventDefault();
-                            setOpenedRecord(r);
+                            setOpenRecord({ scope, id: r._id });
                           }
                         : undefined
                     }
@@ -498,7 +624,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                         aria-label={
                           translate("Download", locale) + " " + r.filename
                         }
-                        href={"/api/records/" + r._id + "/file"}
+                        href={originalFileUrl(r._id)}
                       >
                         <Download size={17} />
                       </a>
@@ -598,14 +724,15 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
       </div>
     );
   }
-  const detail =
-    path[0] === "records" && path[1] && path[1] !== "upload"
-      ? records.find((r) => r._id === path[1])
-      : undefined;
+  const requiredResource = plan.admin ? "admin" : plan.detail ? "detail" : null;
+  const waitingForPage = !current || (current.pending && (
+    !user || (requiredResource && !current.data[requiredResource] && !current.errors[requiredResource])
+  ));
+  const pageFailed = requiredResource && current?.errors[requiredResource];
   return (
     <Localize>
     <div className="app-layout">
-      <aside className={"sidebar " + (menu ? "visible" : "")}>
+      <aside id="workspace-navigation" className={"sidebar " + (menu ? "visible" : "")}>
         <Brand />
         <div className="workspace-label">{role.toUpperCase()} WORKSPACE</div>
         <nav>
@@ -638,8 +765,8 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
             onClick={() =>
               void action(async () => {
                 await api("auth/logout", "POST");
-                router.push("/login");
-              }, "Signed out")
+                redirect("/login");
+              }, "Signed out", false)
             }
           >
             <LogOut size={17} /> Sign out
@@ -653,6 +780,8 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
             <button
               className="mobile-toggle"
               aria-label="Toggle menu"
+              aria-controls="workspace-navigation"
+              aria-expanded={menu}
               onClick={() => setMenu(!menu)}
             >
               {menu ? <X /> : <Menu />}
@@ -734,18 +863,18 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
               <RefreshCw size={15} /> Refresh
             </Button>
           </div>
-          {error && (
-            <div role="alert" className="error">
-              {error}
-            </div>
-          )}
+          {[error, ...Object.values(current?.errors ?? {})].filter(Boolean).map((message, index) => (
+            <div role="alert" className="error" key={index}>{message}</div>
+          ))}
           {notice && (
             <div role="status" className="notice">
               {notice}
             </div>
           )}
-          {loading ? (
+          {!hasSession && waitingForPage ? (
             <div className="panel loading">Loading your workspace…</div>
+          ) : waitingForPage ? (
+            <SectionLoading />
           ) : (
             user && (
               <>
@@ -758,7 +887,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                         access is available only after admin approval.
                       </div>
                     )}
-                    {!isNewDemoSection && (
+                    {plan.access && (
                       <div className="patient-selector">
                         <label>
                           {role === "pharmacy"
@@ -766,7 +895,8 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                             : "Patient workspace"}
                           <select
                             value={patientId}
-                            onChange={(e) => setPatientId(e.target.value)}
+                            disabled={!access}
+                            onChange={(e) => selectPatient(e.target.value)}
                           >
                             <option value="">Choose an authorized patient</option>
                             {Array.from(
@@ -778,17 +908,19 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                             ))}
                           </select>
                         </label>
-                        <span>Only active grants are listed.</span>
+                        <span>{!access && current?.pending ? "Loading…" : "Only active grants are listed."}</span>
                       </div>
                     )}
                   </>
                 )}
-                {role === "admin" &&
-                !["settings", "profile"].includes(section) ? (
-                  <AdminPanel
+                {pageFailed ? null : role === "admin" &&
+                  !["settings", "profile"].includes(section) ? (
+                  admin && <AdminPanel
                     section={section}
                     user={user}
-                    onError={setError}
+                    data={admin}
+                    onError={reportError}
+                    onChange={refresh}
                   />
                 ) : role === "patient" && section === "medications" ? (
                   <MedicationsModule />
@@ -820,8 +952,8 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                         );
                         void action(async () => {
                           await api("auth/password", "POST", body);
-                          router.push("/login");
-                        });
+                          redirect("/login");
+                        }, undefined, false);
                       }}
                     >
                       <label>
@@ -1067,7 +1199,11 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                             <span className="round-icon">
                               <I size={20} />
                             </span>
-                            <span className="stat-number">{String(count)}</span>
+                            <span className="stat-number">{
+                              ((I === ShieldCheck || I === Users || I === Clock3) && plan.access && !access) ||
+                              ((I !== ShieldCheck && I !== Users && I !== Clock3) && plan.records && !recordList)
+                                ? "—" : String(count)
+                            }</span>
                             <small>{String(name)}</small>
                           </div>
                         );
@@ -1196,8 +1332,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                       (role === "pharmacy" &&
                         user.professionalStatus !== "APPROVED")
                     }
-                    onUpload={() => refresh()}
-                    onError={setError}
+                    onError={reportError}
                   />
                 ) : detail ? (
                   <DocumentDetail
@@ -1303,7 +1438,9 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                     </div>
                     <section className="panel">
                       <h2>Access requests</h2>
-                      {requests.length ? (
+                      {!access ? (
+                        current?.pending && !current.errors.access && <SectionLoading />
+                      ) : requests.length ? (
                         requests.map((r) => (
                           <div className="request-row" key={r._id}>
                             <div>
@@ -1357,7 +1494,9 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                     </section>
                     <section className="panel">
                       <h2>Permissions</h2>
-                      {grants.length ? (
+                      {!access ? (
+                        current?.pending && !current.errors.access && <SectionLoading />
+                      ) : grants.length ? (
                         grants.map((g) => (
                           <div className="grant-row" key={g._id}>
                             <div>
@@ -1422,7 +1561,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                                   variant="outline"
                                   size="small"
                                   onClick={() => {
-                                    setPatientId(g.patientId);
+                                    setSelectedPatient(g.patientId);
                                     router.push(
                                       `/${role}/patients/${g.patientId}/history`,
                                     );
@@ -1440,12 +1579,13 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                   </>
                 ) : section === "ai-assistant" ||
                   path.includes("ai-assistant") ? (
-                  <AiAssistant
+                  plan.access && !access ? (current?.pending && <SectionLoading />) : <AiAssistant
                     suffix={suffix}
                     target={target}
                     disabled={!target}
                     aiPermissionMissing={aiPermissionMissing}
                     role={role}
+                    onSessionExpired={() => reportError(new ApiError("Your session has expired", 401))}
                   />
                 ) : section === "encounters" || path.includes("encounters") ? (
                   role === "pharmacy" ? (
@@ -1809,7 +1949,9 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                   <section className="panel">
                     {filters()}
                     <div className="timeline-list">
-                      {filtered.length ? (
+                      {plan.records && !recordList ? (
+                        current?.pending && !current.errors.records && <SectionLoading />
+                      ) : filtered.length ? (
                         filtered.map((r) => (
                           <article key={r._id}>
                             <span className="timeline-dot" />
@@ -1840,7 +1982,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
                                   : ""}
                               </p>
                               {r.fileId && (
-                                <a href={"/api/records/" + r._id + "/file"}>
+                                <a href={originalFileUrl(r._id, true)} target="_blank" rel="noreferrer">
                                   Open original <ArrowUpRight size={15} />
                                 </a>
                               )}
@@ -1887,6 +2029,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
             )
           )}
         </main>
+        {user && selectedRecord && !openedRecord && <SectionLoading />}
         {openedRecord && (
           <div className="record-dialog-backdrop">
             <section
@@ -1898,7 +2041,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
               <Button
                 variant="outline"
                 size="small"
-                onClick={() => setOpenedRecord(null)}
+                onClick={() => { setOpenRecord(null); setModal(null); }}
               >
                 Close
               </Button>
@@ -1937,7 +2080,7 @@ export function Workspace({ role, path }: { role: string; path: string[] }) {
               {openedRecord.fileId && (
                 <a
                   className="button primary"
-                  href={"/api/records/" + openedRecord._id + "/file"}
+                  href={originalFileUrl(openedRecord._id)}
                 >
                   Download original
                 </a>
@@ -1963,13 +2106,11 @@ function ArrowRightIcon() {
 function UploadPanel({
   target,
   disabled,
-  onUpload,
   onError,
 }: {
   target?: string;
   disabled: boolean;
-  onUpload: () => Promise<void>;
-  onError: (s: string) => void;
+  onError: (error: unknown) => void;
 }) {
   const { locale } = useI18n();
   const [files, setFiles] = useState<File[]>([]),
@@ -1988,6 +2129,8 @@ function UploadPanel({
         await new Promise<void>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open("POST", "/api/records/upload?patientId=" + target);
+          xhr.timeout = 60000;
+          xhr.ontimeout = () => reject(new Error("Request timed out. Please try again."));
           xhr.upload.onprogress = (e) =>
             setProgress(
               e.lengthComputable ? Math.round((e.loaded / e.total) * 100) : 0,
@@ -1997,11 +2140,11 @@ function UploadPanel({
             try {
               result = JSON.parse(xhr.responseText);
             } catch {
-              reject(new Error("Upload failed"));
+              reject(new ApiError("Upload failed", xhr.status));
               return;
             }
             if (xhr.status >= 200 && xhr.status < 300) resolve();
-            else reject(new Error(result.error));
+            else reject(new ApiError(result.error, xhr.status));
           };
           xhr.onerror = () =>
             reject(new Error("Upload interrupted. Try again."));
@@ -2012,9 +2155,8 @@ function UploadPanel({
         "Uploaded and queued. Run the processing worker, then review extracted details.",
       );
       setFiles([]);
-      await onUpload();
     } catch (e) {
-      onError((e as Error).message);
+      onError(e);
     } finally {
       setUploading(false);
     }
@@ -2148,7 +2290,7 @@ function ApprovalForm({
               "MEDICINE_DISPENSING",
             ].map(
               (s) => (
-                <option key={s}>{s}</option>
+                <option key={s} disabled={s === "SELECTED" && !records.length}>{s}</option>
               ),
             )}
           </select>
@@ -2248,35 +2390,24 @@ type AdminData = {
 function AdminPanel({
   section,
   user,
+  data,
   onError,
+  onChange,
 }: {
   section: string;
   user: User;
-  onError: (s: string) => void;
+  data: AdminData;
+  onError: (error: unknown) => void;
+  onChange: () => Promise<void>;
 }) {
-  const [data, setData] = useState<AdminData>({}),
-    [busy, setBusy] = useState(false);
-  const [loadedSection, setLoadedSection] = useState<string | null>(null);
-  async function load() {
-    try {
-      setData(
-        await api("admin/" + (section === "dashboard" ? "overview" : section)),
-      );
-    } catch (e) {
-      onError((e as Error).message);
-    }
-  }
-  if (loadedSection !== section) {
-    setLoadedSection(section);
-    void load();
-  }
+  const [busy, setBusy] = useState(false);
   async function change(path: string, body: unknown) {
     setBusy(true);
     try {
       await api("admin/" + path, "POST", body);
-      await load();
+      await onChange();
     } catch (e) {
-      onError((e as Error).message);
+      onError(e);
     } finally {
       setBusy(false);
     }

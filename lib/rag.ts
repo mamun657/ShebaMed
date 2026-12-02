@@ -2,6 +2,7 @@ import { Document } from "mongodb";
 import { z } from "zod";
 import { db } from "./db";
 import { allowedRecords, authorize, AppError, audit, digest } from "./security";
+import { originalFileUrl } from "./original-file";
 import { groqJSON, recordAiUsage } from "./processing";
 import {
   AnswerIntent,
@@ -46,7 +47,7 @@ function sourceUrl(
   documentId: string,
   record?: Document,
 ) {
-  if (record?.fileId) return "/api/records/" + documentId + "/file";
+  if (record?.fileId) return originalFileUrl(documentId, true);
   if (user.role === "PATIENT")
     return "/patient/records/" + documentId;
   return `/${String(user.role).toLowerCase()}/records/${documentId}?patientId=${encodeURIComponent(patientId)}`;

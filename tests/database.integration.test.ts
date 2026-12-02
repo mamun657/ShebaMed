@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { db, setup, connection } from "../lib/db";
 import { register, recover } from "../lib/auth";
 import { createSharingCode, requestAccess, decideAccess } from "../lib/access";
-import { authorize } from "../lib/security";
+import { allowedRecords, authorize, listRecords } from "../lib/security";
 const enabled = !!process.env.TEST_MONGODB_URI;
 describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
   beforeAll(async () => {
@@ -85,7 +85,11 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
         .findOne({ _id: new ObjectId(dr.id) }))!;
     const record = await d
       .collection("medical_documents")
-      .insertOne({ patientId: p.id, category: "LAB" });
+      .insertOne({
+        patientId: p.id, category: "LAB", filename: "synthetic.pdf",
+        pageTexts: [{ page: 1, text: "Synthetic OCR text" }],
+        extracted: { medications: ["Synthetic medicine"], observations: [{ test: "test" }] },
+      });
     const selected = { _id: record.insertedId, category: "LAB" };
     const { code } = await createSharingCode(patient);
     await requestAccess(doctor, code);
@@ -116,12 +120,27 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
     await expect(
       authorize(doctor, p.id, "CREATE_OUTPATIENT_ENCOUNTER"),
     ).rejects.toThrow();
+    await d.collection("medical_documents").insertMany([
+      { patientId: p.id, category: "LAB", filename: "unshared.pdf" },
+      { patientId: "different-patient", category: "LAB", filename: "different.pdf" },
+    ]);
+    const sharedList = await listRecords(doctor, p.id);
+    expect(sharedList).toHaveLength(1);
+    expect(sharedList[0]).toMatchObject({ ...selected, filename: "synthetic.pdf" });
+    expect(sharedList[0].extracted).toEqual({ medications: ["Synthetic medicine"] });
+    expect(sharedList[0]).not.toHaveProperty("pageTexts");
+    expect(await listRecords(patient, p.id)).toHaveLength(2);
+    expect(await allowedRecords(patient, p.id)).toContainEqual(
+      expect.objectContaining({ _id: selected._id, pageTexts: [{ page: 1, text: "Synthetic OCR text" }] }),
+    );
+    await expect(listRecords(patient, "different-patient")).rejects.toThrow();
     await d
       .collection("doctor_access_grants")
       .updateMany({ patientId: p.id }, { $set: { revokedAt: new Date() } });
     await expect(
       authorize(doctor, p.id, "READ_RECORDS", selected),
     ).rejects.toThrow();
+    await expect(listRecords(doctor, p.id)).rejects.toThrow();
     await d
       .collection("doctor_access_grants")
       .updateMany(
