@@ -1,4 +1,4 @@
- <div align="center">
+<div align="center">
 
 # ShebaMed
 
@@ -6,263 +6,297 @@
 
 **Your records. Your permission. More context for every consultation.**
 
-<img src="images/img1.png" alt="ShebaMed patient-controlled medical memory concept illustration" width="90%" />
+<img src="images/img1.png" alt="ShebaMed concept: a patient controls medical-record sharing with a doctor" width="92%" />
 
-![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
-![React](https://img.shields.io/badge/React-19-149ECA?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?logo=typescript)
-![MongoDB](https://img.shields.io/badge/Database-MongoDB-47A248?logo=mongodb)
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)
+![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-6.x-47A248?logo=mongodb&logoColor=white)
 ![Groq](https://img.shields.io/badge/AI-Groq-orange)
-![Status](https://img.shields.io/badge/Status-Controlled%20MVP-orange)
+![Status](https://img.shields.io/badge/Project-Controlled%20MVP-orange)
 
-A web-based medical memory workspace that helps patients organize outpatient reports, review extracted information, ask source-grounded questions about their own history, and share selected records with approved doctors or pharmacies for a limited time.
+A patient-first medical memory workspace for organizing outpatient reports, reviewing extracted information, retrieving source-backed details, and sharing selected records with doctors or pharmacies through time-limited consent.
 
 </div>
 
 ---
 
-> **Project status: Controlled MVP — not clinically validated or production-ready.** This repository is intended for development and synthetic-data evaluation. Do not upload real patient records or expose this deployment publicly for real healthcare use.
+> **Project status: Controlled MVP — not clinically validated or production-ready.** The project is intended for development, demonstration, and evaluation with synthetic data. Do not upload real patient records or use this version as a live healthcare service.
+
+## 📌 Project Overview
+
+Outpatient medical information often lives in separate paper reports, scanned prescriptions, PDFs, and files issued by different clinics. When a patient visits another provider, finding the right previous report can be difficult. Important dates, test results, and prescription details may be unavailable at the point of consultation.
+
+**ShebaMed** explores a patient-controlled way to organize that history. It stores original documents, extracts searchable text, helps the patient review the extracted information, and provides a permission-based workflow for sharing selected records with a doctor or pharmacy.
+
+The platform is built around four principles:
+
+- **Patient control:** the patient decides whether a provider can access their records.
+- **Source traceability:** extracted information and AI answers should point back to the original record and page where possible.
+- **Clear provenance:** OCR output, AI extraction, patient-confirmed information, clinician-authored notes, and pharmacy records are kept distinguishable.
+- **Limited access:** provider permissions are scoped, time-limited, checked on protected requests, and revocable.
+
+ShebaMed focuses on record organization and historical retrieval. It does not claim access to external hospital systems and is not a diagnostic or treatment-decision system.
 
 ## 🚨 Problem Statement
 
-Outpatient medical histories are often fragmented across printed laboratory reports, scanned prescriptions, image files, PDFs, and documents issued by different clinics. During a consultation, patients may not have an earlier report available, may struggle to remember dates or previous results, and may have difficulty sharing the right information with a new provider.
+Patients managing outpatient care may accumulate reports from laboratories, diagnostic centres, clinics, hospitals, and pharmacies. These records are commonly spread across paper folders, mobile galleries, messaging apps, and PDF files.
 
-This creates practical continuity-of-care problems:
+This creates several practical challenges:
 
-- **Fragmented records:** Medical documents are stored in different places and formats.
-- **Difficult retrieval:** Finding a previous test, report date, or result can require manually searching folders and paper files.
-- **Limited context during consultations:** A doctor may not have the patient's relevant historical records when they are needed.
-- **Unclear sharing boundaries:** Patients need a practical way to decide which provider can access which records and for how long.
-- **Unstructured documents:** Scanned reports and images are difficult to search without text extraction and review.
+- **Fragmented medical history:** documents from different providers are difficult to keep together.
+- **Slow report retrieval:** finding an earlier test, report date, or result may require manually checking many files.
+- **Limited consultation context:** a relevant previous report may not be available when a patient meets a different provider.
+- **Unstructured documents:** scanned reports and images are difficult to search without text extraction.
+- **Unclear sharing boundaries:** patients need to control which records a provider can see and for how long.
+- **Loss of source context:** a copied value or medicine name can become difficult to verify when it is separated from its original document.
 
-ShebaMed addresses record organization, retrieval, and patient-directed sharing. It does **not** claim access to external hospital systems, and it is not designed to automate diagnosis or clinical decisions.
+The project addresses document organization, searchable history, traceability, and consent-based sharing. It does not claim that these features have already improved clinical outcomes; that remains an evaluation question.
 
 ## 💡 Solution Overview
 
-**ShebaMed** is a patient-controlled outpatient medical memory platform. It brings personal medical documents into one workspace, extracts searchable information from supported files, keeps the original source available, and lets patients explicitly authorize limited access for doctors or pharmacies.
+ShebaMed combines private document storage, local OCR, AI-assisted extraction, patient review, source-grounded historical retrieval, and scoped provider access in one web application.
 
-The platform combines:
+A patient can upload a medical document and keep the original available while the system extracts text and prepares structured information. The patient can review the extraction and correct supported fields. The resulting history can then be searched directly or queried through the AI medical-history assistant.
 
-- Private storage for original medical documents.
-- Local OCR and PDF text extraction for searchable report content.
-- AI-assisted structured extraction with a patient review step.
-- A source-linked medical-history assistant for questions about stored records.
-- A consent workflow with single-use sharing codes, scoped permissions, expiry, and revocation.
-- Separate patient, doctor, pharmacy, and administrator workspaces.
-
-The central principle is simple: **the patient remains in control of access to their stored history.**
+When a patient chooses to share records, ShebaMed uses a temporary, single-use code to initiate a provider request. The patient decides whether to approve it, which records are in scope, which actions are allowed, and how long the permission remains active.
 
 ## ⚙️ How It Works
 
-1. **Upload a record** — A patient uploads a supported PDF or image.
-2. **Validate and store** — The server checks the file signature and configured limits, stores the original privately in MongoDB GridFS, and creates a durable processing job.
-3. **Extract text** — Selectable PDF text is extracted directly; scanned PDF pages are rendered for OCR; image files are passed to local Tesseract OCR.
-4. **Structure the information** — The worker can send extracted text to Groq for structured extraction. The response is validated against application schemas.
-5. **Review the result** — The patient reviews and may correct extracted information. Original text, AI-extracted information, patient-confirmed information, and clinician-authored notes remain distinct.
-6. **Retrieve or share** — The patient can search their timeline or ask a history question. To share records, the patient creates a temporary code and approves a provider's request with specific permissions and an expiry.
-
 ```mermaid
 flowchart TD
-    A[Patient uploads PDF or image] --> B[File signature and size validation]
-    B --> C[Private original stored in GridFS]
-    C --> D[Durable MongoDB processing job]
-    D --> E[PDF text extraction or local Tesseract OCR]
-    E --> F[Groq structured extraction]
-    F --> G[Schema and source validation]
-    G --> H[Patient review and correction]
-    H --> I[Searchable patient medical history]
+    A[Patient uploads a PDF or image] --> B[File signature and size validation]
+    B --> C[Original stored privately in MongoDB GridFS]
+    C --> D[Persistent processing job]
+    D --> E[PDF text extraction or local OCR]
+    E --> F[Groq-assisted structured extraction]
+    F --> G[Schema and source-grounding checks]
+    G --> H[Patient reviews and corrects information]
+    H --> I[Searchable medical-record timeline]
     I --> J[Source-grounded history questions]
     I --> K[Patient-controlled provider sharing]
+    K --> L[Scoped, expiring access grant]
 ```
+
+1. **Upload:** the patient selects a supported PDF or image.
+2. **Validate:** the server checks the actual file signature and configured size limits; browser-provided MIME labels are not trusted.
+3. **Store:** the original file is stored privately in MongoDB GridFS, with a medical-document record and persistent processing job.
+4. **Extract:** selectable PDF text is read directly. Scanned PDF pages are rendered for OCR, while image uploads are processed by Tesseract.
+5. **Structure:** extracted text can be sent from the server/worker to Groq for structured extraction. Zod schemas and source-grounding checks validate the returned fields.
+6. **Review:** the patient sees processing state, original content, and extracted details, then can confirm or correct the supported information.
+7. **Retrieve:** the patient can browse the timeline or ask questions about currently authorized history.
+8. **Share:** a patient-generated code starts a provider request; access begins only after the patient approves a scope, capabilities, and duration.
 
 ## 🧠 Core Features
 
 ### 📁 Patient Medical Records
 
-- Upload PDF, PNG, JPEG, and WEBP documents.
-- Keep original files in private MongoDB GridFS storage.
-- Browse records through a report-date timeline and record list.
+- Upload PDF, PNG, JPEG, and WEBP files.
+- Keep original documents in private MongoDB GridFS storage.
+- Browse records through a report-date-oriented medical timeline.
 - Search records and filter by category or year.
-- Preview supported PDF and image originals in the record viewer, with authorized original-file access.
-- Track processing states and retry eligible failed processing jobs.
-- Review and correct AI-extracted information before it is treated as patient-confirmed data.
+- View supported original PDF and image previews in the record detail experience.
+- Track processing states: `UPLOADED`, `QUEUED`, `PROCESSING`, `NEEDS_REVIEW`, `COMPLETED`, and `FAILED`.
+- Retry eligible failed document-processing jobs.
+- Keep source files separate from extracted and confirmed data.
 
 ### 🔎 OCR & Document Processing
 
-- Extract text from selectable-text PDFs using PDF.js.
-- Render scanned PDF pages and process them with Tesseract.js.
-- Run OCR on supported image uploads.
-- Store page-aware extracted text for record retrieval and source references.
-- Validate structured extraction output with Zod schemas, including document fields, observations, dates, and page references.
-- Preserve the original document separately from OCR text, AI extraction, patient confirmation, and clinician-authored entries.
+- Extract selectable text from PDFs with PDF.js.
+- Render scanned PDF pages with `@napi-rs/canvas` before OCR.
+- Run local Tesseract OCR on supported images and rendered PDF pages.
+- Apply image preprocessing, including contrast/shadow correction and rotation retries, to help improve OCR input quality.
+- Preserve page-level text and page references for later retrieval.
+- Use structured extraction schemas to validate report metadata, observations, and prescription details.
+- Store medicine fields such as name, strength, dose, frequency, duration, source line, page, prescriber, and review state when they can be grounded in the available text.
+- Keep uncertain OCR output visible for review instead of silently treating it as confirmed information.
 
-**Language note:** English OCR data is included with the project dependencies. Bengali OCR can be configured with local Tesseract `ben` trained data, but Bengali OCR accuracy has not been evaluated in this project. Do not assume that Bangla UI/AI responses mean Bengali medical-document OCR is validated.
+**OCR limitations:** Tesseract is much more reliable on clear printed text than on handwriting. Low-confidence text and handwriting require careful review. English trained data is included. Bengali (`ben`) OCR can be configured with local Tesseract trained data, but Bengali medical-document OCR accuracy has not been evaluated in this project.
 
 ### 🤖 AI Medical-History Assistant
 
-- Ask questions about a patient's currently authorized medical records.
-- Retrieve structured observations and relevant text from MongoDB.
-- Return answers with source-document and page references where supporting evidence exists.
-- Validate cited quotations against the retrieved source passage before returning an answer.
-- Resolve supported medication-name questions against current authorized records so patient corrections can be reflected immediately.
+- Ask questions about the patient's currently authorized records.
+- Retrieve structured observations and relevant passages from stored documents.
+- Return source-document and page references where supporting evidence is available.
+- Validate source quotations against the retrieved text before returning cited answers.
+- Answer supported medication-name questions directly against current authorized records, so saved patient corrections can be found without relying on a stale AI answer cache.
 - Support English and Bangla answer modes.
-- Apply bounded retrieval and request limits, and re-check authorization before returning an answer.
+- Re-check authorization before returning an answer and keep cached answers patient-specific.
+- Apply bounded retrieval and request limits.
 
-The current retrieval implementation uses MongoDB structured/text search and bounded fallback retrieval. It is **not** a vector-embedding or semantic-search database. Retrieval quality can therefore be limited by wording, synonyms, OCR quality, and the completeness of the stored records.
+The assistant is intended for **historical information retrieval**, not diagnosis, prescribing, dosage changes, treatment decisions, or advice to stop medication. Source-link validation does not prove that an AI answer is clinically correct.
 
-The assistant is designed for historical record retrieval. It is not a diagnostic engine and must not be used to prescribe medicines, change treatment, or make clinical decisions.
+**Retrieval design:** the current implementation uses MongoDB structured queries and text search with bounded fallback retrieval. It is not a vector-embedding or semantic-search database. Synonym coverage, OCR quality, wording differences, and very large histories can affect retrieval completeness.
 
-### 🔐 Patient-Controlled Sharing & Consent
+### 🔐 Patient-Controlled Consent & Record Sharing
 
 - Patients generate a random, single-use sharing code.
-- A code expires after **10 minutes**; only its keyed hash is stored.
-- Only active, administrator-reviewed doctors and pharmacies can redeem a code.
-- Redeeming a code creates a pending request; it does not grant immediate access.
-- The patient chooses the record scope and allowed capabilities.
-- Access can be granted for **30 or 60 minutes**.
-- Every protected server request checks the authenticated role, patient, scope, capability, expiry, and revocation state.
-- Doctor and pharmacy requests/grants are stored and authorized separately.
+- A code is valid for **10 minutes** and is stored as a keyed hash rather than as raw code text.
+- A code is consumed when a provider successfully submits a request; submitting it does not itself grant access.
+- The patient reviews each pending request and chooses whether to approve or reject it.
+- The patient selects the access scope: all records, selected records, or supported record categories.
+- The patient chooses a permission duration of **30 or 60 minutes**.
+- Protected requests check the provider role, patient relationship, active grant, scope, capability, expiry, and revocation state on the server.
+- Patients can revoke an active grant. New protected reads, downloads, and history queries are then denied.
 
-Patients can revoke active grants; subsequent protected requests are denied.
-
-Already downloaded files or information previously viewed by a provider cannot be remotely erased after revocation. An in-progress download that was authorized before revocation may also finish.
+Revocation cannot erase information that a provider has already viewed or downloaded. An already-authorized download in progress may also finish.
 
 ### 🩺 Doctor Workspace
 
-- Doctor registration with professional profile details.
-- Administrator review before a doctor can request patient access.
-- Patient sharing-code redemption and pending access requests.
-- Patient-authorized record reading and medical-history queries.
-- Capability-gated clinical document uploads and outpatient encounter creation.
-- Clinician-authored encounter records are stored separately from AI-extracted or patient-confirmed information.
+- Doctor registration with professional profile information.
+- Professional review is required before patient-record access can be requested.
+- Submit a patient sharing code and create a pending access request.
+- Read only the records included in the patient's approved scope.
+- Ask permitted historical questions about the authorized records.
+- Add clinical documents when the patient has granted that capability.
+- Create outpatient encounter records when the patient has granted that capability.
+- Keep clinician-authored encounter information distinct from OCR and AI-extracted material.
+
+The current doctor workflow is focused on authorized record context and outpatient encounter documentation. It is not a complete electronic prescribing, appointment, or telemedicine service.
 
 ### 💊 Pharmacy Workspace
 
-- Pharmacy registration with pharmacy name, registration details, address, and review information.
-- Administrator approval before patient-record access is available.
-- A separate patient-consent and access-grant workflow for pharmacy users.
-- Permission-gated record reading, history queries, pharmacy document uploads, assistance encounters, and medicine-dispensing records.
-- Pharmacy uploads and activity records retain pharmacy/staff provenance.
-- Pharmacy-authored records remain marked **UNREVIEWED**; dispensing records document supply and do not prove that a patient consumed a medicine.
-- Pharmacy grants cannot receive doctor-only clinical encounter permissions.
+- Pharmacy registration with pharmacy name, registration number, address, and profile information.
+- Professional review is required before patient-record access can be requested.
+- Request patient access through the same patient-controlled, single-use code process.
+- Use separate pharmacy access requests and grants.
+- Read and query only the records permitted by the patient's pharmacy grant.
+- Upload pharmacy documents with pharmacy, staff, source, and timestamp provenance.
+- Create pharmacy-assistance encounter records.
+- Record medicine-dispensing events in the patient's timeline.
+- Keep pharmacy-authored records marked as unreviewed rather than implying clinician verification.
 
-### 🛡️ Administrator Workspace
+Pharmacy permissions are separate from doctor permissions. A pharmacy grant cannot authorize doctor-only clinical-document or outpatient-encounter capabilities. A dispensing entry records a supply event; it does not prove that the patient consumed the medicine.
 
-- Review and approve or reject doctor and pharmacy registrations.
-- Manage account status and professional access state.
-- Review operational information, processing status, and audit metadata.
-- Provision administrators through a private environment-driven script; public administrator registration is not available.
-- Administrators do not have a workspace for browsing patients' medical records.
+### 🔑 Account & Session Security
+
+- Mobile numbers are normalized to E.164 format.
+- Passwords are hashed with Argon2id.
+- Sessions use random tokens; only keyed token digests are stored in the database.
+- Session cookies are HTTP-only and use `SameSite=Lax`; production cookies are Secure.
+- Six one-time recovery codes are issued at registration and shown once.
+- Mutating requests enforce the configured application Origin.
+- Persisted rate limits protect authentication and sensitive API operations.
+- Role and patient permissions are enforced on the server, not only hidden in the interface.
+
+**Identity limitation:** mobile-number ownership is currently `UNVERIFIED`. The application does not include OTP, SMS, or email verification.
 
 ### 🌐 Language & Interface
 
-- Responsive web application with a charcoal-and-orange visual identity.
-- A persisted language preference and English/Bangla AI answer modes.
-- Bangla interface localization is partial; not every screen and workflow is translated.
+- Responsive web interface using a charcoal-and-orange visual system.
+- English and Bangla answer modes for the AI medical-history assistant.
+- A persisted interface-language preference.
+- Hind Siliguri and Manrope fonts are bundled with the project.
+- Bangla localization is partial; not every screen and workflow has been translated.
 
-## 👥 User Roles & Permission Boundaries
+## 👥 User Workspaces
 
-| Role | Main capabilities | Important boundary |
-|---|---|---|
-| **Patient** | Manage own records, review extraction, ask questions, approve/revoke sharing | Controls access grants for their history |
-| **Doctor** | Read/query authorized history, add permitted clinical documents, create permitted outpatient encounters | Requires administrator review and patient-granted capabilities |
-| **Pharmacy** | Read/query authorized history, upload pharmacy documents, record assistance and dispensing | Uses a separate grant model; cannot use doctor-only encounter capabilities |
-| **Admin** | Review professionals, manage account status, inspect operational/audit metadata | Does not browse clinical records |
-
-## 🧩 Demo & Preview Modules
-
-The workspace also contains additional interface modules that demonstrate possible future product directions. Their current data is synthetic and held in frontend component state; they are **not connected to live backend workflows or external services**.
-
-| Module | Current state |
+| Workspace | Main capabilities |
 |---|---|
-| Medication adherence, schedules, and reminders (MedAdhere) | Local-state preview with synthetic fixtures |
-| ShebaMed Pulse / wellness measurement | Synthetic, non-clinical preview; does not access a camera or measure a real pulse |
-| Doctor discovery, appointment booking, and appointment lists | Preview only; does not contact or book a real doctor |
-| Video consultation and consultation summaries | Preview only; no live video, chat, or consultation service |
-| Patient pharmacy discovery, medicine requests, and order previews | Synthetic preview; no live purchasing or fulfilment |
-| Pharmacy inventory and stock availability | Synthetic preview; not connected to pharmacy-owned inventory |
-| Doctor availability and consultation management previews | Synthetic preview; not a live clinical workflow |
+| **Patient** | Upload and review records, manage the medical timeline, ask history questions, approve/reject provider requests, and revoke access |
+| **Doctor** | Request patient-authorized access, read/query scoped records, add permitted clinical documents, and create permitted outpatient encounters |
+| **Pharmacy** | Request patient-authorized access, read/query scoped records, upload pharmacy documents, create assistance encounters, and record dispensing events |
 
-**Important distinction:** the API-backed pharmacy assistance encounter and medicine-dispensing record workflows are implemented separately from the synthetic pharmacy inventory/order previews.
+Provider record access remains unavailable until the required professional review and patient consent steps have both been completed.
+
+## 🧾 Data Provenance & Trust Boundaries
+
+ShebaMed deliberately distinguishes different kinds of medical information:
+
+| Information type | Meaning |
+|---|---|
+| `OCR_EXTRACTED` | Text recognized from the uploaded source document |
+| `AI_EXTRACTED` | Structured information proposed by the extraction workflow |
+| `PATIENT_CONFIRMED` | Information reviewed or corrected by the patient |
+| `CLINICIAN_VERIFIED` | Information carrying a clinician-verification state |
+| `CLINICIAN_AUTHORED` | A clinical record authored by a doctor in the application |
+| `UNREVIEWED` | A record that has not passed a review/verification step; pharmacy-authored records retain this distinction |
+
+Patient confirmation is **not** the same as clinician verification. An uploaded prescription, extracted medicine, or dispensing record also does not prove that a medicine was taken. The original source remains important for interpreting any extracted value.
 
 ## 🏗️ System Architecture
 
-ShebaMed uses a Node.js application server and a separate long-running worker. The browser does not connect directly to MongoDB or Groq.
+The browser communicates with a Next.js Node.js application. The application handles authentication, access checks, API requests, and authorized data delivery. A separate long-running worker handles document processing and AI extraction.
 
 ```mermaid
 flowchart LR
     UI[Browser / Next.js UI] --> API[Next.js Node.js API]
-    API --> AUTH[Session and capability authorization]
+    API --> AUTH[Session & capability checks]
     AUTH --> DB[(MongoDB replica set)]
     DB --> GRID[GridFS private originals]
-    DB --> JOBS[Durable processing jobs]
+    DB --> JOBS[Persistent processing jobs]
     JOBS --> WORKER[Separate Node.js worker]
-    WORKER --> PDF[PDF.js / native canvas]
-    WORKER --> OCR[Tesseract.js OCR]
-    PDF --> EXTRACT[Page text]
-    OCR --> EXTRACT
-    EXTRACT --> GROQ[Groq API]
-    GROQ --> VALIDATE[Zod and evidence checks]
+    WORKER --> PDF[PDF.js text / page rendering]
+    WORKER --> OCR[Tesseract OCR]
+    PDF --> TEXT[Page-level extracted text]
+    OCR --> TEXT
+    TEXT --> GROQ[Groq text model]
+    GROQ --> VALIDATE[Zod & source-grounding checks]
     VALIDATE --> DB
-    API --> RAG[Authorized history retrieval]
-    RAG --> GROQ
-    RAG --> API
+    API --> RETRIEVAL[Authorized history retrieval]
+    RETRIEVAL --> GROQ
+    RETRIEVAL --> API
     API --> UI
 ```
 
-### Main Technologies
+MongoDB transactions are used, so the database must support replica-set transactions. The worker persists job state, claims jobs, reports health, and retries eligible failures. A deployment that starts only the web process will leave uploaded documents waiting for processing.
 
-| Layer | Technology | Purpose |
+## ⚙️ Technology Stack
+
+| Layer | Technology | Responsibility |
 |---|---|---|
-| Web application | Next.js 16 App Router | Routing, server-rendered pages, and Node.js API endpoints |
-| UI | React 19, TypeScript 5, Tailwind CSS 4 | Responsive role-based interface |
-| Database | MongoDB 6 driver | Users, profiles, records, observations, consent, audit data, and processing jobs |
-| File storage | MongoDB GridFS | Private storage and authorized streaming of original documents |
-| Authentication | Argon2id, random session tokens, HTTP-only cookies | Password hashing and server-side sessions |
-| Document parsing | PDF.js 6, `@napi-rs/canvas` 1.x | PDF text extraction and scanned-page rendering |
-| OCR | Tesseract.js 6 | Local text recognition from images and rendered PDF pages |
-| AI | Groq API | Server-side structured extraction and history-answer generation |
-| Validation | Zod 4 | Runtime validation of API input and extracted structures |
-| Unit/integration tests | Vitest | Logic, security, document, and database tests |
-| Browser tests | Playwright | Desktop and mobile browser workflows |
+| Web framework | Next.js 16 App Router | Pages, server rendering, and Node.js API routes |
+| UI | React 19 | Interactive role-based workspaces |
+| Language | TypeScript 5, strict mode | Typed application and API logic |
+| Styling | Tailwind CSS 4, custom CSS | Responsive charcoal-and-orange interface |
+| Database | MongoDB Node.js driver 6 | Accounts, profiles, records, consent, jobs, and audit metadata |
+| Original-file storage | MongoDB GridFS | Private storage and authorized streaming of documents |
+| Authentication | Argon2id, random session tokens | Password hashing and server-side sessions |
+| PDF processing | PDF.js 6 | PDF text extraction and scanned-page rendering |
+| Native canvas | `@napi-rs/canvas` 1.x | Server-side PDF rasterization |
+| OCR | Tesseract.js 6 | Local text recognition |
+| AI | Groq API | Structured extraction and history-answer generation |
+| Validation | Zod 4 | Runtime schema validation and extraction checks |
+| Unit/integration tests | Vitest | Application, processing, security, and database tests |
+| Browser tests | Playwright | Desktop and mobile user-flow tests |
 
-MongoDB must run as a **replica set** because transactional workflows are used. The OCR/AI worker is a separate long-running Node.js process; a web process alone will not process queued uploads.
+## 📱 Product Concept Visuals
 
-## 📂 Repository Structure
+The repository contains concept illustrations for the product story. These are **illustrations, not captured screenshots of every live application screen**.
 
-```text
-ShebaMed-main/
-├── app/
-│   ├── [role]/                  # Role-specific workspace routing
-│   ├── actions/                 # Server actions, including locale preference
-│   └── api/[...path]/           # Authenticated API dispatcher
-├── components/
-│   ├── connect/                 # Appointment and consultation previews
-│   ├── medications/             # Medication adherence previews
-│   ├── pharmacy/                # Pharmacy workflows and preview modules
-│   ├── pulse/                   # Synthetic Pulse/wellness preview
-│   ├── ui/                      # Shared UI and demo components
-│   └── workspace.tsx            # Main role-based workspace
-├── demo/                        # Synthetic fixtures and sample reports
-├── docs/                        # Architecture, security, processing, and test notes
-├── images/                      # Project illustrations
-├── lib/
-│   ├── access.ts                # Sharing codes, consent, and access grants
-│   ├── auth.ts                  # Registration, sessions, and recovery
-│   ├── db.ts                    # MongoDB connection and collections
-│   ├── gridfs-file.ts           # Private original-file delivery
-│   ├── processing.ts            # Upload, OCR, extraction, and worker jobs
-│   ├── prescription.ts          # Medicine extraction and review grounding
-│   ├── rag.ts                   # Authorized medical-history retrieval
-│   └── security.ts              # Authorization, validation, and rate limiting
-├── scripts/
-│   ├── database.ts              # Database setup, demo seed, and admin creation
-│   ├── worker.ts                # Background OCR/AI worker
-│   └── reconcile.ts             # Processing/storage reconciliation utilities
-├── tests/                       # Unit and MongoDB integration tests
-├── README.md
-└── .env.example
-```
+### Patient-Controlled Record Sharing
+
+<p align="center">
+  <img src="images/img2.png" alt="Concept illustration of a doctor reviewing information with a patient" width="78%" />
+</p>
+
+### Medical Record Context
+
+<p align="center">
+  <img src="images/record.png" alt="Concept illustration representing a patient history with lab reports, imaging, and clinical notes" width="78%" />
+</p>
+
+### Healthcare Interaction
+
+<p align="center">
+  <img src="images/register.png" alt="Concept illustration representing a patient and pharmacy interaction" width="78%" />
+</p>
+
+## 🧩 Demo Modules & Future Integration
+
+The application includes additional interface explorations. Their current data is typed, synthetic, and held in frontend component state. These screens should not be mistaken for connected production services.
+
+| Module | Current implementation status |
+|---|---|
+| MedAdhere medication plans, reminders, and adherence charts | Frontend preview with synthetic data; no live medication-plan or reminder backend |
+| ShebaMed Pulse / wellness measurement | Non-clinical frontend preview; no actual camera measurement or validated pulse detection |
+| Doctor directory and profiles | Demo fixtures; no live provider directory or availability service |
+| Appointment booking and appointment lists | Frontend preview; no real booking or scheduling backend |
+| Video consultation and consultation summary | Preview only; no live video, chat, or consultation service |
+| Patient pharmacy discovery, medicine requests, and order previews | Synthetic frontend preview; no live inventory, payment, ordering, or fulfilment service |
+| Pharmacy inventory and stock availability | Synthetic demo data; not connected to pharmacy-owned live stock |
+
+These modules are separate from the implemented API-backed record workflows. In particular, pharmacy assistance encounters and medicine-dispensing records are real application data flows; the pharmacy catalogue, stock, and order screens are previews.
 
 ## 🚀 Getting Started
 
@@ -270,21 +304,26 @@ ShebaMed-main/
 
 - Node.js **22.13+** or **24 LTS**.
 - npm.
-- A MongoDB Atlas cluster or another MongoDB **replica set**.
-- A Groq API key and a JSON-capable text model currently available to your Groq account.
-- A compatible Windows, macOS, or Linux environment for the native OCR/PDF dependencies.
+- MongoDB Atlas or another MongoDB deployment configured as a **replica set**.
+- A Groq API key and a JSON-capable text model available to your Groq account for AI extraction and history answers.
+- A compatible Windows, macOS, or Linux environment for the native PDF/OCR dependencies.
 
-### 1. Clone and install
+### 1. Clone the Repository
 
 ```bash
 git clone <YOUR_REPOSITORY_URL>
 cd ShebaMed-main
+```
+
+### 2. Install Dependencies
+
+```bash
 npm ci
 ```
 
-### 2. Configure environment variables
+### 3. Configure Environment Variables
 
-Copy the example file:
+Copy `.env.example` to `.env.local`.
 
 **Windows PowerShell**
 
@@ -298,94 +337,81 @@ Copy-Item .env.example .env.local
 cp .env.example .env.local
 ```
 
-Generate a strong secret:
+Generate a strong application secret:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Open `.env.local` and configure the values:
+Configure the following values in `.env.local`:
 
 | Variable | Required | Description |
 |---|---:|---|
 | `MONGODB_URI` | Yes | MongoDB replica-set connection string |
 | `MONGODB_DB_NAME` | Yes | Database name; the example uses `shebamed` |
-| `AUTH_SECRET` | Yes | Random secret of at least 32 characters for token digests |
-| `GROQ_API_KEY` | For AI processing | Server-side Groq API key |
-| `GROQ_TEXT_MODEL` | For AI processing | JSON-capable model available to your Groq account |
+| `AUTH_SECRET` | Yes | Random secret of at least 32 characters for token and code digests |
 | `NEXT_PUBLIC_APP_URL` | Yes | Exact application origin, e.g. `http://localhost:3000` |
+| `GROQ_API_KEY` | For AI features | Server-side Groq API key |
+| `GROQ_TEXT_MODEL` | For AI features | JSON-capable text model available to your Groq account |
 | `MONGODB_DNS_SERVERS` | Optional | Comma-separated DNS resolver addresses for Atlas SRV lookup issues |
-| `MAX_FILE_MB` | Optional | Maximum upload size; default `5` MB |
-| `MAX_PAGES` | Optional | Maximum PDF pages; default `10` |
+| `MAX_FILE_MB` | Optional | Maximum upload size in MB; default `5` |
+| `MAX_PAGES` | Optional | Maximum PDF page count; default `10` |
 | `PATIENT_STORAGE_MB` | Optional | Per-patient original-file reservation; default `25` MB |
 | `TOTAL_STORAGE_MB` | Optional | Total original-file reservation; default `200` MB |
 | `OCR_LANGUAGES` | Optional | Tesseract language codes; default `eng` |
 | `OCR_LANG_PATH` | Optional | Local directory containing configured Tesseract trained-data files |
-| `DEMO_PASSWORD` | For demo seed | Password used for synthetic demo accounts |
-| `ADMIN_NAME` | For admin setup | Name for the administrator being provisioned |
-| `ADMIN_PHONE` | For admin setup | Mobile number for the administrator account |
-| `ADMIN_PASSWORD` | For admin setup | Administrator password (12+ characters) |
+| `DEMO_PASSWORD` | For demo seed | Strong password used for synthetic demonstration accounts |
 
-Keep `.env.local` private. Never commit database connection strings, authentication secrets, or AI keys. Do not put private credentials in variables prefixed with `NEXT_PUBLIC_`.
+Keep `.env.local` private. Never commit database credentials, application secrets, or AI keys. Do not expose private credentials through variables prefixed with `NEXT_PUBLIC_`.
 
-**Optional Bengali OCR configuration:** set `OCR_LANGUAGES=eng+ben` and configure `OCR_LANG_PATH` to a local directory containing both English and Bengali Tesseract trained-data files. Both `.traineddata` and `.traineddata.gz` are supported by the processing setup. Bengali OCR has not been accuracy-tested in this project.
+The example model name in `.env.example` is only a starting point. Confirm that the model is currently available to your Groq account and supports the required JSON response mode. Model availability and account limits can change.
 
-### 3. Check and initialize MongoDB
+**Optional Bengali OCR:** Bengali OCR can be configured by setting `OCR_LANGUAGES=eng+ben` and pointing `OCR_LANG_PATH` to a local directory containing both English and Bengali Tesseract trained-data files. The required trained data is not downloaded automatically, and Bengali OCR accuracy has not been evaluated in this project.
+
+### 4. Check and Initialize MongoDB
 
 ```bash
 npm run db:check
 npm run db:setup
 ```
 
-The database must support transactions. A standalone local MongoDB process without replica-set configuration is not sufficient. If an Atlas `mongodb+srv://` connection fails with a DNS `querySrv ECONNREFUSED` error, review `MONGODB_DNS_SERVERS` and `docs/deployment.md`.
+The application uses MongoDB transactions. A standalone local MongoDB process without replica-set configuration is not sufficient. Atlas connection strings use DNS SRV lookups; if your local resolver cannot answer them, configure `MONGODB_DNS_SERVERS` as described in `docs/deployment.md`.
 
-### 4. Create an administrator
-
-Set `ADMIN_NAME`, `ADMIN_PHONE`, and `ADMIN_PASSWORD` in `.env.local`, then run:
+### 5. Start the Application
 
 ```bash
-npm run admin:create
+npm run dev
 ```
 
-Administrator creation is environment-driven; there is no public admin sign-up. After provisioning, remove the administrator provisioning variables from the environment and store the credentials securely.
+Open [http://localhost:3000](http://localhost:3000).
 
-### 5. Start the application and worker
-
-```bash
-npm run dev:all
-```
-
-Open http://localhost:3000.
-
-`dev:all` starts the Next.js development server and the background processing worker together. The worker is required for OCR, extraction, retry recovery, and processing-related expiry events. You can also run them separately:
-
-**Terminal 1 — web application**
+The current `npm run dev` launcher starts the Next.js development server and the processing worker together. The worker must remain active for OCR, AI extraction, retry recovery, and processing-related maintenance. If you intentionally run the web application alone, use:
 
 ```bash
 npm run dev:web
 ```
 
-**Terminal 2 — worker**
+Then start the worker in a second terminal:
 
 ```bash
 npm run worker
 ```
 
-Uploads may remain queued if the worker is not running.
+Uploaded documents can remain queued if the worker is not running.
 
-### 6. Add synthetic demo data (optional)
+### 6. Load Synthetic Demo Data (Optional)
 
-Set a strong `DEMO_PASSWORD` in `.env.local`, then run:
+Set `DEMO_PASSWORD` in `.env.local`, then run:
 
 ```bash
 npm run seed:demo
 ```
 
-The seed script creates fictional patient/provider accounts and synthetic medical documents for controlled testing. It refuses production mode and is designed not to overwrite non-demo accounts. Use a disposable or controlled database only. The seeded mobile numbers are fictional identifiers and are not proof of phone ownership.
+The seed script creates fictional patient/provider accounts and synthetic medical documents for controlled testing. It refuses to run in production mode and avoids overwriting non-demo accounts. Use a disposable development database and synthetic data only.
 
-## 🧪 Verification & Tests
+## 🧪 Testing & Verification
 
-Available quality and test commands:
+Run the local quality checks:
 
 ```bash
 npm run lint
@@ -394,7 +420,7 @@ npm test
 npm run build
 ```
 
-MongoDB integration tests can use a separate disposable test database through `TEST_MONGODB_URI`:
+MongoDB integration tests can use a separate disposable replica-set database through `TEST_MONGODB_URI`:
 
 **Windows PowerShell**
 
@@ -409,101 +435,112 @@ npm test
 TEST_MONGODB_URI="YOUR_TEST_REPLICA_SET_URI" npm test
 ```
 
-The integration tests create and remove a randomly named `shebamed_test_*` database. The configured test database user must have permissions to create and drop that test database. Never point integration tests at a database containing important data.
+The integration suite creates and drops a randomly named `shebamed_test_*` database. The configured test database user must have permission to create and drop that test database. Never point integration tests at a database containing important information.
 
-Playwright browser tests:
+For browser tests:
 
 ```bash
 npx playwright install chromium
 npm run test:e2e
 ```
 
-Some end-to-end provider workflows require a running app, a worker, a disposable application database, and `E2E_ADMIN_PHONE` / `E2E_ADMIN_PASSWORD`. Live Groq assertions can be enabled with `E2E_LIVE_AI=1` when the AI environment is configured.
+Some protected provider workflow tests require a running application, a worker, a disposable application database, and test-only provider/review credentials. Live AI assertions require a working Groq configuration. Tests that do not have their required external environment may be skipped.
 
-> **Testing-report note:** `docs/testing-results.md` records an earlier verification run, while later OCR and pharmacy progress notes record additional changes and some test caveats. Test counts and outcomes in those historical notes are not a guarantee that the current checkout passes in every environment. Run the commands above against your own configured environment before relying on a result.
+**Verification note:** the repository contains dated verification and implementation reports. The later pharmacy implementation report records a successful 89-test Vitest run, successful lint/typecheck/build checks, and passing desktop/mobile pharmacy workflow tests. It also records an outstanding failure in the separate doctor uploaded-file browser workflow in the test runtime. Earlier reports describe different test totals and predate subsequent changes. These are historical results, not a guarantee that every test currently passes in every environment. Re-run the commands above against your own configured setup.
 
-## 🔒 Security & Privacy Design
+## 🔒 Security, Privacy & Deployment Readiness
 
-The implementation includes several defensive controls:
+Implemented safeguards include:
 
 - Argon2id password hashing.
-- Random session, recovery, and sharing tokens; keyed hashes are stored instead of raw tokens.
-- HTTP-only, SameSite cookies, with Secure cookies in production.
-- Server-side role, patient, scope, capability, expiry, and revocation checks.
-- Exact-Origin checks for state-changing requests.
-- Persisted rate limits in MongoDB.
-- Zod validation for request and extraction data.
-- Private GridFS originals with authorization on each download request.
+- Random sessions, recovery codes, and sharing codes with stored keyed digests.
+- HTTP-only session cookies and server-side session expiry.
+- Role-specific and patient-specific authorization checks.
+- Scope, capability, expiry, and revocation checks for provider requests.
+- Exact-Origin validation for state-changing requests.
+- Persisted rate limiting for sensitive operations.
+- Runtime validation of API payloads and extracted structures.
+- Private GridFS originals with authorization on each protected file request.
 - Non-clinical audit metadata for important actions.
-- Professional account review for doctor and pharmacy roles.
 
-These controls do not amount to a completed independent security audit or regulatory certification.
+Important limitations remain:
 
-## ⚠️ Known Limitations & Deployment Readiness
+- Mobile-number ownership is unverified; there is no OTP, SMS, or email verification.
+- The system has not undergone independent penetration testing, clinical evaluation, or regulatory certification.
+- There is no malware scanning for uploaded files.
+- Extracted document evidence and medical questions may be sent to Groq from server-side processing. Review provider terms, retention, jurisdiction, consent, and applicable obligations before any real-data use.
+- Bengali OCR quality has not been evaluated; Bangla interface/answer support does not imply validated Bengali document extraction.
+- Account deletion/export, formal retention automation, backup/restore, monitoring, and parts of session lifecycle management require further work.
+- Upload metadata and GridFS writes are not one atomic operation; crash-safe reconciliation and operational recovery need further hardening.
+- Comprehensive hostile-document/decompression defenses and per-job operating-system resource isolation remain production work.
+- Revocation prevents future protected requests but cannot remove information already viewed or downloaded.
+- There is no FHIR endpoint/export, validator-certified FHIR conformance, DGHS connection, or hospital-system integration in this release.
+- No hosted production service is included. The current architecture requires a Node.js environment and a separately supervised long-running worker; static-only hosting is not sufficient.
 
-This is a controlled MVP. The following limitations are important:
+**Do not use real patient information with this MVP.** Use only the synthetic records supplied in `demo/` or other fictional test data while developing and evaluating the project.
 
-- **No verified phone ownership:** mobile numbers are normalized, but there is no OTP, SMS, or email verification workflow.
-- **No clinical validation:** OCR, extraction, retrieval, and user workflows have not been clinically validated or certified.
-- **AI provider processing:** extracted evidence and medical questions may be sent to Groq from server-side processing. Review provider terms, data retention, jurisdiction, consent, and operator obligations before any real-data use.
-- **No malware scanning:** file signature and size checks are implemented, but uploaded files are not malware-scanned.
-- **Bengali OCR is unvalidated:** local model configuration is possible, but Bangla OCR accuracy has not been evaluated.
-- **Partial localization:** some screens remain English-only.
-- **No external health-system integration:** there is no FHIR endpoint/export, validator-certified FHIR conformance, DGHS integration, or hospital-system connection.
-- **Operational lifecycle gaps:** account deletion/export workflows, formal retention automation, backup/restore procedures, monitoring, audit-retention policy, and administrative MFA require further work.
-- **Upload recovery:** abrupt failures between GridFS storage and metadata updates can require reconciliation; do not treat the current mechanism as a production-grade backup/recovery strategy.
-- **Resource isolation:** comprehensive hostile-document and decompression defenses, OS-level per-job isolation, and malware scanning remain production work.
-- **Revocation limits:** access revocation blocks future protected requests but cannot erase information already viewed or downloaded.
-- **No guaranteed hosting:** the project has not been deployed as a hosted production service. The architecture requires a Node.js host and a separately supervised long-running worker; static-only/serverless hosting is not suitable for the current OCR and MongoDB driver design.
+## 🛣️ Future Roadmap
 
-**Do not use real patient information in this MVP.** Use only the fictional examples in `demo/` or other synthetic records while developing and evaluating the application.
+Potential areas for further development include:
 
-## 🛣️ Roadmap
+- Verified patient/provider identity and stronger account-recovery workflows.
+- More complete Bangla localization and evaluated Bengali OCR.
+- Stronger document security, malware scanning, resource isolation, and upload recovery.
+- Formal account export/deletion, retention, backup/restore, and operational monitoring.
+- Improved historical retrieval coverage and systematic evaluation of citation accuracy and unsupported answers.
+- FHIR R4 export with terminology mapping and independent conformance validation.
+- Real integrations for appointment scheduling, teleconsultation, medication reminders, wellness measurements, and pharmacy inventory/order management, each with separate consent and safety review.
+- Independent security, privacy, usability, and clinical evaluation before any real-world healthcare deployment.
 
-Potential next steps identified by the repository's design and implementation notes:
+## 📂 Repository Structure
 
-- Add independently reviewed identity and phone-verification workflows.
-- Complete account deletion, export, retention, backup/restore, and monitoring operations.
-- Add malware scanning and stronger document-processing isolation and recovery.
-- Improve OCR quality and evaluate Bengali trained data with a documented test set.
-- Complete Bangla localization across all application screens.
-- Improve retrieval coverage and evaluate answers for source accuracy, unsupported claims, and citation traceability.
-- Implement and validate FHIR R4 export and interoperability mappings; current mappings are design candidates only.
-- Replace frontend-only medication, Pulse, appointment, telehealth, order, and inventory previews with separately designed and authorized backend services, where appropriate.
-- Conduct independent security, privacy, usability, and clinical evaluations before any real-world healthcare deployment.
+```text
+ShebaMed-main/
+├── app/
+│   ├── [role]/                  # Role-based workspace routing
+│   ├── actions/                 # Server actions, including locale preference
+│   └── api/[...path]/           # Node.js API dispatcher
+├── components/
+│   ├── connect/                 # Appointment and consultation previews
+│   ├── medications/             # Medication UI and adherence previews
+│   ├── pharmacy/                # Pharmacy workflows and preview modules
+│   ├── pulse/                   # Wellness/Pulse preview
+│   ├── ui/                      # Shared interface components
+│   └── workspace.tsx            # Main workspace experience
+├── demo/                        # Synthetic reports and fixtures
+├── docs/                        # Architecture, security, processing, and test notes
+├── images/                      # Project concept illustrations
+├── lib/                          # Authentication, access, DB, OCR, AI, and domain logic
+├── scripts/                      # Database, worker, and maintenance scripts
+├── tests/                        # Unit, integration, and Playwright tests
+├── .env.example
+├── package.json
+└── README.md
+```
 
-## 🖼️ Project Visuals
+## 📚 Project Documentation
 
-The repository includes concept illustrations rather than a complete set of live application screenshots:
+The `docs/` directory contains deeper implementation notes:
 
-<p align="center">
-  <img src="images/record.png" alt="Illustration of a patient and doctor reviewing authorized medical history" width="46%" />
-  <img src="images/register.png" alt="Illustration representing healthcare registration and pharmacy interaction" width="46%" />
-</p>
-
-## 📚 Documentation
-
-More detailed implementation notes are available in `docs/`:
-
-- `docs/problem-statement.md` — problem framing and evaluation focus.
-- `docs/proposed-solution.md` — product approach and system responsibilities.
-- `docs/system-architecture.md` — request, storage, worker, OCR, and AI flow.
+- `docs/problem-statement.md` — problem framing and evaluation hypothesis.
+- `docs/proposed-solution.md` — product approach and scope.
+- `docs/system-architecture.md` — application, database, worker, OCR, and AI flow.
 - `docs/database-design.md` — collections, indexes, provenance, and persistence model.
-- `docs/authentication.md` — accounts, sessions, recovery, and rate limiting.
-- `docs/doctor-access.md` — doctor and pharmacy consent/access rules.
-- `docs/document-processing.md` — file validation, PDF extraction, OCR, and worker states.
+- `docs/authentication.md` — registration, sessions, recovery, and rate limits.
+- `docs/doctor-access.md` — doctor/pharmacy consent and access rules.
+- `docs/document-processing.md` — upload validation, PDF extraction, OCR, and processing jobs.
 - `docs/ai-rag.md` — retrieval, evidence validation, caching, and AI guardrails.
-- `docs/security-privacy.md` — implemented controls and outstanding privacy/security work.
+- `docs/security-privacy.md` — implemented controls and outstanding privacy work.
 - `docs/interoperability.md` — candidate FHIR R4 mappings and current gaps.
 - `docs/deployment.md` — local setup, worker requirements, and hosting constraints.
 - `docs/testing-results.md` — dated verification report and reproduction guidance.
-- `docs/frontend-integration-plan.md` — preview modules and possible future backend integrations.
+- `docs/frontend-integration-plan.md` — preview modules and possible future integrations.
 
 ## 📌 Conclusion
 
-ShebaMed explores a practical way to make outpatient medical history easier to organize, retrieve, and share with patient permission. By preserving original documents, separating extracted information from confirmed records, and enforcing temporary role-specific access, the project establishes a foundation for more continuous and patient-directed care.
+ShebaMed is a patient-controlled medical memory project designed to make outpatient records easier to organize, review, retrieve, and share with permission. Its foundation combines private original-document storage, local OCR, AI-assisted extraction, source-aware history retrieval, and short-lived provider access grants.
 
-Its current scope is a **synthetic-data controlled MVP**, not a clinically validated healthcare product. Security, privacy, identity, clinical, and operational work must be completed before real-world use.
+The project deliberately keeps extracted information and verified medical records distinct. Its current scope is a **controlled MVP for synthetic-data evaluation**, not a clinically validated healthcare product. Identity verification, privacy operations, document security, clinical evaluation, and deployment hardening must be completed before real-world use.
 
 ---
 
