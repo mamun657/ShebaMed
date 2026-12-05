@@ -1,7 +1,7 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import {
   ArrowUpRight,
@@ -25,6 +25,9 @@ export function Landing() {
   const { locale } = useI18n();
   const bn = locale === "bn";
   const [menu, setMenu] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const navLinksRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   const navItems = bn
     ? [
@@ -44,18 +47,82 @@ export function Landing() {
         ["Security", "security"],
       ];
 
+  useEffect(() => {
+    if (!menu) return;
+
+    navLinksRef.current?.querySelector<HTMLAnchorElement>("a[href]")?.focus();
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!navRef.current?.contains(event.target as Node)) setMenu(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenu(false);
+        toggleRef.current?.focus();
+        return;
+      }
+
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const links = Array.from(
+        navLinksRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? [],
+      ).filter((link) => link.getClientRects().length > 0);
+      const index = links.indexOf(document.activeElement as HTMLAnchorElement);
+      if (index < 0 || links.length === 0) return;
+
+      event.preventDefault();
+      const nextIndex =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? links.length - 1
+            : (index + (event.key === "ArrowDown" ? 1 : links.length - 1)) %
+              links.length;
+      links[nextIndex]?.focus();
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    const closeOnDesktopResize = () => {
+      if (window.innerWidth > 900) setMenu(false);
+    };
+    window.addEventListener("resize", closeOnDesktopResize);
+    return () => window.removeEventListener("resize", closeOnDesktopResize);
+  }, []);
+
   return (
     <Localize>
     <>
       <div className="landing-top">
-        <nav className="public-nav">
+        <nav className="public-nav" ref={navRef}>
           <Brand />
-          <div className={"nav-links " + (menu ? "open" : "")}>
+          <div
+            id="primary-navigation"
+            ref={navLinksRef}
+            className={"nav-links " + (menu ? "open" : "")}
+            aria-label={bn ? "প্রধান নেভিগেশন" : "Primary navigation"}
+          >
             {navItems.map(([name, id]) => (
               <a key={id} href={"#" + id} onClick={() => setMenu(false)}>
                 {name}
               </a>
             ))}
+            <div className="nav-mobile-actions">
+              <Link href="/login" onClick={() => setMenu(false)}>
+                {bn ? "সাইন ইন" : "Sign in"}
+              </Link>
+              <Button asChild size="small">
+                <Link href="/register" onClick={() => setMenu(false)}>
+                  {bn ? "শুরু করুন" : "Get started"}
+                  <ArrowUpRight size={15} />
+                </Link>
+              </Button>
+            </div>
           </div>
           <div className="nav-actions">
             <LocaleSwitcher />
@@ -68,7 +135,11 @@ export function Landing() {
               </Link>
             </Button>
             <button
+              ref={toggleRef}
+              type="button"
               aria-label="Toggle navigation"
+              aria-controls="primary-navigation"
+              aria-expanded={menu}
               className="mobile-toggle"
               onClick={() => setMenu(!menu)}
             >
@@ -106,6 +177,12 @@ export function Landing() {
                 <Link href="/register">
                   {bn ? "বিনামূল্যে শুরু করুন" : "Get started free"}
                   <ArrowUpRight size={18} />
+                </Link>
+              </Button>
+              <Button asChild variant="outline" className="guest-hero-button">
+                <Link href="/guest">
+                  {bn ? "অতিথি হিসেবে ঘুরে দেখুন" : "Explore as Guest"}
+                  <ArrowRight size={17} />
                 </Link>
               </Button>
               <a className="hero-secondary" href="#how-it-works">

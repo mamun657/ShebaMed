@@ -41,6 +41,7 @@ import {
 import { Brand } from "./brand";
 import { Button } from "./ui/button";
 import { api, ApiError } from "@/lib/client-api";
+import { useSidebarDrawer } from "@/lib/use-sidebar-drawer";
 import {
   DocumentDetail,
   displayTitle,
@@ -59,6 +60,7 @@ import {
 import { loadWorkspace, workspacePlan, type WorkspaceResource } from "@/lib/workspace-load";
 import { originalFileUrl } from "@/lib/original-file";
 import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
+import { GuestWorkspace } from "./guest-workspace";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -280,6 +282,13 @@ function Empty({
   );
 }
 export function Workspace({ role }: { role: string }) {
+  const segments = usePathname().split("/").filter(Boolean);
+  if (role === "admin" && segments[1] === "guest") return null;
+  if (segments[1] === "guest") return <GuestWorkspace role={role} />;
+  return <AuthenticatedWorkspace role={role} />;
+}
+
+function AuthenticatedWorkspace({ role }: { role: string }) {
   const router = useRouter();
   const path = usePathname().split("/").filter(Boolean).slice(1).map(decodeURIComponent);
   const route = path.join("/");
@@ -299,6 +308,7 @@ export function Workspace({ role }: { role: string }) {
     [code, setCode] = useState(""),
     [openRecord, setOpenRecord] = useState<{ scope: string; id: string } | null>(null),
     [modal, setModal] = useState<{ selection: typeof openRecord; record: RecordItem } | null>(null);
+  const { sidebarRef, toggleRef, close: closeMenu } = useSidebarDrawer(menu, setMenu);
   const patientFromUrl = role === "doctor" || role === "pharmacy"
     ? (path[0] === "patients" && path[1]) || searchParams.get("patientId")
     : null;
@@ -733,17 +743,32 @@ export function Workspace({ role }: { role: string }) {
   const pageFailed = requiredResource && current?.errors[requiredResource];
   return (
     <Localize>
-    <div className="app-layout">
-      <aside id="workspace-navigation" className={"sidebar " + (menu ? "visible" : "")}>
+    <div className={"app-layout" + (menu ? " drawer-open" : "")}>
+      <button
+        type="button"
+        className={"sidebar-backdrop " + (menu ? "visible" : "")}
+        aria-label={locale === "bn" ? "নেভিগেশন বন্ধ করুন" : "Close navigation"}
+        aria-hidden={!menu}
+        tabIndex={-1}
+        onClick={closeMenu}
+      />
+      <aside
+        ref={sidebarRef}
+        id="workspace-navigation"
+        className={"sidebar " + (menu ? "visible" : "")}
+        role={menu ? "dialog" : undefined}
+        aria-modal={menu || undefined}
+        aria-label={locale === "bn" ? "ওয়ার্কস্পেস নেভিগেশন" : "Workspace navigation"}
+      >
         <Brand />
         <div className="workspace-label">{role.toUpperCase()} WORKSPACE</div>
-        <nav>
+        <nav aria-label={locale === "bn" ? "ওয়ার্কস্পেস বিভাগসমূহ" : "Workspace sections"}>
           {nav.map(([name, url, Icon]) => (
             <Link
               key={url}
               href={"/" + role + "/" + url}
               className={path.join("/") === url ? "active" : ""}
-              onClick={() => setMenu(false)}
+              onClick={closeMenu}
             >
               <Icon size={18} />
               {name}
@@ -780,11 +805,13 @@ export function Workspace({ role }: { role: string }) {
         <header className="app-header">
           <div>
             <button
+              ref={toggleRef}
+              type="button"
               className="mobile-toggle"
               aria-label="Toggle menu"
               aria-controls="workspace-navigation"
               aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
+              onClick={() => setMenu((isOpen) => !isOpen)}
             >
               {menu ? <X /> : <Menu />}
             </button>

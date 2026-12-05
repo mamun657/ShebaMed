@@ -8,8 +8,13 @@ test("language selection persists from the landing page through login and refres
     .getByRole("button", { name: "Switch language to Bangla" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  const navToggle = page.locator(".mobile-toggle");
+  if (await navToggle.isVisible()) await navToggle.click();
+  const navSignIn = page
+    .getByRole("navigation")
+    .getByRole("link", { name: "সাইন ইন", exact: true });
   await expect(
-    page.getByRole("link", { name: "সাইন ইন", exact: true }),
+    navSignIn,
   ).toBeVisible();
   await expect(
     page.getByRole("heading", {
@@ -21,7 +26,7 @@ test("language selection persists from the landing page through login and refres
     fullPage: true,
   });
 
-  await page.getByRole("link", { name: "সাইন ইন", exact: true }).click();
+  await navSignIn.click();
   await expect(
     page.getByRole("heading", { name: "আপনার ইতিহাস এখন এখানে।" }),
   ).toBeVisible();

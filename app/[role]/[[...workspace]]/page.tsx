@@ -25,6 +25,7 @@ export default async function Page({
   if (["recover-account", "reset-password"].includes(slug[0]))
     return <AuthForm mode="recover" />;
   if (infoSlugs.includes(slug[0])) return <InfoPage slug={slug[0]} />;
+  if (slug[0] === "admin" && slug[1] === "guest") notFound();
   if (["patient", "doctor", "pharmacy", "admin"].includes(slug[0]))
     return null;
   notFound();

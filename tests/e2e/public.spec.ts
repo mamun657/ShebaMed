@@ -3,7 +3,7 @@ test("landing, registration and recovery are connected", async ({ page }) => {
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: "Your medical history, always within reach.",
+      name: "Your Medical Records. Your Doctor. One Connected Story.",
     }),
   ).toBeVisible();
   await page

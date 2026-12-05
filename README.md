@@ -78,6 +78,10 @@ These are fictional development identifiers, **not verified phone owners**. Use 
 - Doctor and basic pharmacy encounters, pharmacy dispensing records, pharmacy-upload provenance, admin professional/pharmacy review, account suspension, organizations, operational jobs and non-clinical audit metadata.
 - English/Bangla application UI with a server-readable locale preference that persists across routes and refreshes. The AI answer language follows the global locale unless explicitly overridden. User names, filenames, uploaded documents and clinical source content remain unchanged.
 
+## Guest dashboard preview
+
+Visitors can choose **Explore as Guest** from the homepage or open `/guest` directly, then preview patient, doctor, pharmacy, or admin dashboards. Every guest workspace route is under `/role/guest/` (for example, `/patient/guest/records`) and uses typed, fictional fixtures only. Guest Mode does not create a session, call protected APIs, load database or GridFS data, or display real account details. Protected actions open a sign-in/create-account dialog and do not run; admin previews only link to the private admin sign-in flow.
+
 No SMS, OTP, email verification, paid authentication, vector database or paid queue is required. No FHIR certification, clinical diagnosis engine or official DGHS integration is claimed.
 
 ## Verify

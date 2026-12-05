@@ -1620,6 +1620,200 @@ const translations = {
   "No end date": "শেষ তারিখ নেই",
   "Plan saved; its medicines are already on today's schedule.":
     "পরিকল্পনা সংরক্ষিত হয়েছে; এর ওষুধগুলো আজকের সময়সূচিতে আগেই আছে।",
+  "Explore as Guest": "অতিথি হিসেবে ঘুরে দেখুন",
+  "Welcome to ShebaMed": "ShebaMed-এ স্বাগতম",
+  "Guest Preview — Synthetic Data Only":
+    "অতিথি প্রিভিউ — শুধু কৃত্রিম তথ্য",
+  "Admin": "অ্যাডমিন",
+  "Admin Sign In": "অ্যাডমিন সাইন ইন",
+  "Heart rate": "হৃদস্পন্দন",
+  "Upcoming appointments": "আসন্ন অ্যাপয়েন্টমেন্ট",
+  "Sample patients": "নমুনা রোগী",
+  "Appointments today": "আজকের অ্যাপয়েন্টমেন্ট",
+  "History summaries": "ইতিহাসের সারসংক্ষেপ",
+  "Pending request": "অপেক্ষমাণ অনুরোধ",
+  "Sample orders": "নমুনা অর্ডার",
+  "Available medicines": "উপলব্ধ ওষুধ",
+  "Dispensing records": "ওষুধ বিতরণের নথি",
+  "Synthetic users": "কৃত্রিম ব্যবহারকারী",
+  "Pending reviews": "অপেক্ষমাণ পর্যালোচনা",
+  "Sample uptime": "নমুনা আপটাইম",
+  "Explore ShebaMed as Guest": "অতিথি হিসেবে ShebaMed ঘুরে দেখুন",
+  "EXPLORE WITHOUT AN ACCOUNT": "অ্যাকাউন্ট ছাড়াই ঘুরে দেখুন",
+  "Choose a dashboard to explore. All examples are fictional and for preview purposes only.":
+    "ঘুরে দেখার জন্য একটি ড্যাশবোর্ড বেছে নিন। সব উদাহরণ কাল্পনিক এবং শুধু প্রিভিউয়ের জন্য।",
+  "Safe · Synthetic Data Only": "নিরাপদ · শুধু কৃত্রিম তথ্য",
+  "Preview": "প্রিভিউ",
+  "Explore Dashboard": "ড্যাশবোর্ড দেখুন",
+  "No real data · No account required": "বাস্তব তথ্য নয় · কোনো অ্যাকাউন্ট প্রয়োজন নেই",
+  "Explore a sample health record and patient tools.":
+    "নমুনা স্বাস্থ্য-নথি ও রোগীর টুলগুলো ঘুরে দেখুন।",
+  "Preview patient access and clinical workflow screens.":
+    "রোগীর প্রবেশাধিকার ও চিকিৎসা-কার্যপ্রবাহের প্রিভিউ দেখুন।",
+  "Explore synthetic pharmacy services and order previews.":
+    "কৃত্রিম ফার্মেসি সেবা ও অর্ডারের প্রিভিউ দেখুন।",
+  "A synthetic operations overview; no real user data is shown.":
+    "কার্যক্রমের কৃত্রিম সারসংক্ষেপ; কোনো বাস্তব ব্যবহারকারীর তথ্য দেখানো হয় না।",
+  "Admin accounts are provisioned privately.":
+    "অ্যাডমিন অ্যাকাউন্ট ব্যক্তিগতভাবে তৈরি করা হয়।",
+  "My Medical Records": "আমার চিকিৎসা-নথি",
+  "Upload Document": "নথি আপলোড",
+  "Medical Timeline": "চিকিৎসার সময়রেখা",
+  "Pulse Monitoring": "পালস পর্যবেক্ষণ",
+  "Consult Doctor": "চিকিৎসকের পরামর্শ",
+  "Doctor Access": "চিকিৎসকের প্রবেশাধিকার",
+  "Doctor-added Records": "চিকিৎসকের যোগ করা নথি",
+  "AI Clinical Memory": "এআই চিকিৎসা-ইতিহাস",
+  "Outpatient Encounters": "বহির্বিভাগীয় সাক্ষাৎ",
+  "Upload Records": "নথি আপলোড",
+  "Doctor Registrations": "চিকিৎসক নিবন্ধন",
+  "Pharmacy Registrations": "ফার্মেসি নিবন্ধন",
+  "Audit Logs": "নিরীক্ষা-লগ",
+  "System Health": "সিস্টেমের অবস্থা",
+  "Guest Preview": "অতিথি প্রিভিউ",
+  "Synthetic preview": "কৃত্রিম প্রিভিউ",
+  "Guest Preview · Synthetic Data Only":
+    "অতিথি প্রিভিউ · শুধু কৃত্রিম তথ্য",
+  "These fictional examples are demonstration records, not real medical records or clinical advice.":
+    "এই কাল্পনিক উদাহরণগুলো প্রদর্শনীর নথি, বাস্তব চিকিৎসা-নথি বা চিকিৎসা-পরামর্শ নয়।",
+  "Synthetic data.": "কৃত্রিম তথ্য।",
+  "Read-only preview.": "শুধু দেখার প্রিভিউ।",
+  "Demo Patient 001": "ডেমো রোগী ০০১",
+  "Demo Doctor 001": "ডেমো চিকিৎসক ০০১",
+  "Demo Pharmacy 001": "ডেমো ফার্মেসি ০০১",
+  "Demo Administrator 001": "ডেমো প্রশাসক ০০১",
+  "Synthetic Activity": "কৃত্রিম কার্যক্রম",
+  "A synthetic snapshot of the workspace.": "ওয়ার্কস্পেসের কৃত্রিম সারসংক্ষেপ।",
+  "Fictional documents created for this preview only.":
+    "শুধু এই প্রিভিউয়ের জন্য তৈরি কাল্পনিক নথি।",
+  "Document uploads are protected and unavailable in Guest Mode.":
+    "নথি আপলোড সুরক্ষিত এবং অতিথি মোডে ব্যবহার করা যাবে না।",
+  "A sample timeline built entirely from fictional events.":
+    "সম্পূর্ণ কাল্পনিক ঘটনা দিয়ে তৈরি নমুনা সময়রেখা।",
+  "Sample medication reminders. No treatment guidance is provided.":
+    "নমুনা ওষুধের অনুস্মারক। কোনো চিকিৎসা-নির্দেশনা দেওয়া হচ্ছে না।",
+  "A simulated wellness preview. No camera or sensor is used.":
+    "সিমুলেটেড সুস্থতা প্রিভিউ। কোনো ক্যামেরা বা সেন্সর ব্যবহার করা হয় না।",
+  "Preview fictional clinicians and appointment options.":
+    "কাল্পনিক চিকিৎসক ও অ্যাপয়েন্টমেন্টের বিকল্প দেখুন।",
+  "Explore fictional pharmacies and sample order details.":
+    "কাল্পনিক ফার্মেসি ও নমুনা অর্ডারের বিবরণ দেখুন।",
+  "AI requests use private records and are disabled in this preview.":
+    "এআই অনুরোধে ব্যক্তিগত নথি ব্যবহৃত হয়, তাই এই প্রিভিউতে তা বন্ধ।",
+  "Access grants and sharing actions require an account.":
+    "প্রবেশাধিকার ও শেয়ার করার জন্য অ্যাকাউন্ট প্রয়োজন।",
+  "Sample clinician-added entries, not real medical records.":
+    "চিকিৎসকের যোগ করা নমুনা তথ্য, বাস্তব চিকিৎসা-নথি নয়।",
+  "Sample requests are shown for layout demonstration only.":
+    "শুধু বিন্যাস দেখানোর জন্য নমুনা অনুরোধ দেখানো হয়েছে।",
+  "Only fictional patient examples appear in this preview.":
+    "এই প্রিভিউতে শুধু কাল্পনিক রোগীর উদাহরণ রয়েছে।",
+  "This synthetic clinical history contains no real patient data.":
+    "এই কৃত্রিম চিকিৎসা-ইতিহাসে কোনো বাস্তব রোগীর তথ্য নেই।",
+  "Clinical encounter creation is protected.":
+    "চিকিৎসা-সাক্ষাৎ তৈরি করা সুরক্ষিত।",
+  "Sample appointment details for demonstration only.":
+    "শুধু প্রদর্শনীর জন্য নমুনা অ্যাপয়েন্টমেন্টের বিবরণ।",
+  "Consultation and prescription actions require sign-in.":
+    "পরামর্শ ও প্রেসক্রিপশনের জন্য সাইন ইন করতে হবে।",
+  "Fictional dispensing records for demonstration only.":
+    "শুধু প্রদর্শনীর জন্য কাল্পনিক ওষুধ বিতরণের নথি।",
+  "Order placement and updates require an account.":
+    "অর্ডার দেওয়া ও হালনাগাদ করতে অ্যাকাউন্ট প্রয়োজন।",
+  "Sample stock information; no real inventory is connected.":
+    "নমুনা মজুতের তথ্য; বাস্তব মজুতের সঙ্গে সংযুক্ত নয়।",
+  "This is a safe profile preview, not an account profile.":
+    "এটি নিরাপদ প্রোফাইল প্রিভিউ, কোনো অ্যাকাউন্টের প্রোফাইল নয়।",
+  "Account settings are not available in Guest Mode.":
+    "অতিথি মোডে অ্যাকাউন্ট সেটিংস ব্যবহার করা যাবে না।",
+  "Synthetic account summaries only; no real user data is loaded.":
+    "শুধু কৃত্রিম অ্যাকাউন্টের সারসংক্ষেপ; বাস্তব ব্যবহারকারীর তথ্য আনা হয় না।",
+  "Fictional registration examples only.":
+    "শুধু কাল্পনিক নিবন্ধনের উদাহরণ।",
+  "Sample organization names only.": "শুধু প্রতিষ্ঠানের নমুনা নাম।",
+  "Synthetic operational events; no real audit data is loaded.":
+    "কৃত্রিম কার্যক্রম; বাস্তব নিরীক্ষার তথ্য আনা হয় না।",
+  "Static system-health illustration, not live service monitoring.":
+    "সিস্টেম-স্বাস্থ্যের স্থির উদাহরণ, সরাসরি পর্যবেক্ষণ নয়।",
+  "Synthetic CBC Report": "কৃত্রিম CBC রিপোর্ট",
+  "Synthetic HbA1c Report": "কৃত্রিম HbA1c রিপোর্ট",
+  "Sample Prescription": "নমুনা প্রেসক্রিপশন",
+  "Lab report": "ল্যাব রিপোর্ট",
+  "Reviewed": "পর্যালোচিত",
+  "Demo only": "শুধু ডেমো",
+  "Sample Appointment": "নমুনা অ্যাপয়েন্টমেন্ট",
+  "Sample Follow-up": "নমুনা ফলো-আপ",
+  "Demo medicine": "ডেমো ওষুধ",
+  "Demo Health Centre": "ডেমো স্বাস্থ্যকেন্দ্র",
+  "Sample Community Clinic": "নমুনা কমিউনিটি ক্লিনিক",
+  "Sample event": "নমুনা ঘটনা",
+  "Demo activity": "ডেমো কার্যক্রম",
+  "Synthetic CBC Report added": "কৃত্রিম CBC রিপোর্ট যোগ করা হয়েছে",
+  "Synthetic HbA1c Report reviewed": "কৃত্রিম HbA1c রিপোর্ট পর্যালোচনা করা হয়েছে",
+  "Sample appointment completed": "নমুনা অ্যাপয়েন্টমেন্ট সম্পন্ন হয়েছে",
+  "Read-only preview": "শুধু দেখার প্রিভিউ",
+  "Search synthetic records": "কৃত্রিম নথি খুঁজুন",
+  "Search reports": "রিপোর্ট খুঁজুন",
+  "View sample": "নমুনা দেখুন",
+  "Fictional sample document · Not for clinical use":
+    "কাল্পনিক নমুনা নথি · চিকিৎসায় ব্যবহারের জন্য নয়",
+  "Sample finding": "নমুনা ফলাফল",
+  "Hemoglobin — 13.8 g/dL": "হিমোগ্লোবিন — ১৩.৮ g/dL",
+  "HbA1c — 5.4%": "HbA1c — ৫.৪%",
+  "Access Original File": "মূল ফাইল দেখুন",
+  "Upload a medical document": "চিকিৎসা-নথি আপলোড করুন",
+  "Document uploads are available after signing in. No file is selected or sent in this preview.":
+    "সাইন ইন করার পর নথি আপলোড করা যাবে। এই প্রিভিউতে কোনো ফাইল বাছাই বা পাঠানো হয় না।",
+  "Sign In to Upload": "আপলোড করতে সাইন ইন করুন",
+  "Ask about your medical history": "আপনার চিকিৎসার ইতিহাস সম্পর্কে জিজ্ঞাসা করুন",
+  "For example: What do my recent reports show?":
+    "উদাহরণ: আমার সাম্প্রতিক রিপোর্টে কী দেখা যায়?",
+  "Questions are not sent from Guest Mode.":
+    "অতিথি মোড থেকে কোনো প্রশ্ন পাঠানো হয় না।",
+  "Ask the Assistant": "সহকারীকে জিজ্ঞাসা করুন",
+  "Preview identity:": "প্রিভিউ পরিচয়:",
+  "Account details:": "অ্যাকাউন্টের বিবরণ:",
+  "Hidden in Guest Mode": "অতিথি মোডে লুকানো",
+  "Preferences:": "পছন্দসমূহ:",
+  "Sample settings only": "শুধু নমুনা সেটিংস",
+  "Sign In to Manage Account": "অ্যাকাউন্ট পরিচালনায় সাইন ইন করুন",
+  "Mark as Taken": "সেবন হয়েছে চিহ্নিত করুন",
+  "Snooze Reminder": "অনুস্মারক পিছিয়ে দিন",
+  "Book Appointment": "অ্যাপয়েন্টমেন্ট নিন",
+  "Update Appointment": "অ্যাপয়েন্টমেন্ট হালনাগাদ করুন",
+  "Place Sample Order": "নমুনা অর্ডার দিন",
+  "Update Availability": "প্রাপ্যতা হালনাগাদ করুন",
+  "Review or Update": "পর্যালোচনা বা হালনাগাদ",
+  "Save Changes": "পরিবর্তন সংরক্ষণ করুন",
+  "Request Access": "প্রবেশাধিকারের অনুরোধ",
+  "Save Record": "নথি সংরক্ষণ করুন",
+  "Create Sharing Code": "শেয়ারিং কোড তৈরি করুন",
+  "Manage Access": "প্রবেশাধিকার পরিচালনা করুন",
+  "Switch Preview Role": "প্রিভিউয়ের ভূমিকা বদলান",
+  "Explore each dashboard using synthetic demonstration data.":
+    "কৃত্রিম প্রদর্শনী তথ্য দিয়ে প্রতিটি ড্যাশবোর্ড ঘুরে দেখুন।",
+  "Enjoying the preview? Create your free ShebaMed account to manage your own health records.":
+    "প্রিভিউ ভালো লাগছে? নিজের স্বাস্থ্য-নথি পরিচালনায় বিনামূল্যে ShebaMed অ্যাকাউন্ট তৈরি করুন।",
+  "Login or Create Your Account": "সাইন ইন করুন বা অ্যাকাউন্ট তৈরি করুন",
+  "Create your ShebaMed account or sign in to access this feature.":
+    "এই সুবিধা ব্যবহার করতে ShebaMed অ্যাকাউন্ট তৈরি করুন বা সাইন ইন করুন।",
+  "Admin accounts are provisioned privately. Public admin registration is not available.":
+    "অ্যাডমিন অ্যাকাউন্ট ব্যক্তিগতভাবে তৈরি করা হয়। সবার জন্য অ্যাডমিন নিবন্ধন নেই।",
+  "Continue Exploring": "ঘুরে দেখা চালিয়ে যান",
+  "Sign In to Your Account": "আপনার অ্যাকাউন্টে সাইন ইন করুন",
+  "Create Account": "অ্যাকাউন্ট তৈরি করুন",
+  "Demo Patient 002": "ডেমো রোগী ০০২",
+  "Sample request · Pending preview": "নমুনা অনুরোধ · অপেক্ষমাণ প্রিভিউ",
+  "Fictional profile · Preview only": "কাল্পনিক প্রোফাইল · শুধু প্রিভিউ",
+  "Synthetic record · Preview only": "কৃত্রিম নথি · শুধু প্রিভিউ",
+  "Fictional entry · 12 Mar 2026": "কাল্পনিক এন্ট্রি · ১২ মার্চ ২০২৬",
+  "Synthetic organization": "কৃত্রিম প্রতিষ্ঠান",
+  "Synthetic access review · Today": "কৃত্রিম প্রবেশাধিকার পর্যালোচনা · আজ",
+  "Fictional registration update · Yesterday":
+    "কাল্পনিক নিবন্ধন হালনাগাদ · গতকাল",
+  "Synthetic sample · Details are illustrative":
+    "কৃত্রিম নমুনা · বিবরণ শুধু উদাহরণ",
+  "Read-only demonstration content": "শুধু দেখার প্রদর্শনী তথ্য",
 } satisfies Record<string, string>;
 
 type TranslationKey = keyof typeof translations;
