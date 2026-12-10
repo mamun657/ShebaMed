@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Bell, CalendarDays, ClipboardList, Pause, Pencil, Pill, Play, Plus, RefreshCw, TrendingUp, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog, EmptyState, Modal, StatCard, StatusBadge, Tabs, useToast } from "@/components/ui/demo-kit";
+import { ConfirmDialog, Modal, Tabs, useToast } from "@/components/ui/demo-kit";
 import { api } from "@/lib/client-api";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import type {
@@ -13,48 +13,35 @@ import type {
   DoseView,
   MedicationOverview,
   MedicationPlanView,
-  PlanAction,
   PlanInput,
-  PrescriptionMedicineView,
   PrescriptionView,
   PrnMedicineView,
   ReminderSettingsView,
+  StoredMedicine,
 } from "@/lib/medadhere";
 import { isValidDate } from "@/lib/medadhere";
 import { AdherenceChart } from "./adherence-chart";
-import {
-  describeFailure,
-  formatClock,
-  formatDate,
-  formatNumber,
-  formatTime,
-  planStatusLabels,
-  requestKey,
-  timezoneOptions,
-  verificationLabels,
-  weekdayLabels,
-  type LoadFailure,
-} from "./medadhere-format";
-import { MedicationPlanForm, draftFromPlan, emptyMedicine, emptyPlan, type PlanDraft } from "./medication-plan-form";
-import { ReminderSettings } from "./medication-reminder-preview";
-import { MedicationSchedule, type ScheduleData } from "./medication-schedule";
+import { describeFailure, requestKey, type LoadFailure } from "./medadhere-format";
+import { AddMedicineForm } from "./add-medicine-form";
+import { MyMedicines } from "./my-medicines";
 import { announceNotificationsChanged } from "./notification-center";
-import { PrescriptionReview } from "./prescription-review";
+import { ReminderStatus } from "./reminder-status";
+import { TodayMedicines, type ScheduleData } from "./today-medicines";
 
-type TabId = "schedule" | "plans" | "prescriptions" | "reminders" | "adherence";
+type TabId = "today" | "medicines";
 
-const tabIds: TabId[] = ["schedule", "plans", "prescriptions", "reminders", "adherence"];
-
-function tabFrom(value: string | null): TabId | null {
-  return tabIds.find((id) => id === value) ?? null;
+function tabFrom(value: string | null): { tab: TabId; settings: boolean } | null {
+  if (value === "today") return { tab: "today", settings: false };
+  if (value === "medicines") return { tab: "medicines", settings: false };
+  if (value === "schedule") return { tab: "today", settings: false };
+  if (value === "reminders") return { tab: "today", settings: true };
+  if (value === "plans" || value === "prescriptions" || value === "adherence") return { tab: "medicines", settings: false };
+  return null;
 }
 
 const tabs: { id: TabId; label: string }[] = [
-  { id: "schedule", label: "Today’s Schedule" },
-  { id: "plans", label: "Medication Plans" },
-  { id: "prescriptions", label: "Prescription Review" },
-  { id: "reminders", label: "Reminders" },
-  { id: "adherence", label: "Adherence" },
+  { id: "today", label: "Today’s Medicines" },
+  { id: "medicines", label: "My Medicines" },
 ];
 
 interface Confirmation {
@@ -64,8 +51,9 @@ interface Confirmation {
   action: () => void;
 }
 
-interface PlanFormState {
-  draft: PlanDraft;
+interface MedicineFormState {
+  plan?: MedicationPlanView;
+  medicine?: StoredMedicine;
   key: string;
 }
 
@@ -73,10 +61,11 @@ export function MedicationsModule() {
   const { locale } = useI18n();
   const { pushToast, toastRegion } = useToast();
   const searchParams = useSearchParams();
-  const linkedTab = tabFrom(searchParams.get("tab"));
+  const linked = tabFrom(searchParams.get("tab"));
   const linkedDate = searchParams.get("date");
   const linkedDose = searchParams.get("dose");
-  const [tab, setTab] = useState<TabId>(linkedTab ?? "schedule");
+  const linkedSettings = searchParams.get("settings") === "reminders";
+  const [tab, setTab] = useState<TabId>(linked?.tab ?? "today");
   const [revision, setRevision] = useState(0);
   const [date, setDate] = useState<string | null>(linkedDate && isValidDate(linkedDate) ? linkedDate : null);
   const [loading, setLoading] = useState(true);
@@ -85,26 +74,31 @@ export function MedicationsModule() {
   const [overview, setOverview] = useState<MedicationOverview | null>(null);
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
   const [plans, setPlans] = useState<MedicationPlanView[]>([]);
-  const [tabFailure, setTabFailure] = useState<LoadFailure | null>(null);
-  const [prescriptions, setPrescriptions] = useState<PrescriptionView[] | null>(null);
   const [reminders, setReminders] = useState<ReminderSettingsView | null>(null);
+  const [prescriptions, setPrescriptions] = useState<PrescriptionView[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [form, setForm] = useState<MedicineFormState | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(linkedSettings || !!linked?.settings);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [adherenceDays, setAdherenceDays] = useState<7 | 30>(7);
   const [adherenceData, setAdherenceData] = useState<AdherenceView | null>(null);
   const [history, setHistory] = useState<DoseView[]>([]);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [planForm, setPlanForm] = useState<PlanFormState | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [historyFailure, setHistoryFailure] = useState<LoadFailure | null>(null);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), [setRevision]);
 
   useEffect(() => {
+    const target = tabFrom(searchParams.get("tab"));
+    const targetDate = searchParams.get("date");
     const timer = window.setTimeout(() => {
-      if (linkedTab) setTab(linkedTab);
-      if (linkedDate && isValidDate(linkedDate)) setDate(linkedDate);
+      if (target) setTab(target.tab);
+      if (target?.settings || searchParams.get("settings") === "reminders") setSettingsOpen(true);
+      if (targetDate && isValidDate(targetDate)) setDate(targetDate);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [linkedTab, linkedDate]);
+  }, [searchParams]);
 
   useEffect(() => {
     if (!linkedDose || !schedule) return;
@@ -129,11 +123,15 @@ export function MedicationsModule() {
       api("medadhere/overview", "GET", undefined, controller.signal),
       api(`medadhere/schedule${query}`, "GET", undefined, controller.signal),
       api("medadhere/plans", "GET", undefined, controller.signal),
+      api("medadhere/reminders", "GET", undefined, controller.signal).catch(() => null),
+      api("medadhere/prescriptions", "GET", undefined, controller.signal).catch(() => null),
     ])
-      .then(([overviewData, scheduleData, planData]) => {
+      .then(([overviewData, scheduleData, planData, reminderData, prescriptionData]) => {
         setOverview(overviewData as MedicationOverview);
         setSchedule(scheduleData as ScheduleData);
         setPlans((planData as { plans: MedicationPlanView[] }).plans);
+        if (reminderData) setReminders(reminderData as ReminderSettingsView);
+        if (prescriptionData) setPrescriptions((prescriptionData as { prescriptions: PrescriptionView[] }).prescriptions);
         setFailure(null);
         setLoading(false);
       })
@@ -146,34 +144,6 @@ export function MedicationsModule() {
       });
     return () => controller.abort();
   }, [date, revision]);
-
-  useEffect(() => {
-    if (tab === "schedule" || tab === "plans") return;
-    const controller = new AbortController();
-    const load = async () => {
-      if (tab === "prescriptions") {
-        const data = (await api("medadhere/prescriptions", "GET", undefined, controller.signal)) as { prescriptions: PrescriptionView[] };
-        setPrescriptions(data.prescriptions);
-      } else if (tab === "reminders") {
-        setReminders((await api("medadhere/reminders", "GET", undefined, controller.signal)) as ReminderSettingsView);
-      } else {
-        const data = (await api(`medadhere/adherence?days=${adherenceDays}`, "GET", undefined, controller.signal)) as AdherenceView;
-        const doses = (await api(`medadhere/history?from=${data.from}&to=${data.to}`, "GET", undefined, controller.signal)) as {
-          doses: DoseView[];
-        };
-        setAdherenceData(data);
-        setHistory(doses.doses);
-      }
-      setTabFailure(null);
-    };
-    load().catch((error: unknown) => {
-      if (controller.signal.aborted) return;
-      const next = describeFailure(error);
-      if (next.kind === "session") setSessionExpired(true);
-      setTabFailure(next);
-    });
-    return () => controller.abort();
-  }, [tab, adherenceDays, revision]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -226,15 +196,6 @@ export function MedicationsModule() {
     else void record(dose, status);
   }
 
-  async function snooze(dose: DoseView, minutes: number) {
-    setBusyId(dose.id);
-    await run(
-      () => api(`medadhere/doses/${dose.id}/snooze`, "POST", { minutes }),
-      translateTemplate("Reminder snoozed for {minutes} minutes.", { minutes }, locale),
-    );
-    setBusyId(null);
-  }
-
   function recordPrn(medicine: PrnMedicineView) {
     void run(
       () => api("medadhere/prn", "POST", { planId: medicine.planId, medicineId: medicine.medicineId }, undefined, { "Idempotency-Key": requestKey() }),
@@ -245,22 +206,18 @@ export function MedicationsModule() {
   const today = overview?.today ?? schedule?.today ?? "";
   const timezone = overview?.timezone ?? schedule?.timezone ?? "Asia/Dhaka";
 
-  function openNewPlan(medicines?: PlanDraft["medicines"], name = "") {
-    setPlanForm({ draft: { ...emptyPlan(today, timezone, medicines), name }, key: requestKey() });
-  }
-
-  async function submitPlan(payload: PlanInput) {
-    if (!planForm) return;
-    const { draft, key } = planForm;
+  async function submitMedicine(payload: PlanInput) {
+    if (!form) return;
+    const { plan, key } = form;
     const save = async () => {
       setSaving(true);
-      const ok = draft.id
-        ? await run(() => api(`medadhere/plans/${draft.id}`, "PUT", payload), "Medication plan updated.")
-        : await run(() => api("medadhere/plans", "POST", payload, undefined, { "Idempotency-Key": key }), "Medication plan saved.");
+      const ok = plan
+        ? await run(() => api(`medadhere/plans/${plan.id}`, "PUT", payload), "Medicine updated.")
+        : await run(() => api("medadhere/plans", "POST", payload, undefined, { "Idempotency-Key": key }), "Medicine saved.");
       setSaving(false);
-      if (ok) setPlanForm(null);
+      if (ok) setForm(null);
     };
-    if (draft.id)
+    if (plan)
       ask(
         "Save schedule changes?",
         "Future unrecorded doses will follow the new schedule. Doses you already recorded stay unchanged in your history.",
@@ -270,39 +227,61 @@ export function MedicationsModule() {
     else await save();
   }
 
-  function changeStatus(plan: MedicationPlanView, action: PlanAction) {
-    const messages: Record<PlanAction, string> = {
-      pause: "Plan paused. Reminders are stopped until you resume it.",
-      resume: "Plan resumed.",
-      complete: "Plan marked as completed.",
-      cancel: "Plan cancelled.",
-    };
-    const perform = () => void run(() => api(`medadhere/plans/${plan.id}/status`, "POST", { action }), messages[action]);
-    if (action === "cancel")
-      ask("Cancel this plan?", "Reminders and future doses for this plan will stop. Recorded history is kept. This cannot be undone.", "Cancel plan", perform);
-    else if (action === "complete")
-      ask("Mark this plan as completed?", "Reminders and future doses for this plan will stop. Recorded history is kept.", "Complete plan", perform);
-    else if (action === "pause")
-      ask("Pause this plan?", "Reminders and future doses stop until you resume the plan.", "Pause plan", perform);
+  function togglePlan(plan: MedicationPlanView) {
+    const action = plan.status === "ACTIVE" ? "pause" : "resume";
+    const perform = () =>
+      void run(
+        () => api(`medadhere/plans/${plan.id}/status`, "POST", { action }),
+        action === "pause" ? "Medicine paused. Reminders are stopped until you resume." : "Medicine resumed.",
+      );
+    if (action === "pause")
+      ask(
+        "Pause this medicine?",
+        plan.medicines.length > 1
+          ? translateTemplate('All medicines in "{plan}" will be paused. Reminders stop until you resume.', { plan: plan.name }, locale)
+          : "Reminders and future doses stop until you resume.",
+        "Pause",
+        perform,
+      );
     else perform();
   }
 
-  function addFromPrescription(prescription: PrescriptionView, medicines: PrescriptionMedicineView[]) {
-    openNewPlan(
-      medicines.map((medicine) =>
-        emptyMedicine({
-          name: medicine.name,
-          strength: medicine.strength ?? "",
-          dosage: medicine.dosage ?? "",
-          frequency: medicine.frequency ?? "",
-          sourceDocumentId: prescription.id,
-          sourceMedicineIndex: medicine.index,
-          sourceText: medicine.sourceText,
-        }),
-      ),
-      prescription.title.slice(0, 120),
+  function stopPlan(plan: MedicationPlanView) {
+    ask(
+      "Stop this medicine?",
+      plan.medicines.length > 1
+        ? translateTemplate('All medicines in "{plan}" will be stopped. Recorded history is kept. This cannot be undone.', { plan: plan.name }, locale)
+        : "Reminders and future doses for this medicine will stop. Recorded history is kept. This cannot be undone.",
+      "Stop medicine",
+      () => void run(() => api(`medadhere/plans/${plan.id}/status`, "POST", { action: "cancel" }), "Medicine stopped."),
     );
   }
+
+  function openHistory() {
+    setAdherenceData(null);
+    setHistory([]);
+    setHistoryFailure(null);
+    setHistoryOpen(true);
+  }
+
+  useEffect(() => {
+    if (!historyOpen) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const data = (await api(`medadhere/adherence?days=${adherenceDays}`, "GET", undefined, controller.signal)) as AdherenceView;
+        const doses = (await api(`medadhere/history?from=${data.from}&to=${data.to}`, "GET", undefined, controller.signal)) as {
+          doses: DoseView[];
+        };
+        setAdherenceData(data);
+        setHistory(doses.doses);
+        setHistoryFailure(null);
+      } catch (error) {
+        if (!controller.signal.aborted) setHistoryFailure(describeFailure(error));
+      }
+    })();
+    return () => controller.abort();
+  }, [historyOpen, adherenceDays]);
 
   if (sessionExpired)
     return (
@@ -326,11 +305,6 @@ export function MedicationsModule() {
           <p className="sr-only" role="status">
             Loading medications…
           </p>
-          <div className="stat-grid med-overview-stats">
-            {Array.from({ length: 5 }, (_, index) => (
-              <div className="med-skeleton med-skeleton-stat" key={index} />
-            ))}
-          </div>
           <div className="med-skeleton med-skeleton-panel" />
         </section>
       </Localize>
@@ -351,16 +325,9 @@ export function MedicationsModule() {
       </Localize>
     );
 
-  const next = overview?.nextDose;
-
   return (
     <Localize>
       <section className="med-module">
-        <div className="demo-module-toolbar">
-          <Button type="button" onClick={() => openNewPlan()}>
-            <Plus size={17} /> Add medication plan
-          </Button>
-        </div>
         {failure && (
           <div className="error" role="alert">
             {failure.message}{" "}
@@ -369,108 +336,65 @@ export function MedicationsModule() {
             </Button>
           </div>
         )}
-        {overview && (
-          <div className="stat-grid med-overview-stats">
-            <StatCard
-              label="Active medications"
-              value={formatNumber(overview.activeMedications, locale)}
-              detail="In active plans"
-              icon={<Pill size={18} />}
-            />
-            <StatCard
-              label="Today’s doses"
-              value={translateTemplate(
-                "{taken}/{total} taken",
-                { taken: formatNumber(overview.todayTaken, locale), total: formatNumber(overview.todayDoses, locale) },
-                locale,
-              )}
-              detail="Self-reported"
-              icon={<CalendarDays size={18} />}
-            />
-            <StatCard
-              label="Upcoming reminder"
-              value={next ? formatTime(next.scheduledAt, overview.timezone, locale) : translate("No upcoming dose", locale)}
-              detail={next ? `${next.name} ${next.strength}` : "Nothing scheduled"}
-              icon={<Bell size={18} />}
-            />
-            <StatCard
-              label="Recorded adherence"
-              value={overview.weekly.rate === null ? translate("No data", locale) : `${formatNumber(overview.weekly.rate, locale)}%`}
-              detail="Last 7 days"
-              icon={<TrendingUp size={18} />}
-            />
-            <StatCard
-              label="Active treatment plans"
-              value={formatNumber(overview.activePlans, locale)}
-              detail={
-                overview.scheduledPlans > 0
-                  ? translateTemplate("{count} scheduled to start", { count: formatNumber(overview.scheduledPlans, locale) }, locale)
-                  : "Active now"
-              }
-              icon={<ClipboardList size={18} />}
-            />
-          </div>
-        )}
         <Tabs items={tabs} value={tab} onChange={(value) => setTab(value as TabId)} ariaLabel="Medication module">
-          {tabFailure && tab !== "schedule" && tab !== "plans" ? (
-            <div className="panel med-state-panel" role="alert">
-              <p>{tabFailure.message}</p>
-              <Button type="button" onClick={refresh}>
+          {tab === "today"
+            ? schedule && (
+                <TodayMedicines
+                  schedule={schedule}
+                  overview={overview}
+                  busyId={busyId}
+                  onRecord={requestRecord}
+                  onPrn={recordPrn}
+                  onAdd={() => setForm({ key: requestKey() })}
+                  onBackToToday={() => setDate(null)}
+                  reminderCard={
+                    <ReminderStatus settings={reminders} run={run} settingsOpen={settingsOpen} onSettingsOpen={setSettingsOpen} />
+                  }
+                />
+              )
+            : schedule && (
+                <MyMedicines
+                  plans={plans}
+                  onAdd={() => setForm({ key: requestKey() })}
+                  onEdit={(plan, medicine) => setForm({ plan, medicine, key: requestKey() })}
+                  onToggle={togglePlan}
+                  onStop={stopPlan}
+                  onHistory={openHistory}
+                />
+              )}
+        </Tabs>
+        <Modal
+          open={!!form}
+          onClose={() => !saving && setForm(null)}
+          title={translate(form?.plan ? "Edit medicine" : "Add Medicine", locale)}
+          className="med-plan-modal"
+        >
+          {form && (
+            <AddMedicineForm
+              key={form.key}
+              today={today}
+              timezone={timezone}
+              plan={form.plan}
+              medicine={form.medicine}
+              prescriptions={prescriptions}
+              saving={saving}
+              onSubmit={(payload) => void submitMedicine(payload)}
+              onCancel={() => setForm(null)}
+            />
+          )}
+        </Modal>
+        <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title={translate("Past 7 days", locale)} className="med-plan-modal">
+          {historyFailure ? (
+            <div className="med-state-panel" role="alert">
+              <p>{historyFailure.message}</p>
+              <Button type="button" onClick={openHistory}>
                 <RefreshCw size={16} /> Try again
               </Button>
             </div>
-          ) : tab === "schedule" ? (
-            schedule && (
-              <MedicationSchedule
-                schedule={schedule}
-                busyId={busyId}
-                onDateChange={setDate}
-                onRecord={requestRecord}
-                onSnooze={(dose, minutes) => void snooze(dose, minutes)}
-                onPrn={recordPrn}
-                onCreatePlan={() => openNewPlan()}
-              />
-            )
-          ) : tab === "plans" ? (
-            <PlanList
-              plans={plans}
-              onCreate={() => openNewPlan()}
-              onEdit={(plan) => setPlanForm({ draft: draftFromPlan(plan), key: requestKey() })}
-              onStatus={changeStatus}
-            />
-          ) : tab === "prescriptions" ? (
-            prescriptions ? (
-              <PrescriptionReview prescriptions={prescriptions} onAdd={addFromPrescription} />
-            ) : (
-              <div className="med-skeleton med-skeleton-panel" aria-busy="true" />
-            )
-          ) : tab === "reminders" ? (
-            reminders ? (
-              <ReminderSettings settings={reminders} run={run} />
-            ) : (
-              <div className="med-skeleton med-skeleton-panel" aria-busy="true" />
-            )
           ) : adherenceData && adherenceData.days === adherenceDays ? (
             <AdherenceChart data={adherenceData} history={history} days={adherenceDays} onDaysChange={setAdherenceDays} />
           ) : (
             <div className="med-skeleton med-skeleton-panel" aria-busy="true" />
-          )}
-        </Tabs>
-        <Modal
-          open={!!planForm}
-          onClose={() => !saving && setPlanForm(null)}
-          title={translate(planForm?.draft.id ? "Edit medication plan" : "New medication plan", locale)}
-          className="med-plan-modal"
-        >
-          {planForm && (
-            <MedicationPlanForm
-              key={planForm.key}
-              initial={planForm.draft}
-              timezones={timezoneOptions(timezone)}
-              saving={saving}
-              onSubmit={(payload) => void submitPlan(payload)}
-              onCancel={() => setPlanForm(null)}
-            />
           )}
         </Modal>
         <ConfirmDialog
@@ -487,105 +411,6 @@ export function MedicationsModule() {
           onCancel={() => setConfirmation(null)}
         />
         {toastRegion}
-      </section>
-    </Localize>
-  );
-}
-
-function PlanList({
-  plans,
-  onCreate,
-  onEdit,
-  onStatus,
-}: {
-  plans: MedicationPlanView[];
-  onCreate: () => void;
-  onEdit: (plan: MedicationPlanView) => void;
-  onStatus: (plan: MedicationPlanView, action: PlanAction) => void;
-}) {
-  const { locale } = useI18n();
-  if (plans.length === 0)
-    return (
-      <Localize>
-        <section className="panel">
-          <EmptyState
-            title="No medication plans yet"
-            description="Add your medicines with exact dose times, or add medicines from a confirmed prescription."
-          >
-            <Button type="button" onClick={onCreate}>
-              <Plus size={16} /> Create medication plan
-            </Button>
-          </EmptyState>
-        </section>
-      </Localize>
-    );
-  return (
-    <Localize>
-      <section className="med-plan-grid">
-        {plans.map((plan) => {
-          const open = plan.status === "ACTIVE" || plan.status === "PAUSED";
-          return (
-            <article className="panel med-plan" key={plan.id} aria-label={plan.name}>
-              <div className="panel-heading">
-                <div>
-                  <h2 className="medical-content">{plan.name}</h2>
-                  <p>
-                    {formatDate(plan.startDate, locale)} – {plan.endDate ? formatDate(plan.endDate, locale) : translate("No end date", locale)}
-                  </p>
-                </div>
-                <StatusBadge status={planStatusLabels[plan.displayStatus]} />
-              </div>
-              <p className="med-meta">
-                {plan.sourceType === "PRESCRIPTION" ? "From a confirmed prescription" : "Entered by you"}
-                {" · "}
-                <span translate="no">{plan.timezone}</span>
-              </p>
-              {plan.instructions && <p className="medical-content">{plan.instructions}</p>}
-              <ul className="med-plan-medicines">
-                {plan.medicines.map((medicine) => (
-                  <li key={medicine.id}>
-                    <strong className="medical-content">
-                      {medicine.name} {medicine.strength}
-                    </strong>
-                    <span className="medical-content">
-                      {[medicine.dosage, medicine.route, medicine.frequency].filter(Boolean).join(" · ")}
-                    </span>
-                    <span>
-                      {medicine.asNeeded
-                        ? translate("As needed", locale)
-                        : medicine.times.map((time) => formatClock(time, locale)).join(", ")}
-                      {medicine.weekdays.length < 7 &&
-                        ` · ${medicine.weekdays.map((day) => translate(weekdayLabels[day], locale)).join(", ")}`}
-                    </span>
-                    {medicine.sourceDocumentId && <StatusBadge status={verificationLabels[medicine.verification] ?? medicine.verification} />}
-                  </li>
-                ))}
-              </ul>
-              {open && (
-                <div className="med-card-actions">
-                  <Button type="button" variant="outline" size="small" onClick={() => onEdit(plan)}>
-                    <Pencil size={16} /> Edit schedule
-                  </Button>
-                  {plan.status === "ACTIVE" ? (
-                    <Button type="button" variant="outline" size="small" onClick={() => onStatus(plan, "pause")}>
-                      <Pause size={16} /> Pause plan
-                    </Button>
-                  ) : (
-                    <Button type="button" variant="outline" size="small" onClick={() => onStatus(plan, "resume")}>
-                      <Play size={16} /> Resume plan
-                    </Button>
-                  )}
-                  <Button type="button" variant="ghost" size="small" onClick={() => onStatus(plan, "complete")}>
-                    Mark completed
-                  </Button>
-                  <Button type="button" variant="ghost" size="small" onClick={() => onStatus(plan, "cancel")}>
-                    <X size={16} /> Cancel plan
-                  </Button>
-                </div>
-              )}
-            </article>
-          );
-        })}
       </section>
     </Localize>
   );

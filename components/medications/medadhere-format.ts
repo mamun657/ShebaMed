@@ -5,7 +5,7 @@ import type { DoseDisplayStatus, PlanDisplayStatus } from "@/lib/medadhere";
 export const doseStatusLabels: Record<DoseDisplayStatus, string> = {
   TAKEN: "Taken",
   SKIPPED: "Skipped",
-  MISSED: "Missed",
+  MISSED: "Overdue",
   SNOOZED: "Snoozed",
   DUE: "Due now",
   UPCOMING: "Upcoming",

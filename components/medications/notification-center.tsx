@@ -7,6 +7,7 @@ import { api } from "@/lib/client-api";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import type { NotificationFeed, ReminderNotificationView } from "@/lib/medadhere";
 import { formatDateTime } from "./medadhere-format";
+import { syncDevicePush } from "./push-client";
 
 export const notificationsChangedEvent = "medadhere-notifications-changed";
 
@@ -52,6 +53,10 @@ export function NotificationBell() {
       if (!signal?.aborted) setFailed(true);
     }
   }, []);
+
+  useEffect(() => {
+    void syncDevicePush(locale);
+  }, [locale]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -225,7 +230,7 @@ export function NotificationBell() {
                       </span>
                       <span className="notif-text">
                         <strong>{notification.title}</strong>
-                        <span className="medical-content">{notification.body}</span>
+                        <span className="medical-content">{translate(notification.body, locale)}</span>
                         <small>
                           {relativeTime(notification.createdAt, locale, now)}
                           {notification.doseStatus && (
@@ -282,7 +287,7 @@ export function NotificationBell() {
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  router.push("/patient/medications?tab=reminders");
+                  router.push("/patient/medications?tab=today&settings=reminders");
                 }}
               >
                 <Settings size={16} aria-hidden="true" /> Notification settings
@@ -291,10 +296,10 @@ export function NotificationBell() {
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  router.push("/patient/medications?tab=schedule");
+                  router.push("/patient/medications?tab=today");
                 }}
               >
-                <CalendarClock size={16} aria-hidden="true" /> Today’s schedule
+                <CalendarClock size={16} aria-hidden="true" /> Today’s medicines
               </button>
             </div>
           </div>

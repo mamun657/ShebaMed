@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "ShebaMed",
     short_name: "ShebaMed",
     description: "Patient-controlled medical records and medication reminders.",
-    start_url: "/patient/medications",
+    start_url: "/patient/medications?tab=today",
     scope: "/",
     display: "standalone",
     orientation: "portrait",
@@ -19,7 +19,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/pwa-icon/maskable", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Today’s medication schedule", url: "/patient/medications?tab=schedule", icons: [{ src: "/pwa-icon/192", sizes: "192x192" }] },
+      { name: "Today’s medicines", url: "/patient/medications?tab=today", icons: [{ src: "/pwa-icon/192", sizes: "192x192" }] },
     ],
   };
 }

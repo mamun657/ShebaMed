@@ -125,9 +125,9 @@ export const medicineInputSchema = z
     id: z.string().regex(objectIdPattern).optional(),
     name: z.string().trim().min(1, "Medicine name is required.").max(120),
     strength: z.string().trim().min(1, "Strength is required.").max(60),
-    dosage: z.string().trim().min(1, "Dosage is required.").max(120),
+    dosage: text(120),
     route: text(60),
-    frequency: z.string().trim().min(1, "Frequency is required.").max(80),
+    frequency: text(80),
     times: z
       .array(z.string().refine(isValidTime, "Use a valid time (HH:MM)."))
       .max(8, "Use at most 8 times per medicine.")
@@ -214,6 +214,7 @@ export const pushSubscriptionSchema = z.object({
     p256dh: z.string().min(80).max(120).regex(base64Url),
     auth: z.string().min(16).max(32).regex(base64Url),
   }),
+  locale: z.enum(["en", "bn"]).default("en"),
 });
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
 
@@ -236,6 +237,44 @@ export interface StoredMedicine {
   sourcePage: number | null;
   sourceText: string | null;
   verification: MedicineVerification;
+}
+
+export const timeSlots = ["MORNING", "AFTERNOON", "NIGHT"] as const;
+export type TimeSlot = (typeof timeSlots)[number];
+
+export function timeSlotOf(time: string): TimeSlot {
+  const [hour, minute] = time.split(":").map(Number);
+  const minutes = hour * 60 + minute;
+  if (minutes >= 4 * 60 && minutes < 12 * 60) return "MORNING";
+  if (minutes >= 12 * 60 && minutes < 17 * 60) return "AFTERNOON";
+  return "NIGHT";
+}
+
+export const defaultSlotTimes: Record<TimeSlot, string> = {
+  MORNING: "08:00",
+  AFTERNOON: "14:00",
+  NIGHT: "21:00",
+};
+
+export function isTimeInSlot(time: string, slot: TimeSlot) {
+  return isValidTime(time) && timeSlotOf(time) === slot;
+}
+
+export function nextUpcomingDose<T extends DoseLike & { planId: string }>(
+  events: T[],
+  activePlanIds: Set<string>,
+  now = new Date(),
+): (T & { remindAt: Date; snoozed: boolean }) | null {
+  let best: (T & { remindAt: Date; snoozed: boolean }) | null = null;
+  for (const event of events) {
+    if (event.status !== "PENDING" || event.prn || !activePlanIds.has(event.planId)) continue;
+    const snoozed = !!event.snoozedUntil && new Date(event.snoozedUntil).getTime() > now.getTime();
+    const remindAt = snoozed ? new Date(event.snoozedUntil!) : new Date(event.scheduledAt);
+    if (remindAt.getTime() <= now.getTime()) continue;
+    if (!best || remindAt.getTime() < best.remindAt.getTime())
+      best = Object.assign(event, { remindAt, snoozed });
+  }
+  return best;
 }
 
 export interface SchedulablePlan {
@@ -459,7 +498,15 @@ export interface MedicationOverview {
   scheduledPlans: number;
   todayDoses: number;
   todayTaken: number;
-  nextDose: { name: string; strength: string; scheduledAt: string; scheduledTime: string } | null;
+  nextDose: {
+    name: string;
+    strength: string;
+    scheduledAt: string;
+    scheduledDate: string;
+    scheduledTime: string;
+    remindAt: string;
+    snoozed: boolean;
+  } | null;
   weekly: AdherenceSummary;
 }
 
@@ -541,7 +588,7 @@ export interface NotificationFeed {
 }
 
 export function notificationUrl(scheduledDate: string | null, doseEventId: string | null) {
-  const params = new URLSearchParams({ tab: "schedule" });
+  const params = new URLSearchParams({ tab: "today" });
   if (scheduledDate) params.set("date", scheduledDate);
   if (doseEventId) params.set("dose", doseEventId);
   return `/patient/medications?${params.toString()}`;

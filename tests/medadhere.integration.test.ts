@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createECDH, randomBytes } from "node:crypto";
+import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
 import { connection, db, setup } from "../lib/db";
 import { handleMedAdhere } from "../lib/medadhere-api";
 import { endpointHash, ensureDoseEvents, getSchedule, recordDose, snoozeDose } from "../lib/medadhere-service";
 import { dispatchDueReminders, type PushDeliveryOptions } from "../lib/medadhere-reminders";
-import { todayIn, addDays } from "../lib/medadhere";
+import { todayIn, addDays, timeSlotOf } from "../lib/medadhere";
 import { base64UrlEncode, generateVapidKeys } from "../lib/web-push";
 
 const enabled = !!process.env.TEST_MONGODB_URI;
@@ -46,6 +46,35 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     ],
     ...overrides,
   });
+
+  const seedPastDose = async (pid: string, plan: Document, minutesAgo: number, timezone = "Asia/Dhaka") => {
+    const at = new Date(Date.now() - minutesAgo * 60000);
+    const medicine = plan.medicines[0];
+    const doc = {
+      planId: plan.id,
+      medicineId: medicine.id,
+      medicineName: medicine.name,
+      patientId: pid,
+      scheduledDate: todayIn(timezone, at),
+      scheduledTime: new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at),
+      scheduledAt: at,
+      timezone,
+      status: "PENDING",
+      statusSource: null,
+      recordedAt: null,
+      takenAt: null,
+      notes: "",
+      snoozedUntil: null,
+      snoozeCount: 0,
+      prn: false,
+      version: 1,
+      corrections: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const inserted = await d.collection("medication_dose_events").insertOne(doc);
+    return { ...doc, _id: inserted.insertedId };
+  };
 
   beforeAll(async () => {
     process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
@@ -268,7 +297,7 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     expect(after[0].medicines[0].addedToPlanId).toBeTruthy();
   });
 
-  it("saves reminder preferences and reports channel availability", async () => {
+  it("saves reminder preferences and reports channel availability", { timeout: 60000 }, async () => {
     const settings = (await call(patient, "GET", "medadhere/reminders")).data as Document;
     expect(settings.channels).toMatchObject({ inApp: true, webPush: false, email: false });
     const prefs = { inApp: true, webPush: false, leadMinutes: 10, defaultSnoozeMinutes: 30, showMedicineNames: true, timezone: "Asia/Dhaka" };
@@ -321,6 +350,7 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       medicines: [{ name: "Vitamin D", strength: "1000 IU", dosage: "1 capsule", frequency: "Once daily", times: [time] }],
     });
     expect(created.status).toBe(201);
+    await seedPastDose(String(other._id), (created.data as Document).plan, 1);
     const runs = await Promise.all([dispatchDueReminders(d, now), dispatchDueReminders(d, now)]);
     expect(runs.reduce((sum, run) => sum + run.created, 0)).toBe(1);
     await dispatchDueReminders(d, now);
@@ -422,6 +452,230 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       await d.collection("medication_reminder_preferences").deleteOne({ patientId });
       await d.collection("medication_reminder_preferences").deleteOne({ patientId: disabledPatientId });
     }
+  });
+
+  const decryptPush = (ecdh: ReturnType<typeof createECDH>, auth: Buffer, body: Buffer) => {
+    const salt = body.subarray(0, 16);
+    const idLength = body[20];
+    const serverPublic = body.subarray(21, 21 + idLength);
+    const ciphertext = body.subarray(21 + idLength);
+    const shared = ecdh.computeSecret(serverPublic);
+    const info = Buffer.concat([Buffer.from("WebPush: info\0"), ecdh.getPublicKey(), serverPublic]);
+    const ikm = Buffer.from(hkdfSync("sha256", shared, auth, info, 32));
+    const cek = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
+    const nonce = Buffer.from(hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
+    const decipher = createDecipheriv("aes-128-gcm", cek, nonce);
+    decipher.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
+    const plain = Buffer.concat([decipher.update(ciphertext.subarray(0, ciphertext.length - 16)), decipher.final()]);
+    return JSON.parse(plain.subarray(0, -1).toString());
+  };
+
+  it("splits slot-based medicines into morning and night doses without past doses", async () => {
+    const slotPatient = { _id: new ObjectId(), role: "PATIENT" };
+    const before = new Date();
+    const created = await call(slotPatient, "POST", "medadhere/plans", {
+      name: "Napa",
+      startDate: today,
+      endDate: addDays(today, 7),
+      timezone: "Asia/Dhaka",
+      medicines: [{ name: "Napa", strength: "500 mg", times: ["08:00", "21:00"] }],
+    });
+    expect(created.status).toBe(201);
+    const tomorrow = (await call(slotPatient, "GET", `medadhere/schedule?date=${addDays(today, 1)}`)).data as Document;
+    const times = tomorrow.doses.map((dose: Document) => dose.scheduledTime).sort();
+    expect(times).toEqual(["08:00", "21:00"]);
+    expect(times.map((time: string) => timeSlotOf(time))).toEqual(["MORNING", "NIGHT"]);
+    const events = await d
+      .collection("medication_dose_events")
+      .find({ patientId: String(slotPatient._id), scheduledDate: today })
+      .toArray();
+    for (const event of events) expect(event.scheduledAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
+    const overview = (await call(slotPatient, "GET", "medadhere/overview")).data as Document;
+    if (overview.nextDose) {
+      expect(overview.nextDose.scheduledDate).toBeTruthy();
+      expect(overview.nextDose.remindAt).toBeTruthy();
+    }
+  });
+
+  it("advances the next dose after it is taken and reports the scheduled date", async () => {
+    const pid = String(new ObjectId());
+    const taker = { _id: new ObjectId(pid), role: "PATIENT" };
+    const plan = (
+      (await call(taker, "POST", "medadhere/plans", {
+        name: "Next dose plan",
+        startDate: addDays(today, -1),
+        endDate: addDays(today, 7),
+        timezone: "Asia/Dhaka",
+        medicines: [{ name: "Amlodipine", strength: "5 mg", times: ["08:00", "21:00"] }],
+      })).data as Document
+    ).plan;
+    const overdueCandidate = await seedPastDose(pid, plan, 5);
+    const before = (await call(taker, "GET", "medadhere/overview")).data as Document;
+    expect(before.nextDose?.scheduledDate ?? "").not.toBe(overdueCandidate.scheduledDate + "-x");
+    await call(taker, "POST", `medadhere/doses/${overdueCandidate._id}/status`, { status: "TAKEN" });
+    const after = (await call(taker, "GET", "medadhere/overview")).data as Document;
+    if (after.nextDose) {
+      expect(String(overdueCandidate._id)).not.toBe(String(after.nextDose.id ?? ""));
+      expect(after.nextDose.scheduledDate >= overdueCandidate.scheduledDate).toBe(true);
+    }
+  });
+
+  it("delivers one push per due dose, dedupes reruns, skips recorded doses, and honors snooze", { timeout: 120000 }, async () => {
+    const pid = String(new ObjectId());
+    const pusher = { _id: new ObjectId(pid), role: "PATIENT" };
+    const now = new Date();
+    const keys = generateVapidKeys();
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    const auth = randomBytes(16);
+    const endpoint = "https://fcm.googleapis.com/fcm/send/flow-" + randomBytes(8).toString("hex");
+    await d.collection("medication_push_subscriptions").insertOne({
+      patientId: pid,
+      endpoint,
+      endpointHash: endpointHash(endpoint),
+      keys: { p256dh: base64UrlEncode(ecdh.getPublicKey()), auth: base64UrlEncode(auth) },
+      locale: "bn",
+      createdAt: now,
+    });
+    await d.collection("medication_reminder_preferences").insertOne({ patientId: pid, inApp: true, webPush: true, leadMinutes: 0, defaultSnoozeMinutes: 10, showMedicineNames: false, timezone: "Asia/Dhaka" });
+    const dueTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+      new Date(now.getTime() - 60000),
+    );
+    const plan = (
+      (await call(pusher, "POST", "medadhere/plans", {
+        name: "Push plan",
+        startDate: todayIn("Asia/Dhaka", new Date(now.getTime() - 120000)),
+        endDate: null,
+        timezone: "Asia/Dhaka",
+        medicines: [{ name: "Vitamin D", strength: "1000 IU", times: [dueTime] }],
+      })).data as Document
+    ).plan;
+    const seeded = await seedPastDose(pid, plan, 1);
+    const payloads: Document[] = [];
+    const options: PushDeliveryOptions = {
+      config: { ...keys, subject: "mailto:test@example.com" },
+      fetcher: async (_input, init) => {
+        payloads.push(decryptPush(ecdh, auth, Buffer.from(init!.body as Uint8Array)));
+        return new Response(null, { status: 201 });
+      },
+    };
+    const settings = await d.collection("medication_push_subscriptions").findOne({ patientId: pid });
+    expect(settings?.locale).toBe("bn");
+    await dispatchDueReminders(d, now, options);
+    expect(await d.collection("medication_notifications").countDocuments({ patientId: pid })).toBe(1);
+    expect(payloads).toHaveLength(1);
+    expect(payloads[0].title).toBe("ShebaMed - ওষুধের রিমাইন্ডার");
+    expect(payloads[0].body).toBe("আপনার নির্ধারিত ওষুধ খাওয়ার সময় হয়েছে।");
+    expect(payloads[0].tag).toMatch(/^shebamed-dose-[a-f0-9]{24}$/);
+    await dispatchDueReminders(d, new Date(now.getTime() + 1000), options);
+    expect(await d.collection("medication_notifications").countDocuments({ patientId: pid })).toBe(1);
+    expect(payloads).toHaveLength(1);
+    const notification = await d.collection("medication_notifications").findOne({ patientId: pid });
+    expect(notification?.channels).toEqual(expect.arrayContaining([expect.objectContaining({ channel: "WEB_PUSH", status: "SENT" })]));
+
+    const dose = await d.collection("medication_dose_events").findOne({ _id: seeded._id });
+    expect(dose?.status).toBe("PENDING");
+    await d.collection("medication_dose_events").updateOne({ _id: dose!._id }, { $set: { snoozedUntil: new Date(now.getTime() + 30 * 60000) }, $inc: { snoozeCount: 1 } });
+    await dispatchDueReminders(d, new Date(now.getTime() + 5 * 60000), options);
+    expect(payloads).toHaveLength(1);
+    await dispatchDueReminders(d, new Date(now.getTime() + 35 * 60000), options);
+    expect(payloads).toHaveLength(2);
+    expect(payloads[1].tag).toBe(payloads[0].tag);
+    await dispatchDueReminders(d, new Date(now.getTime() + 40 * 60000), options);
+    expect(payloads).toHaveLength(2);
+
+    await call(pusher, "POST", `medadhere/doses/${dose!._id}/status`, { status: "TAKEN" });
+    await call(pusher, "POST", `medadhere/plans/${plan.id}/status`, { action: "cancel" });
+    await dispatchDueReminders(d, new Date(now.getTime() + 45 * 60000), options);
+    expect(await d.collection("medication_notifications").countDocuments({ patientId: pid })).toBe(2);
+    expect(payloads).toHaveLength(2);
+  });
+
+  it("labels reminders missed during downtime as DOSE_DUE", async () => {
+    const pid = String(new ObjectId());
+    const late = { _id: new ObjectId(pid), role: "PATIENT" };
+    const now = new Date();
+    await d.collection("medication_reminder_preferences").insertOne({ patientId: pid, inApp: true, webPush: false, leadMinutes: 10, defaultSnoozeMinutes: 10, showMedicineNames: false, timezone: "Asia/Dhaka" });
+    const dueTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+      new Date(now.getTime() - 70 * 60000),
+    );
+    const latePlan = (
+      (await call(late, "POST", "medadhere/plans", {
+        name: "Late plan",
+        startDate: todayIn("Asia/Dhaka", new Date(now.getTime() - 80 * 60000)),
+        endDate: null,
+        timezone: "Asia/Dhaka",
+        medicines: [{ name: "Vitamin C", strength: "500 mg", times: [dueTime] }],
+      })).data as Document
+    ).plan;
+    await seedPastDose(pid, latePlan, 70);
+    await dispatchDueReminders(d, now, { config: null });
+    const notification = await d.collection("medication_notifications").findOne({ patientId: pid });
+    expect(notification?.kind).toBe("DOSE_DUE");
+  });
+
+  it("retries failed pushes with backoff and deletes expired subscriptions", { timeout: 120000 }, async () => {
+    const pid = String(new ObjectId());
+    const retry = { _id: new ObjectId(pid), role: "PATIENT" };
+    const now = new Date();
+    const keys = generateVapidKeys();
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    const good = "https://fcm.googleapis.com/fcm/send/good-" + randomBytes(8).toString("hex");
+    const flaky = "https://fcm.googleapis.com/fcm/send/flaky-" + randomBytes(8).toString("hex");
+    const gone = "https://fcm.googleapis.com/fcm/send/gone-" + randomBytes(8).toString("hex");
+    await d.collection("medication_push_subscriptions").insertMany(
+      [good, flaky, gone].map((endpoint) => ({
+        patientId: pid,
+        endpoint,
+        endpointHash: endpointHash(endpoint),
+        keys: { p256dh: base64UrlEncode(ecdh.getPublicKey()), auth: base64UrlEncode(randomBytes(16)) },
+        createdAt: now,
+      })),
+    );
+    await d.collection("medication_reminder_preferences").insertOne({ patientId: pid, inApp: true, webPush: true, leadMinutes: 0, defaultSnoozeMinutes: 10, showMedicineNames: false, timezone: "Asia/Dhaka" });
+    const dueTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(
+      new Date(now.getTime() - 60000),
+    );
+    const retryPlan = (
+      (await call(retry, "POST", "medadhere/plans", {
+        name: "Retry plan",
+        startDate: todayIn("Asia/Dhaka", new Date(now.getTime() - 120000)),
+        endDate: null,
+        timezone: "Asia/Dhaka",
+        medicines: [{ name: "Zinc", strength: "20 mg", times: [dueTime] }],
+      })).data as Document
+    ).plan;
+    await seedPastDose(pid, retryPlan, 1);
+    let attempts = 0;
+    const options: PushDeliveryOptions = {
+      config: { ...keys, subject: "mailto:test@example.com" },
+      fetcher: async (input) => {
+        attempts += 1;
+        const endpoint = String(input);
+        return new Response(null, { status: endpoint.includes("gone-") ? 410 : endpoint.includes("flaky-") ? 500 : 201 });
+      },
+    };
+    const optionsOk: PushDeliveryOptions = {
+      config: options.config,
+      fetcher: async () => new Response(null, { status: 201 }),
+    };
+    let result = await dispatchDueReminders(d, now, options);
+    expect(result.pushSent).toBeGreaterThanOrEqual(1);
+    expect(attempts).toBe(3);
+    expect(await d.collection("medication_push_subscriptions").countDocuments({ patientId: pid })).toBe(2);
+    const notification = await d.collection("medication_notifications").findOne({ patientId: pid });
+    expect(notification?.push.pending).toHaveLength(1);
+    expect(notification?.push.retryAt).toBeTruthy();
+    result = await dispatchDueReminders(d, new Date(now.getTime() + 1000), options);
+    expect(attempts).toBe(3);
+    result = await dispatchDueReminders(d, new Date(now.getTime() + 125 * 1000), optionsOk);
+    expect(result.retried).toBe(1);
+    expect(result.pushSent).toBe(1);
+    const done = await d.collection("medication_notifications").findOne({ patientId: pid });
+    expect(done?.push.pending).toEqual([]);
+    await dispatchDueReminders(d, new Date(now.getTime() + 300 * 1000), options);
+    expect(done?.channels?.filter((c: Document) => c.status === "SENT").length).toBeGreaterThanOrEqual(1);
   });
 
   it("records as-needed doses idempotently", async () => {

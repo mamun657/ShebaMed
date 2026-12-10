@@ -1,5 +1,25 @@
-const fallbackUrl = "/patient/medications?tab=schedule";
+const fallbackUrl = "/patient/medications?tab=today";
 const idPattern = /^[a-f0-9]{24}$/;
+const snoozeMinutes = 10;
+
+const defaults = {
+  en: {
+    title: "ShebaMed - Medication Reminder",
+    body: "It is time for your scheduled medicine.",
+    open: "Open ShebaMed",
+    snooze: "Snooze 10 minutes",
+    snoozeFailedTitle: "ShebaMed - Medication Reminder",
+    snoozeFailedBody: "Could not snooze. Open ShebaMed to check your medicine.",
+  },
+  bn: {
+    title: "ShebaMed - ওষুধের রিমাইন্ডার",
+    body: "আপনার নির্ধারিত ওষুধ খাওয়ার সময় হয়েছে।",
+    open: "ShebaMed খুলুন",
+    snooze: "১০ মিনিট পরে মনে করান",
+    snoozeFailedTitle: "ShebaMed - ওষুধের রিমাইন্ডার",
+    snoozeFailedBody: "স্নুজ করা যায়নি। আপনার ওষুধ দেখতে ShebaMed খুলুন।",
+  },
+};
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -17,8 +37,8 @@ function safeId(value) {
   return typeof value === "string" && idPattern.test(value) ? value : null;
 }
 
-function snoozeMinutes(value) {
-  return value === 30 || value === 60 ? value : 10;
+function localeOf(value) {
+  return value === "bn" ? "bn" : "en";
 }
 
 async function broadcast(message) {
@@ -26,20 +46,20 @@ async function broadcast(message) {
   for (const client of clients) client.postMessage(message);
 }
 
-async function post(path, body) {
+async function request(path, method, body) {
   const response = await fetch(path, {
-    method: "POST",
+    method,
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return response.ok;
+  return response;
 }
 
 async function markRead(notificationId) {
   if (!notificationId) return;
   try {
-    await post("/api/medadhere/notifications/read", { ids: [notificationId] });
+    await request("/api/medadhere/notifications/read", "POST", { ids: [notificationId] });
   } catch {
     return;
   }
@@ -65,25 +85,26 @@ async function openUrl(url) {
 }
 
 async function snooze(data) {
-  const minutes = snoozeMinutes(data.snoozeMinutes);
   let ok = false;
   try {
-    ok = await post(`/api/medadhere/doses/${data.doseId}/snooze`, { minutes });
+    const response = await request(`/api/medadhere/doses/${data.doseId}/snooze`, "POST", { minutes: snoozeMinutes });
+    ok = response.ok;
   } catch {
     ok = false;
   }
-  if (ok) await markRead(data.notificationId);
-  await broadcast({ type: "medadhere-notifications-changed" });
-  await self.registration.showNotification(
-    ok ? "Your medication reminder was snoozed successfully." : "ShebaMed could not snooze this reminder",
-    {
-      body: ok ? `We will remind you again in ${minutes} minutes.` : "Open ShebaMed to review this dose.",
-      tag: `snooze-${data.doseId}`,
-      icon: "/pwa-icon/192",
-      badge: "/pwa-icon/badge",
-      data: { url: data.url, notificationId: null, doseId: null, snoozable: false },
-    },
-  );
+  if (ok) {
+    await markRead(data.notificationId);
+    await broadcast({ type: "medadhere-notifications-changed" });
+    return;
+  }
+  const text = defaults[localeOf(data.locale)];
+  await self.registration.showNotification(text.snoozeFailedTitle, {
+    body: text.snoozeFailedBody,
+    tag: `snooze-failed-${data.doseId}`,
+    icon: "/pwa-icon/192",
+    badge: "/pwa-icon/badge",
+    data: { url: data.url, notificationId: null, doseId: null, snoozable: false, locale: localeOf(data.locale) },
+  });
 }
 
 self.addEventListener("push", (event) => {
@@ -93,25 +114,33 @@ self.addEventListener("push", (event) => {
   } catch {
     data = {};
   }
-  const title = typeof data.title === "string" ? data.title : "It's time for your medication!";
-  const body = typeof data.body === "string" ? data.body : "Your scheduled dose is due now.";
+  const locale = localeOf(data.locale);
+  const text = defaults[locale];
+  const title = typeof data.title === "string" ? data.title : text.title;
+  const body = typeof data.body === "string" ? data.body : text.body;
   const doseId = safeId(data.doseId);
-  const minutes = snoozeMinutes(data.snoozeMinutes);
   const snoozable = data.snoozable === true && !!doseId;
-  const actions = [{ action: "open", title: "Open ShebaMed" }];
-  if (snoozable) actions.push({ action: "snooze", title: `Snooze ${minutes} min` });
+  const labels = data.actions && typeof data.actions === "object" ? data.actions : {};
+  const actions = [{ action: "open", title: typeof labels.open === "string" ? labels.open : text.open }];
+  if (snoozable) actions.push({ action: "snooze", title: typeof labels.snooze === "string" ? labels.snooze : text.snooze });
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {
         body,
         tag: typeof data.tag === "string" ? data.tag : undefined,
-        renotify: false,
+        renotify: data.renotify === true,
         requireInteraction: snoozable,
         icon: "/pwa-icon/192",
         badge: "/pwa-icon/badge",
         timestamp: Date.now(),
         actions,
-        data: { url: safeUrl(data.url), notificationId: safeId(data.notificationId), doseId, snoozable, snoozeMinutes: minutes },
+        data: {
+          url: safeUrl(data.url),
+          notificationId: safeId(data.notificationId),
+          doseId,
+          snoozable,
+          locale,
+        },
       }),
       broadcast({ type: "medadhere-notifications-changed" }),
     ]),
@@ -130,5 +159,47 @@ self.addEventListener("notificationclick", (event) => {
     Promise.all([markRead(safeId(data.notificationId)), openUrl(url)]).then(() =>
       broadcast({ type: "medadhere-notifications-changed" }),
     ),
+  );
+});
+
+function subscriptionEndpoint(subscription) {
+  return subscription && typeof subscription.endpoint === "string" ? subscription.endpoint : null;
+}
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        let key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+        if (!key) {
+          const response = await request("/api/medadhere/reminders", "GET");
+          if (!response.ok) return;
+          const settings = await response.json();
+          if (!settings.vapidPublicKey) return;
+          key = settings.vapidPublicKey;
+        }
+        let subscription = event.newSubscription || null;
+        if (!subscription) {
+          const raw = typeof key === "string" ? key : null;
+          let applicationServerKey = key;
+          if (raw) {
+            const base64 = (raw + "=".repeat((4 - (raw.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+            const binary = atob(base64);
+            applicationServerKey = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index++) applicationServerKey[index] = binary.charCodeAt(index);
+          }
+          subscription = await self.registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey,
+          });
+        }
+        const oldEndpoint = subscriptionEndpoint(event.oldSubscription);
+        const posted = await request("/api/medadhere/push-subscriptions", "POST", subscription.toJSON());
+        if (posted.ok && oldEndpoint && oldEndpoint !== subscription.endpoint)
+          await request("/api/medadhere/push-subscriptions", "DELETE", { endpoint: oldEndpoint }).catch(() => undefined);
+      } catch {
+        return;
+      }
+    })(),
   );
 });

@@ -8,6 +8,9 @@ const variants = {
   badge: { size: 96, radius: 0, padding: 0, mono: true },
 } as const;
 
+const crossPath =
+  "M4 9a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h4a1 1 0 0 1 1 1v4a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-4a1 1 0 0 1 1-1h4a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-4a1 1 0 0 1-1-1V4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4a1 1 0 0 1-1 1z";
+
 export async function GET(_request: Request, { params }: { params: Promise<{ variant: string }> }) {
   const { variant } = await params;
   const config = variants[variant as keyof typeof variants];
@@ -26,21 +29,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ var
           borderRadius: config.radius,
         }}
       >
-        <div
-          style={{
-            width: inner,
-            height: inner,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: config.mono ? "#FFFFFF" : "#FF9800",
-            fontSize: Math.round(inner * 0.72),
-            fontWeight: 800,
-            lineHeight: 1,
-          }}
+        <svg
+          width={Math.round(inner * 0.72)}
+          height={Math.round(inner * 0.72)}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke={config.mono ? "#FFFFFF" : "#FF9800"}
+          strokeWidth={2.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          +
-        </div>
+          <path d={crossPath} />
+        </svg>
       </div>
     ),
     {

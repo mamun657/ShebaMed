@@ -862,7 +862,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
               </h1>
               <p>
                 {role === "patient" && section === "medications"
-                  ? "Manage your medicines, exact dose times, reminders, and adherence."
+                  ? "See today's medicines, add new ones, and get reminders."
                   : role === "patient" && section === "pulse"
                     ? "Explore a simulated wellness experience. No camera or sensor is used."
                     : role === "patient" && section === "consult"

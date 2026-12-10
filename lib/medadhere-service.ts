@@ -14,6 +14,7 @@ import {
   medicineVerificationStates,
   missedAfterMinutes,
   nextPlanStatus,
+  nextUpcomingDose,
   notificationUrl,
   occurrencesBetween,
   planInputSchema,
@@ -207,7 +208,10 @@ export async function createPlan(
     instructions: input.instructions,
     ...planSource(medicines),
     medicines,
-    scheduleEffectiveFrom: zonedTimeToUtc(input.startDate, "00:00", input.timezone),
+    scheduleEffectiveFrom:
+      now > zonedTimeToUtc(input.startDate, "00:00", input.timezone)
+        ? now
+        : zonedTimeToUtc(input.startDate, "00:00", input.timezone),
     createdBy: patientId,
     createdAt: now,
     updatedAt: now,
@@ -567,20 +571,31 @@ export async function adherence(d: Db, patientId: string, days: number, now = ne
 export async function overview(d: Db, patientId: string, now = new Date()): Promise<MedicationOverview> {
   const timezone = await patientTimezone(d, patientId);
   const today = todayIn(timezone, now);
-  await ensureDoseEvents(d, patientId, today, addDays(today, 1), now);
+  await ensureDoseEvents(d, patientId, today, addDays(today, 7), now);
   const plans = await d.collection("medication_plans").find({ patientId, status: "ACTIVE" }).toArray();
+  const activePlanIds = new Set(plans.map((plan) => String(plan._id)));
   const current = plans.filter((plan) => displayPlanStatus(plan as SchedulablePlan, today) === "ACTIVE");
   const todays = await d
     .collection("medication_dose_events")
     .find({ patientId, scheduledDate: today, prn: { $ne: true } })
     .toArray();
-  const upcoming = await d
+  const candidates = await d
     .collection("medication_dose_events")
-    .find({ patientId, status: "PENDING", prn: { $ne: true }, scheduledAt: { $gte: now } })
+    .find({
+      patientId,
+      status: "PENDING",
+      prn: { $ne: true },
+      $or: [{ scheduledAt: { $gt: now } }, { snoozedUntil: { $gt: now } }],
+    })
     .sort({ scheduledAt: 1 })
-    .limit(1)
+    .limit(200)
     .toArray();
-  const nextView = upcoming.length ? (await doseViews(d, patientId, upcoming, now))[0] : null;
+  const next = nextUpcomingDose(
+    candidates as unknown as (Document & { planId: string; status: StoredDoseStatus; scheduledAt: Date })[],
+    activePlanIds,
+    now,
+  );
+  const nextView = next ? (await doseViews(d, patientId, [next], now))[0] : null;
   const weekly = await adherence(d, patientId, 7, now);
   return {
     today,
@@ -591,7 +606,15 @@ export async function overview(d: Db, patientId: string, now = new Date()): Prom
     todayDoses: todays.length,
     todayTaken: todays.filter((event) => event.status === "TAKEN").length,
     nextDose: nextView
-      ? { name: nextView.name, strength: nextView.strength, scheduledAt: nextView.scheduledAt, scheduledTime: nextView.scheduledTime }
+      ? {
+          name: nextView.name,
+          strength: nextView.strength,
+          scheduledAt: nextView.scheduledAt,
+          scheduledDate: nextView.scheduledDate,
+          scheduledTime: nextView.scheduledTime,
+          remindAt: next!.remindAt.toISOString(),
+          snoozed: next!.snoozed,
+        }
       : null,
     weekly: weekly.summary,
   };
@@ -701,7 +724,14 @@ export async function addPushSubscription(d: Db, patientId: string, body: unknow
   await d.collection("medication_push_subscriptions").updateOne(
     { endpointHash: hash },
     {
-      $set: { patientId, endpoint: input.endpoint, keys: input.keys, userAgent: userAgent.slice(0, 160), updatedAt: now },
+      $set: {
+        patientId,
+        endpoint: input.endpoint,
+        keys: input.keys,
+        locale: input.locale,
+        userAgent: userAgent.slice(0, 160),
+        updatedAt: now,
+      },
       $setOnInsert: { endpointHash: hash, createdAt: now },
     },
     { upsert: true },

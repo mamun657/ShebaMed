@@ -1,5 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { MongoClient } from "mongodb";
+import { configureDns } from "../../lib/db";
+
+configureDns();
 
 const timezone = "Asia/Dhaka";
 const password = "SyntheticMedAdherePassword!";
@@ -40,6 +43,15 @@ function zoned(offsetDays = 0) {
       .map((part) => [part.type, part.value]),
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: Number(parts.hour) };
+}
+
+function slotPlan() {
+  const { hour } = zoned();
+  const slots: { slot: string; time: string; label: string }[] = [];
+  if (hour < 12) slots.push({ slot: "MORNING", time: "11:59", label: "Morning" });
+  else if (hour < 17) slots.push({ slot: "AFTERNOON", time: "16:59", label: "Afternoon" });
+  if (hour < 23) slots.push({ slot: "NIGHT", time: "23:55", label: "Night" });
+  return slots.slice(0, 2);
 }
 
 async function signIn(page: Page, phone: string) {
@@ -113,10 +125,11 @@ async function expectLayoutFits(page: Page) {
   expect(issues).toEqual([]);
 }
 
-test("authenticated patient manages persistent medication plans end to end", async ({ page, baseURL }, testInfo) => {
+test("authenticated patient manages medicines end to end", async ({ page, baseURL }, testInfo) => {
   test.skip(!process.env.E2E_MONGODB_URI, "Configure E2E_MONGODB_URI for the disposable database used by the app server");
   test.skip(testInfo.project.name === "mobile", "The desktop project runs the full journey; responsive coverage runs separately.");
-  test.skip(zoned().hour >= 23, "Exact-time doses are scheduled later today in Asia/Dhaka.");
+  const slots = slotPlan();
+  test.skip(slots.length === 0, "Exact-time doses are scheduled later today in Asia/Dhaka.");
   test.setTimeout(300_000);
 
   const client = new MongoClient(process.env.E2E_MONGODB_URI!);
@@ -152,100 +165,98 @@ test("authenticated patient manages persistent medication plans end to end", asy
 
     await signIn(page, patient.phone);
     await openMedAdhere(page);
-    await expect(page.getByText("No scheduled doses on this day")).toBeVisible();
-    await page.getByRole("tab", { name: "Medication Plans" }).click();
-    await expect(page.getByText("No medication plans yet")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Today’s Medicines", level: 2 })).toBeVisible();
+    await expect(page.getByText("No medicines for today")).toBeVisible();
 
-    await page.getByRole("button", { name: "Add medication plan" }).click();
+    await page.getByRole("button", { name: "Add Medicine" }).first().click();
     const form = page.getByRole("dialog");
-    await form.getByRole("button", { name: "Save plan" }).click();
+    await expect(form).toBeVisible();
+    await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(form.locator(".field-error").first()).toBeVisible();
-    await form.getByLabel("Plan name").fill("Synthetic evening plan");
-    await form.getByLabel("Start date").first().fill(zoned().date);
-    await form.getByLabel("Medicine name").first().fill("Amlodipine");
-    await form.getByLabel("Strength").first().fill("5 mg");
-    await form.getByLabel("Dosage").first().fill("1 tablet");
-    await form.getByLabel("Frequency").first().fill("Twice daily");
-    await form.getByLabel("Dose time 1", { exact: true }).first().fill("23:55");
-    await form.getByRole("button", { name: "Add time" }).first().click();
-    await form.getByLabel("Dose time 2", { exact: true }).first().fill("23:56");
-    await form.getByRole("button", { name: "Add another medicine" }).click();
-    await form.getByLabel("Medicine name").nth(1).fill("Metformin");
-    await form.getByLabel("Strength").nth(1).fill("500 mg");
-    await form.getByLabel("Dosage").nth(1).fill("1 tablet");
-    await form.getByLabel("Frequency").nth(1).fill("Once daily");
-    await form.getByLabel("Dose time 1", { exact: true }).nth(1).fill("23:57");
-    await form.getByRole("button", { name: "Save plan" }).click();
-    await expect(page.getByText("Medication plan saved.")).toBeVisible();
+    await form.getByLabel("Medicine name").fill("Amlodipine");
+    await form.getByLabel("Dose / strength").fill("5 mg");
+    const times = form.locator('input[type="time"]');
+    for (const [index, slot] of slots.entries()) {
+      await form.getByRole("button", { name: slot.label, exact: true }).click();
+      await times.nth(index).fill(slot.time);
+    }
+    await form.getByLabel("Start date").fill(zoned().date);
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Medicine saved.")).toBeVisible();
 
-    await page.reload();
-    await expect(page.getByRole("heading", { name: "Medications & Reminders", level: 1 })).toBeVisible();
-    await page.getByRole("tab", { name: "Medication Plans" }).click();
-    await expect(page.getByText("Synthetic evening plan")).toBeVisible();
-    await expect(page.getByText("Amlodipine").first()).toBeVisible();
-    await expect(page.getByText("Metformin").first()).toBeVisible();
+    for (const slot of slots) {
+      const section = page.locator(".med-slot", { has: page.getByRole("heading", { name: slot.label, level: 3 }) });
+      await expect(section.getByText("Amlodipine")).toBeVisible();
+      await expect(section.getByRole("button", { name: "Mark as Taken" })).toBeVisible();
+    }
+    await expect(page.getByText(`0 of ${slots.length} medicines taken today`)).toBeVisible();
+    const nextLine = page.locator(".med-next-line");
+    await expect(nextLine).toContainText("Amlodipine");
 
-    await page.getByRole("tab", { name: "Today’s Schedule" }).click();
-    await expect(page.getByRole("button", { name: "Mark as taken" })).toHaveCount(3);
-    await page.getByRole("button", { name: "Mark as taken" }).first().click();
+    await page.getByRole("button", { name: "Mark as Taken" }).first().click();
     await expect(page.getByText("Dose marked as taken (self-reported).")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change to skipped" })).toHaveCount(1);
-    await page.getByRole("button", { name: "Skip dose" }).first().click();
-    await confirm(page, "Skip dose");
-    await expect(page.getByText("Dose marked as skipped.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Change to taken" })).toHaveCount(1);
-    await page.getByRole("button", { name: "Snooze 10 minutes" }).first().click();
-    await expect(page.getByText("Reminder snoozed for 10 minutes.")).toBeVisible();
-    await expect(page.getByText(/Snoozed until/).first()).toBeVisible();
+    await expect(page.getByText(`1 of ${slots.length} medicines taken today`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(1);
+    if (slots.length > 1) {
+      await expect(nextLine).toContainText(slots[1].label === "Night" ? "11:55 PM" : "4:59 PM");
+      await page.getByRole("button", { name: "Skip" }).first().click();
+      await confirm(page, "Skip dose");
+      await expect(page.getByText("Dose marked as skipped.")).toBeVisible();
+    } else {
+      await expect(nextLine).toContainText("Tomorrow");
+    }
 
-    await page.getByRole("tab", { name: "Medication Plans" }).click();
-    await page.getByRole("button", { name: "Edit schedule" }).click();
+    await page.getByRole("tab", { name: "My Medicines" }).click();
+    const card = page.locator(".med-med-card", { hasText: "Amlodipine" });
+    await expect(card.getByRole("heading", { name: /Amlodipine 5 mg/ })).toBeVisible();
+    const toggle = card.getByRole("switch");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    await toggle.click();
+    await confirm(page, "Pause");
+    await expect(page.getByText("Medicine paused. Reminders are stopped until you resume.")).toBeVisible();
+    await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    await card.getByRole("switch").click();
+    await expect(page.getByText("Medicine resumed.")).toBeVisible();
+
+    await card.getByRole("button", { name: "Edit" }).click();
     const editForm = page.getByRole("dialog");
-    await editForm.getByLabel("Dose time 1", { exact: true }).nth(1).fill("23:58");
-    await editForm.getByRole("button", { name: "Save plan" }).click();
+    await expect(editForm.getByLabel("Medicine name")).toHaveValue("Amlodipine");
+    await editForm.getByLabel("Dose / strength").fill("10 mg");
+    await editForm.getByRole("button", { name: "Save", exact: true }).click();
     await confirm(page, "Save changes");
-    await expect(page.getByText("Medication plan updated.")).toBeVisible();
+    await expect(page.getByText("Medicine updated.")).toBeVisible();
+    await expect(card.getByRole("heading", { name: /Amlodipine 10 mg/ })).toBeVisible();
 
-    await page.getByRole("button", { name: "Pause plan" }).click();
-    await confirm(page, "Pause plan");
-    await expect(page.getByText("Plan paused. Reminders are stopped until you resume it.")).toBeVisible();
-    await page.getByRole("button", { name: "Resume plan" }).click();
-    await expect(page.getByText("Plan resumed.")).toBeVisible();
-    await page.getByRole("button", { name: "Cancel plan" }).click();
-    await confirm(page, "Cancel plan");
-    await expect(page.getByText("Plan cancelled.")).toBeVisible();
+    await page.getByRole("button", { name: "Add Medicine" }).first().click();
+    const prefilled = page.getByRole("dialog");
+    await prefilled.getByLabel(/Fill from a confirmed prescription/).selectOption({ label: "Losartan 50 mg" });
+    await expect(prefilled.getByLabel("Medicine name")).toHaveValue("Losartan");
+    await prefilled.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    await page.getByRole("tab", { name: "Prescription Review" }).click();
-    await expect(page.getByText("Losartan 50 mg 1+0+0").first()).toBeVisible();
-    await page.getByRole("button", { name: "Add to plan" }).first().click();
-    const prescriptionForm = page.getByRole("dialog");
-    await expect(prescriptionForm.getByLabel("Medicine name").first()).toHaveValue("Losartan");
-    await prescriptionForm.getByLabel("Plan name").fill("Synthetic prescription plan");
-    await prescriptionForm.getByLabel("Dose time 1", { exact: true }).first().fill("23:59");
-    await prescriptionForm.getByRole("button", { name: "Save plan" }).click();
-    await expect(page.getByText("Medication plan saved.")).toBeVisible();
+    await card.getByRole("button", { name: "Stop medicine" }).click();
+    await confirm(page, "Stop medicine");
+    await expect(page.getByText("Medicine stopped.")).toBeVisible();
+    await page.locator(".med-stopped summary").click();
+    await expect(page.locator(".med-stopped").getByText("Amlodipine")).toBeVisible();
 
-    await page.getByRole("tab", { name: "Adherence" }).click();
-    await expect(page.getByRole("columnheader", { name: "Medicine" })).toBeVisible();
-    await expect(page.getByRole("row", { name: "Amlodipine 5 mg 1 1 0 50%" })).toBeVisible();
-
-    await page.getByRole("tab", { name: "Reminders" }).click();
-    await expect(page.getByRole("heading", { name: "Reminder delivery" })).toBeVisible();
-    await page.getByLabel("Remind me").selectOption("10");
-    await page.getByLabel("Default snooze").selectOption("30");
-    await page.getByRole("button", { name: "Save preferences" }).click();
+    await page.getByRole("tab", { name: "Today’s Medicines" }).click();
+    await page.getByRole("button", { name: "Reminder settings" }).click();
+    const settings = page.getByRole("dialog");
+    await expect(settings).toBeVisible();
+    await settings.getByLabel("Remind me").selectOption("10");
+    await settings.getByLabel("Time zone").selectOption("Asia/Dhaka");
+    await settings.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Reminder preferences saved.")).toBeVisible();
 
     await page.context().clearCookies();
     await signIn(page, patient.phone);
     await openMedAdhere(page);
-    await page.getByRole("tab", { name: "Medication Plans" }).click();
-    await expect(page.getByText("Synthetic evening plan")).toBeVisible();
-    await expect(page.getByText("Synthetic prescription plan")).toBeVisible();
-    await page.getByRole("tab", { name: "Reminders" }).click();
-    await expect(page.getByRole("heading", { name: "Reminder delivery" })).toBeVisible();
-    await expect(page.getByLabel("Remind me")).toHaveValue("10");
-    await expect(page.getByLabel("Default snooze")).toHaveValue("30");
+    await page.goto("/patient/medications?tab=medicines");
+    await expect(page.locator(".med-stopped summary")).toBeVisible();
+    await page.goto("/patient/medications?tab=today&settings=reminders");
+    const reopened = page.getByRole("dialog");
+    await expect(reopened).toBeVisible();
+    await expect(reopened.getByLabel("Remind me")).toHaveValue("10");
   } finally {
     await client.close();
   }
@@ -296,7 +307,7 @@ test("authenticated MedAdhere fits the 16-viewport matrix", async ({ page, baseU
   expect(created.status(), await created.text()).toBe(201);
   await openMedAdhere(page);
 
-  const tabs = ["Today’s Schedule", "Medication Plans", "Prescription Review", "Reminders", "Adherence"];
+  const tabs = ["Today’s Medicines", "My Medicines"];
   for (const [width, height] of viewportMatrix) {
     await page.setViewportSize({ width, height });
     for (const name of tabs) {
@@ -309,15 +320,23 @@ test("authenticated MedAdhere fits the 16-viewport matrix", async ({ page, baseU
       const box = await tab.boundingBox();
       expect(box?.height ?? 0, `${name} tab height at ${width}px`).toBeGreaterThanOrEqual(36);
     }
-    await page.getByRole("tab", { name: "Medication Plans" }).click();
-    await page.getByRole("button", { name: "Add medication plan" }).click();
+    await page.getByRole("tab", { name: "Today’s Medicines" }).click();
+    await page.getByRole("button", { name: "Add Medicine" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expectLayoutFits(page);
-    const save = dialog.getByRole("button", { name: "Save plan" });
+    const save = dialog.getByRole("button", { name: "Save", exact: true });
     await save.scrollIntoViewIfNeeded();
     await expect(save).toBeInViewport();
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(dialog).toBeHidden();
+    if (width === 320) {
+      await page.getByRole("button", { name: "Reminder settings" }).click();
+      const settings = page.getByRole("dialog");
+      await expect(settings).toBeVisible();
+      await expectLayoutFits(page);
+      await settings.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(page.getByText("Reminder preferences saved.")).toBeVisible();
+    }
   }
 });

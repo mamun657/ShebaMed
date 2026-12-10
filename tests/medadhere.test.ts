@@ -3,23 +3,27 @@ import { createDecipheriv, createECDH, hkdfSync, verify, createPublicKey } from 
 import {
   addDays,
   canRecordDose,
+  defaultSlotTimes,
   displayPlanStatus,
   effectiveDoseStatus,
   isPrescriptionEligible,
+  isTimeInSlot,
   medicineInputSchema,
   medicineWindow,
   nextPlanStatus,
+  nextUpcomingDose,
   occurrencesBetween,
   occurrencesForDate,
   planInputSchema,
   snoozeUntil,
   summarizeAdherence,
+  timeSlotOf,
   todayIn,
   zonedTimeToUtc,
   type SchedulablePlan,
   type StoredMedicine,
 } from "../lib/medadhere";
-import { nextRetryAt, reminderContent, reminderDueAt } from "../lib/medadhere-reminders";
+import { nextRetryAt, pushPayload, reminderContent, reminderDueAt, reminderKind } from "../lib/medadhere-reminders";
 import {
   base64UrlDecode,
   base64UrlEncode,
@@ -77,6 +81,14 @@ describe("plan validation", () => {
     const parsed = planInputSchema.parse(validPlan);
     expect(parsed.medicines[0].weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(parsed.medicines[0].asNeeded).toBe(false);
+  });
+  it("makes dosage and frequency optional", () => {
+    const parsed = planInputSchema.parse({
+      ...validPlan,
+      medicines: [{ name: "Amlodipine", strength: "5 mg", times: ["08:00"] }],
+    });
+    expect(parsed.medicines[0].dosage).toBe("");
+    expect(parsed.medicines[0].frequency).toBe("");
   });
   it("requires a name and at least one medicine", () => {
     expect(planInputSchema.safeParse({ ...validPlan, name: " " }).success).toBe(false);
@@ -256,10 +268,113 @@ describe("prescription eligibility", () => {
   });
 });
 
+describe("time slots", () => {
+  it("maps times to slots at the boundaries", () => {
+    expect(timeSlotOf("03:59")).toBe("NIGHT");
+    expect(timeSlotOf("04:00")).toBe("MORNING");
+    expect(timeSlotOf("11:59")).toBe("MORNING");
+    expect(timeSlotOf("12:00")).toBe("AFTERNOON");
+    expect(timeSlotOf("16:59")).toBe("AFTERNOON");
+    expect(timeSlotOf("17:00")).toBe("NIGHT");
+    expect(timeSlotOf("23:59")).toBe("NIGHT");
+    expect(timeSlotOf("00:00")).toBe("NIGHT");
+  });
+  it("checks slot membership", () => {
+    expect(isTimeInSlot("08:00", "MORNING")).toBe(true);
+    expect(isTimeInSlot("08:00", "NIGHT")).toBe(false);
+    expect(isTimeInSlot(defaultSlotTimes.AFTERNOON, "AFTERNOON")).toBe(true);
+    expect(isTimeInSlot("nonsense", "MORNING")).toBe(false);
+  });
+});
+
+describe("next upcoming dose", () => {
+  const pid = "plan-1";
+  const active = new Set([pid]);
+  const dose = (overrides: Record<string, unknown> = {}) => ({
+    status: "PENDING",
+    planId: pid,
+    scheduledAt: new Date("2026-12-10T02:00:00Z"),
+    ...overrides,
+  });
+  const now = new Date("2026-12-10T01:00:00Z");
+  it("picks the earliest future pending dose of an active plan", () => {
+    const events = [
+      dose({ scheduledAt: new Date("2026-12-11T02:00:00Z") }),
+      dose({ scheduledAt: new Date("2026-12-10T03:00:00Z") }),
+    ];
+    const next = nextUpcomingDose(events as never, active, now);
+    expect(next?.remindAt.toISOString()).toBe("2026-12-10T03:00:00.000Z");
+    expect(next?.snoozed).toBe(false);
+  });
+  it("uses snoozedUntil when it is still in the future", () => {
+    const next = nextUpcomingDose(
+      [dose({ scheduledAt: new Date("2026-12-10T02:00:00Z"), snoozedUntil: new Date("2026-12-10T05:00:00Z") })] as never,
+      active,
+      now,
+    );
+    expect(next?.remindAt.toISOString()).toBe("2026-12-10T05:00:00.000Z");
+    expect(next?.snoozed).toBe(true);
+  });
+  it("excludes taken, skipped, past-due, prn, and doses of inactive plans", () => {
+    const events = [
+      dose({ status: "TAKEN" }),
+      dose({ status: "SKIPPED" }),
+      dose({ scheduledAt: new Date("2026-12-09T02:00:00Z") }),
+      dose({ prn: true }),
+      dose({ planId: "other" }),
+    ];
+    expect(nextUpcomingDose(events as never, active, now)).toBeNull();
+    expect(nextUpcomingDose(events as never, new Set([...active, "other"]), now)?.planId).toBe("other");
+  });
+});
+
 describe("reminder content and timing", () => {
   it("hides medicine names unless the patient opts in", () => {
     expect(reminderContent(medicine(), "08:00", false).body).not.toContain("Amlodipine");
     expect(reminderContent(medicine(), "08:00", true).body).toContain("Amlodipine 5 mg");
+  });
+  it("uses privacy-default content in English and Bangla", () => {
+    const due = reminderContent(medicine(), "21:00", false, "DOSE_DUE", "en");
+    expect(due.title).toBe("ShebaMed - Medication Reminder");
+    expect(due.body).toBe("It is time for your scheduled medicine.");
+    const upcoming = reminderContent(medicine(), "21:00", false, "DOSE_UPCOMING", "en");
+    expect(upcoming.body).toBe("Your scheduled medicine is due at 9:00 PM.");
+    const bnDue = reminderContent(medicine(), "21:00", false, "DOSE_DUE", "bn");
+    expect(bnDue.title).toBe("ShebaMed - ওষুধের রিমাইন্ডার");
+    expect(bnDue.body).toBe("আপনার নির্ধারিত ওষুধ খাওয়ার সময় হয়েছে।");
+    const bnUpcoming = reminderContent(medicine(), "21:00", false, "DOSE_UPCOMING", "bn");
+    expect(bnUpcoming.body).toContain("খেতে হবে।");
+    const bnNames = reminderContent(medicine(), "21:00", true, "DOSE_DUE", "bn");
+    expect(bnNames.body).toContain("Amlodipine 5 mg");
+  });
+  it("labels reminders upcoming only before the dose time and not snoozed", () => {
+    const at = new Date("2026-12-10T02:00:00Z");
+    expect(reminderKind({ scheduledAt: at }, new Date("2026-12-10T01:50:00Z"))).toBe("DOSE_UPCOMING");
+    expect(reminderKind({ scheduledAt: at }, new Date("2026-12-10T03:10:00Z"))).toBe("DOSE_DUE");
+    expect(reminderKind({ scheduledAt: at, snoozedUntil: new Date("2026-12-10T03:00:00Z") }, new Date("2026-12-10T01:50:00Z"))).toBe("DOSE_DUE");
+  });
+  it("builds per-locale push payloads with a per-dose tag and no names by default", () => {
+    const notification = {
+      _id: "n1",
+      kind: "DOSE_DUE",
+      doseEventId: "d".repeat(24),
+      patientId: "p1",
+      medicineName: "Amlodipine",
+      medicineStrength: "5 mg",
+      showNames: false,
+      scheduledTime: "21:00",
+      url: "/patient/medications?tab=today",
+    };
+    const en = JSON.parse(pushPayload(notification as never, "en"));
+    expect(en.tag).toBe(`shebamed-dose-${"d".repeat(24)}`);
+    expect(en.renotify).toBe(true);
+    expect(en.body).not.toContain("Amlodipine");
+    expect(en.actions).toEqual({ open: "Open ShebaMed", snooze: "Snooze 10 minutes" });
+    const bn = JSON.parse(pushPayload(notification as never, "bn"));
+    expect(bn.actions).toEqual({ open: "ShebaMed খুলুন", snooze: "১০ মিনিট পরে মনে করান" });
+    const test = JSON.parse(pushPayload({ ...notification, kind: "TEST" } as never, "en"));
+    expect(test.tag).toBe("shebamed-test");
+    expect(test.snoozable).toBe(false);
   });
   it("uses lead time or the snooze time", () => {
     const scheduledAt = new Date("2026-12-10T02:00:00Z");

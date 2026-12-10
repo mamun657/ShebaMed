@@ -6,6 +6,7 @@ import { sendWebPush, vapidConfig, type VapidConfig } from "./web-push";
 
 const minute = 60 * 1000;
 export const pushRetryDelaysMinutes = [1, 5, 15] as const;
+export const pushSnoozeMinutes = 10;
 
 export interface DispatchResult {
   created: number;
@@ -19,6 +20,8 @@ export interface PushDeliveryOptions {
   fetcher?: typeof fetch;
 }
 
+type PushLocale = "en" | "bn";
+
 export function reminderDueAt(event: { scheduledAt: Date; snoozedUntil?: Date | null }, leadMinutes: number) {
   if (event.snoozedUntil) return new Date(event.snoozedUntil);
   return new Date(new Date(event.scheduledAt).getTime() - leadMinutes * minute);
@@ -29,22 +32,63 @@ export function medicineLabel(medicine: StoredMedicine | undefined, time: string
   return [`${medicine.name} ${medicine.strength}`.trim(), medicine.dosage, time].filter(Boolean).join(" · ");
 }
 
+function reminderTime(time: string, locale: PushLocale) {
+  const [hour, minuteValue] = time.split(":").map(Number);
+  return new Intl.DateTimeFormat(locale === "bn" ? "bn-BD" : "en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2000, 0, 1, hour, minuteValue)));
+}
+
 export function reminderContent(
   medicine: StoredMedicine | undefined,
   time: string,
   showNames: boolean,
   kind: NotificationKind = "DOSE_DUE",
+  locale: PushLocale = "en",
 ) {
-  const detail = medicineLabel(medicine, time);
+  const clock = reminderTime(time, locale);
+  const title = locale === "bn" ? "ShebaMed - ওষুধের রিমাইন্ডার" : "ShebaMed - Medication Reminder";
+  const name = medicine ? `${medicine.name} ${medicine.strength}`.trim() : "";
+  if (showNames && name)
+    return { title, body: locale === "bn" ? `${name} খাওয়ার সময় হয়েছে (${clock})।` : `Time to take ${name} (${clock}).` };
   if (kind === "DOSE_UPCOMING")
     return {
-      title: "You have an upcoming medication reminder.",
-      body: showNames && detail ? detail : `A scheduled dose is due at ${time}.`,
+      title,
+      body: locale === "bn" ? `আপনার নির্ধারিত ওষুধ ${clock}-এ খেতে হবে।` : `Your scheduled medicine is due at ${clock}.`,
     };
   return {
-    title: "It's time for your medication!",
-    body: showNames && detail ? detail : "Your scheduled dose is due now.",
+    title,
+    body: locale === "bn" ? "আপনার নির্ধারিত ওষুধ খাওয়ার সময় হয়েছে।" : "It is time for your scheduled medicine.",
   };
+}
+
+function localizedNotificationContent(notification: Document, locale: PushLocale) {
+  if (notification.kind === "TEST")
+    return {
+      title: locale === "bn" ? "ShebaMed - ওষুধের রিমাইন্ডার" : "ShebaMed - Medication Reminder",
+      body:
+        locale === "bn"
+          ? "এই ডিভাইসে নোটিফিকেশন চালু আছে।"
+          : "Notifications are working on this device.",
+    };
+  const medicine =
+    notification.medicineName != null
+      ? ({ name: notification.medicineName, strength: notification.medicineStrength ?? "" } as StoredMedicine)
+      : undefined;
+  return reminderContent(
+    medicine,
+    notification.scheduledTime ?? "00:00",
+    notification.showNames === true,
+    (notification.kind as NotificationKind) ?? "DOSE_DUE",
+    locale,
+  );
+}
+
+export function reminderKind(event: { scheduledAt: Date | string; snoozedUntil?: Date | string | null }, now = new Date()): NotificationKind {
+  if (!event.snoozedUntil && now.getTime() < new Date(event.scheduledAt).getTime()) return "DOSE_UPCOMING";
+  return "DOSE_DUE";
 }
 
 export function nextRetryAt(attempts: number, now: Date) {
@@ -52,17 +96,23 @@ export function nextRetryAt(attempts: number, now: Date) {
   return delay === undefined ? null : new Date(now.getTime() + delay * minute);
 }
 
-export function pushPayload(notification: Document, snoozeMinutes: number) {
+export function pushPayload(notification: Document, locale: PushLocale = "en") {
+  const content = localizedNotificationContent(notification, locale);
+  const doseId = notification.doseEventId ?? null;
   return JSON.stringify({
-    title: notification.title,
-    body: notification.body,
-    tag: `shebamed-${notification._id}`,
+    title: content.title,
+    body: content.body,
+    tag: notification.kind === "TEST" || !doseId ? "shebamed-test" : `shebamed-dose-${doseId}`,
+    renotify: true,
     url: notification.url,
     notificationId: String(notification._id),
-    doseId: notification.doseEventId ?? null,
-    snoozable: notification.kind !== "TEST" && !!notification.doseEventId,
-    snoozeMinutes,
-    kind: notification.kind,
+    doseId,
+    snoozable: notification.kind !== "TEST" && !!doseId,
+    locale,
+    actions: {
+      open: locale === "bn" ? "ShebaMed খুলুন" : "Open ShebaMed",
+      snooze: locale === "bn" ? "১০ মিনিট পরে মনে করান" : "Snooze 10 minutes",
+    },
   });
 }
 
@@ -70,16 +120,16 @@ async function deliverPush(
   d: Db,
   notification: Document,
   subscriptions: Document[],
-  snoozeMinutes: number,
   config: VapidConfig,
   fetcher: typeof fetch | undefined,
 ) {
   const sent: string[] = [];
   const failed: string[] = [];
   const expired: string[] = [];
-  const payload = pushPayload(notification, snoozeMinutes);
   for (const subscription of subscriptions) {
     const id = String(subscription._id);
+    const locale: PushLocale = subscription.locale === "bn" ? "bn" : "en";
+    const payload = pushPayload(notification, locale);
     try {
       const outcome = await sendWebPush({ endpoint: subscription.endpoint, keys: subscription.keys }, payload, config, fetcher);
       if (outcome.ok) sent.push(id);
@@ -109,7 +159,6 @@ function webPushChannels(outcome: { sent: string[]; failed: string[]; expired: s
 export async function pushNotification(
   d: Db,
   notification: Document,
-  snoozeMinutes: number,
   options: PushDeliveryOptions = {},
   now = new Date(),
 ) {
@@ -117,7 +166,7 @@ export async function pushNotification(
   if (!config) return { sent: 0, failed: 0, expired: 0, devices: 0, channels: [{ channel: "WEB_PUSH", status: "NOT_CONFIGURED" }] };
   const subscriptions = await d.collection("medication_push_subscriptions").find({ patientId: notification.patientId }).toArray();
   if (!subscriptions.length) return { sent: 0, failed: 0, expired: 0, devices: 0, channels: [{ channel: "WEB_PUSH", status: "NO_DEVICE" }] };
-  const outcome = await deliverPush(d, notification, subscriptions, snoozeMinutes, config, options.fetcher);
+  const outcome = await deliverPush(d, notification, subscriptions, config, options.fetcher);
   const retryAt = outcome.failed.length ? nextRetryAt(1, now) : null;
   await d.collection("medication_notifications").updateOne(
     { _id: notification._id },
@@ -190,7 +239,7 @@ async function retryFailedPushes(d: Db, now: Date, config: VapidConfig, fetcher:
       .collection("medication_push_subscriptions")
       .find({ _id: { $in: pending.map((id) => new ObjectId(id)) }, patientId: claimed.patientId })
       .toArray();
-    const outcome = await deliverPush(d, claimed, subscriptions, preferences.defaultSnoozeMinutes, config, fetcher);
+    const outcome = await deliverPush(d, claimed, subscriptions, config, fetcher);
     const attempts = (claimed.push?.attempts ?? 1) + 1;
     const retryAt = outcome.failed.length ? nextRetryAt(attempts, now) : null;
     result.retried += 1;
@@ -250,9 +299,9 @@ export async function dispatchDueReminders(d: Db, now = new Date(), options: Pus
       const due = reminderDueAt(event as never, preferences.leadMinutes);
       if (due > now || now.getTime() - due.getTime() > missedAfterMinutes * minute) continue;
       const attempt = event.snoozedUntil ? event.snoozeCount ?? 0 : 0;
-      const kind: NotificationKind = !event.snoozedUntil && due < new Date(event.scheduledAt) ? "DOSE_UPCOMING" : "DOSE_DUE";
+      const kind = reminderKind(event as never, now);
       const medicine = (plan.medicines as StoredMedicine[]).find((item) => item.id === event.medicineId);
-      const content = reminderContent(medicine, event.scheduledTime, preferences.showMedicineNames, kind);
+      const content = reminderContent(medicine, event.scheduledTime, preferences.showMedicineNames, kind, "en");
       const notification: Document = {
         key: `${event._id}:${attempt}`,
         kind,
@@ -262,8 +311,12 @@ export async function dispatchDueReminders(d: Db, now = new Date(), options: Pus
         attempt,
         ...content,
         medicineLabel: medicineLabel(medicine, event.scheduledTime),
+        medicineName: medicine?.name ?? null,
+        medicineStrength: medicine?.strength ?? null,
+        showNames: preferences.showMedicineNames,
         scheduledAt: event.scheduledAt,
         scheduledDate: event.scheduledDate,
+        scheduledTime: event.scheduledTime,
         url: notificationUrl(event.scheduledDate, String(event._id)),
         createdAt: now,
         readAt: preferences.inApp ? null : now,
@@ -304,12 +357,16 @@ export async function sendTestNotification(d: Db, patientId: string, now = new D
     doseEventId: null,
     planId: null,
     attempt: 0,
-    title: "ShebaMed notifications are on",
-    body: "Medication reminders will appear like this on this device.",
+    title: "ShebaMed - Medication Reminder",
+    body: "Notifications are working on this device.",
     medicineLabel: null,
+    medicineName: null,
+    medicineStrength: null,
+    showNames: false,
     scheduledAt: null,
     scheduledDate: null,
-    url: "/patient/medications?tab=reminders",
+    scheduledTime: null,
+    url: "/patient/medications?tab=today",
     createdAt: now,
     readAt: null,
     clearedAt: null,
@@ -322,8 +379,7 @@ export async function sendTestNotification(d: Db, patientId: string, now = new D
     if ((error as { code?: number }).code === 11000) throw new AppError(429, "A test notification was just sent. Wait a moment and try again.");
     throw error;
   }
-  const preferences = await getPreferences(d, patientId);
-  const outcome = await pushNotification(d, notification, preferences.defaultSnoozeMinutes, { config, fetcher: options.fetcher }, now);
+  const outcome = await pushNotification(d, notification, { config, fetcher: options.fetcher }, now);
   await d.collection("medication_notifications").updateOne({ _id: notification._id }, { $push: { channels: { $each: outcome.channels } } } as Document);
   return { sent: outcome.sent, failed: outcome.failed, expired: outcome.expired, devices: outcome.devices };
 }

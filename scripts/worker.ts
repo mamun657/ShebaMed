@@ -71,8 +71,10 @@ async function main() {
     void db()
       .then((d) => dispatchDueReminders(d))
       .then((result) => {
-        if (result.created)
-          console.log(`[worker] sent ${result.created} medication reminder(s)`);
+        if (result.created || result.pushSent || result.pushFailed || result.retried)
+          console.log(
+            `[worker] medication reminders: created=${result.created} pushSent=${result.pushSent} pushFailed=${result.pushFailed} retried=${result.retried}`,
+          );
       })
       .catch((error) =>
         console.error(
