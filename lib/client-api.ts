@@ -4,7 +4,13 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
+export async function api(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+  extraHeaders?: Record<string, string>,
+) {
   const request = new AbortController();
   const cancel = () => request.abort();
   if (signal?.aborted) cancel();
@@ -19,7 +25,7 @@ export async function api(path: string, method = "GET", body?: unknown, signal?:
     const response = await fetch("/api/" + path, {
       method,
       signal: request.signal,
-      headers: form ? undefined : { "Content-Type": "application/json" },
+      headers: form ? extraHeaders : { "Content-Type": "application/json", ...extraHeaders },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
     const result = await response.json().catch((error: unknown) => {

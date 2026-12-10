@@ -29,6 +29,11 @@ export function fileDisposition(filename: string, extension: string, inline: boo
   return `${inline ? "inline" : "attachment"}; filename="${ascii}"; filename*=UTF-8''${unicode}`;
 }
 
+function storedContentType(file: { metadata?: Document; contentType?: unknown }) {
+  const value = file.metadata?.contentType ?? file.contentType;
+  return typeof value === "string" ? value : null;
+}
+
 function diagnostic(stage: string) {
   console.warn("[original-file]", stage);
 }
@@ -59,7 +64,7 @@ export async function serveOriginalFile(request: Request, record: Document, acto
   }
   const mime = typeof record.mime === "string" && record.mime;
   if (!mime || !Object.hasOwn(originalFileExtensions, mime) ||
-      (file.contentType && file.contentType !== mime)) {
+      (storedContentType(file) && storedContentType(file) !== mime)) {
     diagnostic("unsupported-content-type");
     throw new AppError(415, "This original file type is not supported");
   }

@@ -1,0 +1,140 @@
+# MedAdhere — medication plans, schedules, reminders, and adherence
+
+MedAdhere is the authenticated patient medication module at `/patient/medications`. It stores medication plans, exact dose times, dose events, reminder preferences, Web Push subscriptions, and in-app reminder notifications in MongoDB. The Guest Workspace medication preview at `/patient/guest/medications` remains synthetic and does not read or write these collections.
+
+Dose entries are patient self-reports. MedAdhere does not verify that a medicine was taken and does not give dosing advice.
+
+## Architecture
+
+| Layer | File | Responsibility |
+|---|---|---|
+| Domain | `lib/medadhere.ts` | Zod schemas, exact `HH:MM` and weekday validation, inclusive date windows, time-zone conversion, occurrence generation, plan and dose display status, snooze rules, adherence aggregation, PRN rules, prescription eligibility |
+| Service | `lib/medadhere-service.ts` | Ownership-filtered MongoDB reads and writes, optimistic plan versioning, idempotent creation, dose event generation, history, adherence, prescription import, reminder preferences, push subscriptions, notifications |
+| API | `lib/medadhere-api.ts` | Patient-only request handling, input validation, rate limits, audit events, `Idempotency-Key` handling |
+| Routing | `app/api/[...path]/route.ts` | Origin check, session lookup, `Cache-Control: no-store`, dispatch of `/api/medadhere/*` |
+| Reminders | `lib/medadhere-reminders.ts`, `scripts/worker.ts` | Worker loop every 30 seconds that creates in-app notifications and sends Web Push |
+| Web Push | `lib/web-push.ts`, `public/medadhere-sw.js` | VAPID signing, RFC 8291 payload encryption, push-service allowlist, service worker notification display |
+| UI | `components/medications/*` | API-backed dashboard, plan form, schedule, prescription review, reminders, adherence |
+
+Only accounts with the `PATIENT` role can use MedAdhere, and only for their own data. Doctors, pharmacies, and administrators receive `403`. Existing record-sharing grants do not grant medication access.
+
+## Database collections
+
+| Collection | Purpose | Indexes |
+|---|---|---|
+| `medication_plans` | Plans with embedded medicines, status, version, source prescription reference | `{patientId, status, updatedAt}`, unique partial `{patientId, requestId}`, `{status, patientId}` |
+| `medication_dose_events` | One document per scheduled or PRN dose | unique `{key}` (patient, plan, medicine, date, time), unique partial `{patientId, requestId}`, `{patientId, scheduledDate, scheduledAt}`, `{patientId, status, scheduledAt}`, `{planId, status, scheduledAt}` |
+| `medication_reminder_preferences` | Per-patient channel and timing preferences | unique `{patientId}` |
+| `medication_push_subscriptions` | Per-device Web Push endpoints (max 10 per patient) | unique `{endpointHash}`, `{patientId, createdAt}` |
+| `medication_notifications` | In-app reminders and per-channel delivery status | unique `{key}`, `{patientId, createdAt}` |
+
+Indexes are created by `ensureSchema()` in `lib/db.ts`.
+
+## API endpoints
+
+All routes require a patient session. Non-GET routes require the application origin.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/medadhere/overview` | Dashboard statistics |
+| `GET /api/medadhere/schedule?date=YYYY-MM-DD` | Doses for a day (up to 31 days ahead) and PRN medicines |
+| `GET /api/medadhere/plans` | Plans with display status |
+| `POST /api/medadhere/plans` | Create a plan (`Idempotency-Key` supported) |
+| `PUT /api/medadhere/plans/:id` | Update a plan (`version` required) |
+| `POST /api/medadhere/plans/:id/status` | `pause`, `resume`, `complete`, `cancel` |
+| `POST /api/medadhere/doses/:id/status` | `TAKEN`, `SKIPPED`, or `PENDING` (clear) |
+| `POST /api/medadhere/doses/:id/snooze` | Snooze 10, 30, or 60 minutes |
+| `POST /api/medadhere/prn` | Record an as-needed dose (`Idempotency-Key` supported) |
+| `GET /api/medadhere/history?days=` | Dose history |
+| `GET /api/medadhere/adherence?days=7\|30` | Daily and per-medicine adherence |
+| `GET /api/medadhere/prescriptions` | Eligible confirmed prescriptions |
+| `GET`/`PUT /api/medadhere/reminders` | Reminder settings and channel availability |
+| `POST`/`DELETE /api/medadhere/push-subscriptions` | Register or remove this device for Web Push |
+| `GET /api/medadhere/notifications` | Recent in-app reminders |
+| `POST /api/medadhere/notifications/read` | Mark reminders read |
+
+## Plan lifecycle
+
+- Statuses: `ACTIVE`, `PAUSED`, `COMPLETED`, `CANCELLED`. A plan whose start date is in the future is shown as scheduled.
+- `pause` and `resume` move between `ACTIVE` and `PAUSED`. `complete` and `cancel` are final.
+- Start and end dates are inclusive. Medicine-specific dates and a duration in days narrow the plan window.
+- Editing a schedule removes future unrecorded dose events and regenerates them. Recorded doses are never changed by plan edits.
+- Plans created from a prescription copy the source document ID, medicine index, page, source text, and verification state. Only `COMPLETED` documents with patient-confirmed or clinician verification and at least one confirmed medicine are eligible.
+
+## Dose lifecycle
+
+- Dose events are generated on demand for the requested day in the plan time zone, using unordered upserts on a unique key, so concurrent requests do not duplicate doses.
+- Stored statuses: `PENDING`, `TAKEN`, `SKIPPED`. Displayed statuses add upcoming, due, snoozed, and missed (unrecorded 120 minutes after the scheduled time).
+- Future dates cannot be recorded. Corrections are kept in a `corrections` array and audited.
+- Snoozing is allowed for unrecorded doses that are not missed, up to 3 times.
+- Adherence is `taken / (taken + skipped + missed)` for scheduled doses. Unrecorded doses that are not yet missed are excluded. PRN doses are excluded from adherence.
+
+## Reminder architecture
+
+`npm run dev:all` starts the web application and the existing processing worker. In production, run `npm run worker` as a persistent process alongside the web service. The worker checks reminders every 30 seconds and generates dose events only for yesterday through tomorrow in the patient's time zone.
+
+For each eligible dose it creates one notification record using a unique dose-and-attempt key. Web Push deliveries are stored as a MongoDB outbox on that record. Atomic leases allow another worker run to recover a delivery after a process restart; concurrent workers cannot claim the same active lease. Failed deliveries retry after 1, 5, and 15 minutes. HTTP 404/410 endpoints are removed. A patient's disabled push preference cancels queued retries. If the worker was offline for over 120 minutes after a dose became due, the stale reminder is discarded rather than delivered late.
+
+The UI shows the reminder service as unavailable when no worker heartbeat has been seen recently.
+
+| Channel | Status |
+|---|---|
+| In-app | Implemented; requires the worker |
+| Web Push | Implemented; requires the worker, VAPID keys, HTTPS (or `localhost`), and browser permission |
+| Email | Not implemented; no email provider is configured |
+| SMS | Not implemented; no SMS provider is configured |
+
+## Web Push configuration
+
+Create `.env.local` from `.env.example`, then generate a matching key pair locally:
+
+```powershell
+npm run push:vapid
+```
+
+The command writes keys to the ignored `.env.local` file without printing them and does not replace an existing pair. Set `WEB_PUSH_SUBJECT` to an operational `mailto:` contact or HTTPS URL before enabling push. Keep the private key only on the server and worker; never use a `NEXT_PUBLIC_` variable for it.
+
+| Variable | Description |
+|---|---|
+| `WEB_PUSH_VAPID_PUBLIC_KEY` | Base64url public key, sent to browsers |
+| `WEB_PUSH_VAPID_PRIVATE_KEY` | Base64url private key, server and worker only |
+| `WEB_PUSH_SUBJECT` | `mailto:` or `https:` contact for push services |
+
+The web server and worker must use the same values. Without all three values, Web Push is reported as not configured and in-app reminders still work. Production requires HTTPS, a stable public origin, a persistent worker, and the same VAPID configuration on both processes. The notification provider protocol itself does not require a paid intermediary; hosting, domain, and database infrastructure may still have costs.
+
+## Installation and permissions
+
+Push permission is requested only after the patient selects **Turn on push for this device** in Reminder settings. The browser needs a secure context (`https://` in production; `http://localhost` is allowed for local development), the service worker, and notification permission.
+
+- Android: install ShebaMed from Chrome's **Install app** or **Add to Home screen** menu, then enable push in Reminder settings.
+- Windows and supported desktop browsers: use the browser's install control where available and allow notifications for the ShebaMed origin.
+- iPhone and iPad: on iOS/iPadOS 16.4 or later, open ShebaMed in Safari, use **Share → Add to Home Screen**, launch the installed web app, then enable push in Reminder settings. Push is not offered from an ordinary Safari tab.
+
+System notification behavior, action buttons, background delivery, and delivery after closing a browser are controlled by each browser and operating system. Verify them on the target device; a successful server response alone does not prove that a notification was displayed.
+
+## Testing
+
+```bash
+npm run typecheck
+npm run lint
+TEST_MONGODB_URI="mongodb://127.0.0.1:27027/?replicaSet=rsmed" npm test
+npm run build
+```
+
+`tests/medadhere.test.ts` covers domain logic. `tests/medadhere.integration.test.ts` uses a disposable replica-set database.
+
+The MedAdhere browser tests (`tests/e2e/medadhere.spec.ts`) need a running app connected to a disposable database, and direct access to that database to seed a confirmed prescription:
+
+```bash
+MONGODB_URI="mongodb://127.0.0.1:27027/?replicaSet=rsmed" MONGODB_DB_NAME=shebamed_e2e npm run start
+E2E_MONGODB_URI="mongodb://127.0.0.1:27027/?replicaSet=rsmed" E2E_MONGODB_DB_NAME=shebamed_e2e npm run test:e2e
+```
+
+Use only a disposable local database for these commands. The server origin must match `NEXT_PUBLIC_APP_URL` used at build time. The journey test schedules doses late in the day in `Asia/Dhaka` and skips after 23:00 there. Automated tests cover signing, encryption, subscriptions, duplicate prevention, scheduling, and integration delivery handling; real OS delivery still needs a permitted browser/device test.
+
+## Limitations
+
+- Email and SMS reminders are not available.
+- Web Push delivery to a real browser push service has not been verified end to end in this repository's tests; signing and encryption are unit tested.
+- Dose entries are self-reported and not verified.
+- Medication data is not shared with doctors or pharmacies.

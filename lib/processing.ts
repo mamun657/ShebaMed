@@ -364,7 +364,7 @@ export async function storeDocument(
   await reserveStorage(patientId, bytes.length);
   const stream = b.openUploadStream(
     Array.from(filename.replace(/[^\p{L}\p{M}\p{N} ._()-]/gu, "_")).slice(0, 150).join(""),
-    { contentType: mime, metadata: { patientId } },
+    { metadata: { patientId, contentType: mime } },
   );
   try {
     await new Promise<void>((resolvePromise, reject) => {

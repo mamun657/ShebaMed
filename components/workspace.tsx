@@ -61,6 +61,7 @@ import { loadWorkspace, workspacePlan, type WorkspaceResource } from "@/lib/work
 import { originalFileUrl } from "@/lib/original-file";
 import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
 import { GuestWorkspace } from "./guest-workspace";
+import { NotificationBell } from "./medications/notification-center";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -820,6 +821,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
             <strong>{title}</strong>
           </div>
           <div>
+            {role === "patient" && hasSession && <NotificationBell />}
             <LocaleSwitcher />
             <span className="private-label">
               <LockIcon /> Private workspace
@@ -860,7 +862,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
               </h1>
               <p>
                 {role === "patient" && section === "medications"
-                  ? "Manage medicines, reminders, and adherence in a local demo."
+                  ? "Manage your medicines, exact dose times, reminders, and adherence."
                   : role === "patient" && section === "pulse"
                     ? "Explore a simulated wellness experience. No camera or sensor is used."
                     : role === "patient" && section === "consult"

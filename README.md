@@ -288,7 +288,6 @@ The application includes additional interface explorations. Their current data i
 
 | Module | Current implementation status |
 |---|---|
-| MedAdhere medication plans, reminders, and adherence charts | Frontend preview with synthetic data; no live medication-plan or reminder backend |
 | ShebaMed Pulse / wellness measurement | Non-clinical frontend preview; no actual camera measurement or validated pulse detection |
 | Doctor directory and profiles | Demo fixtures; no live provider directory or availability service |
 | Appointment booking and appointment lists | Frontend preview; no real booking or scheduling backend |
@@ -360,6 +359,9 @@ Configure the following values in `.env.local`:
 | `TOTAL_STORAGE_MB` | Optional | Total original-file reservation; default `200` MB |
 | `OCR_LANGUAGES` | Optional | Tesseract language codes; default `eng` |
 | `OCR_LANG_PATH` | Optional | Local directory containing configured Tesseract trained-data files |
+| `WEB_PUSH_VAPID_PUBLIC_KEY` | For push reminders | MedAdhere Web Push public key; see `docs/medadhere.md` |
+| `WEB_PUSH_VAPID_PRIVATE_KEY` | For push reminders | MedAdhere Web Push private key; server and worker only |
+| `WEB_PUSH_SUBJECT` | For push reminders | `mailto:` or `https:` contact for push services |
 | `DEMO_PASSWORD` | For demo seed | Strong password used for synthetic demonstration accounts |
 
 Keep `.env.local` private. Never commit database credentials, application secrets, or AI keys. Do not expose private credentials through variables prefixed with `NEXT_PUBLIC_`.
@@ -497,7 +499,7 @@ Potential areas for further development include:
 - Formal account export/deletion, retention, backup/restore, and operational monitoring.
 - Improved historical retrieval coverage and systematic evaluation of citation accuracy and unsupported answers.
 - FHIR R4 export with terminology mapping and independent conformance validation.
-- Real integrations for appointment scheduling, teleconsultation, medication reminders, wellness measurements, and pharmacy inventory/order management, each with separate consent and safety review.
+- Real integrations for appointment scheduling, teleconsultation, SMS and email medication reminders, wellness measurements, and pharmacy inventory/order management, each with separate consent and safety review.
 - Independent security, privacy, usability, and clinical evaluation before any real-world healthcare deployment.
 
 ## 📂 Repository Structure
@@ -510,7 +512,7 @@ ShebaMed-main/
 │   └── api/[...path]/           # Node.js API dispatcher
 ├── components/
 │   ├── connect/                 # Appointment and consultation previews
-│   ├── medications/             # Medication UI and adherence previews
+│   ├── medications/             # MedAdhere medication plans, reminders, and adherence
 │   ├── pharmacy/                # Pharmacy workflows and preview modules
 │   ├── pulse/                   # Wellness/Pulse preview
 │   ├── ui/                      # Shared interface components
@@ -538,6 +540,7 @@ The `docs/` directory contains deeper implementation notes:
 - `docs/doctor-access.md` — doctor/pharmacy consent and access rules.
 - `docs/document-processing.md` — upload validation, PDF extraction, OCR, and processing jobs.
 - `docs/ai-rag.md` — retrieval, evidence validation, caching, and AI guardrails.
+- `docs/medadhere.md` — medication plans, dose events, reminders, Web Push, and adherence.
 - `docs/security-privacy.md` — implemented controls and outstanding privacy work.
 - `docs/interoperability.md` — candidate FHIR R4 mappings and current gaps.
 - `docs/deployment.md` — local setup, worker requirements, and hosting constraints.

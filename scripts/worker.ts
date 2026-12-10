@@ -7,6 +7,9 @@ import {
   workerHeartbeatMs,
 } from "../lib/processing";
 import { db, connection } from "../lib/db";
+import { dispatchDueReminders } from "../lib/medadhere-reminders";
+
+const medicationReminderIntervalMs = 30 * 1000;
 
 const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
 let running = true;
@@ -61,6 +64,27 @@ async function main() {
   const repaired = await backfillChunkMetadata().catch(() => 0);
   if (repaired)
     console.log(`[worker] repaired metadata on ${repaired} chunk(s)`);
+  let remindersRunning = false;
+  const reminders = setInterval(() => {
+    if (remindersRunning) return;
+    remindersRunning = true;
+    void db()
+      .then((d) => dispatchDueReminders(d))
+      .then((result) => {
+        if (result.created)
+          console.log(`[worker] sent ${result.created} medication reminder(s)`);
+      })
+      .catch((error) =>
+        console.error(
+          "[worker] medication reminders failed:",
+          error instanceof Error ? error.message : error,
+        ),
+      )
+      .finally(() => {
+        remindersRunning = false;
+      });
+  }, medicationReminderIntervalMs);
+  reminders.unref();
   let idleTicks = 0;
   let consecutiveErrors = 0;
   while (running) {
@@ -88,6 +112,7 @@ async function main() {
     }
   }
   clearInterval(beat);
+  clearInterval(reminders);
   const d = await db();
   await d
     .collection("worker_heartbeats")

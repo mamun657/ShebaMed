@@ -1,185 +1,109 @@
 "use client";
 
-import { useState } from "react";
-import { Check, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
+import { FileText, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, StatusBadge } from "@/components/ui/demo-kit";
-import { Localize } from "@/lib/i18n";
-import {
-  prescriptionFixtures,
-  type MedicationTime,
-} from "@/demo/medication-fixtures";
-import { formatDemoDate, timesFromFrequency } from "@/lib/demo-ui";
-
-interface ExtractedMedicine {
-  id: string;
-  name: string;
-  strength: string;
-  dosage: string;
-  frequency: string;
-  times: MedicationTime[];
-  durationDays: number;
-  verified: boolean;
-}
+import { EmptyState, StatusBadge } from "@/components/ui/demo-kit";
+import { Localize, translateTemplate, useI18n } from "@/lib/i18n";
+import type { PrescriptionMedicineView, PrescriptionView } from "@/lib/medadhere";
+import { formatDate, verificationLabels } from "./medadhere-format";
 
 export function PrescriptionReview({
-  onAddToPlan,
+  prescriptions,
+  onAdd,
 }: {
-  onAddToPlan: (medicine: ExtractedMedicine) => void;
+  prescriptions: PrescriptionView[];
+  onAdd: (prescription: PrescriptionView, medicines: PrescriptionMedicineView[]) => void;
 }) {
-  const prescription = prescriptionFixtures[0];
-  const [medicines, setMedicines] = useState<ExtractedMedicine[]>(
-    prescription.medicines.map((medicine, index) => ({
-      id: `${prescription.id}-${index}`,
-      ...medicine,
-      verified: false,
-    })),
-  );
-  const [editing, setEditing] = useState<string | null>(null);
-
-  function updateMedicine(
-    id: string,
-    key: "name" | "strength" | "dosage" | "frequency",
-    value: string,
-  ) {
-    setMedicines((current) =>
-      current.map((medicine) => {
-        if (medicine.id !== id) return medicine;
-        if (key !== "frequency") return { ...medicine, [key]: value };
-
-        const inferredTimes = timesFromFrequency(value);
-        const times: MedicationTime[] = [];
-        if (inferredTimes.morning) times.push("Morning");
-        if (inferredTimes.afternoon) times.push("Afternoon");
-        if (inferredTimes.night) times.push("Night");
-        return { ...medicine, frequency: value, times };
-      }),
+  const { locale } = useI18n();
+  if (prescriptions.length === 0)
+    return (
+      <Localize>
+        <section className="panel">
+          <EmptyState
+            title="No reviewed prescriptions yet"
+            description="Upload a prescription and confirm the extracted medicines in your records. Confirmed prescriptions appear here so you can add them to a plan."
+          >
+            <Link className="button outline" href="/patient/records">
+              Open health records
+            </Link>
+          </EmptyState>
+        </section>
+      </Localize>
     );
-  }
-
   return (
     <Localize>
-      <section className="panel rx-review-panel">
-      <div className="panel-heading">
-        <div>
-          <h2>Prescription review</h2>
-          <p>Review the fictional extracted values before adding them to a plan.</p>
-        </div>
-        <DemoBadge kind="preview" />
-      </div>
-      <div className="notice">
-        Extracted information requires patient or authorized clinician verification.
-        No OCR is performed in this preview.
-      </div>
-      <div className="rx-review-grid">
-        <article className="rx-document-preview">
-          <span className="rx-document-symbol" aria-hidden="true" translate="no">Rx</span>
-          <strong className="medical-value">{prescription.title}</strong>
-          <small className="medical-value">
-            {prescription.issuedBy} · {formatDemoDate(prescription.date)}
-          </small>
-          <p>Original document preview placeholder</p>
-          <DemoBadge kind="demo" />
-        </article>
-        <div className="rx-extracted-list">
-          {medicines.map((medicine) => (
-            <article className="rx-extracted-row" key={medicine.id}>
-              <div className="rx-extracted-heading">
+      <section className="med-prescriptions">
+        <p className="med-self-report">
+          Only prescriptions you have confirmed are listed. Check each medicine against the original document before adding it.
+        </p>
+        {prescriptions.map((prescription) => {
+          const available = prescription.medicines.filter((medicine) => !medicine.addedToPlanId);
+          return (
+            <article className="panel med-prescription" key={prescription.id}>
+              <div className="panel-heading">
                 <div>
-                  {editing === medicine.id ? (
-                    <label>
-                      Medicine name
-                      <input
-                        value={medicine.name}
-                        onChange={(event) =>
-                          updateMedicine(medicine.id, "name", event.target.value)
-                        }
-                      />
-                    </label>
-                  ) : (
-                    <h3 className="medical-value">
-                      {medicine.name} {medicine.strength}
-                    </h3>
+                  <h2 className="medical-content">{prescription.title}</h2>
+                  <p>
+                    {prescription.reportDate ? formatDate(prescription.reportDate, locale) : "Date not recorded"}
+                    {prescription.prescriber ? (
+                      <>
+                        {" · "}
+                        <span className="medical-content">{prescription.prescriber}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
+                <div className="med-card-actions">
+                  <StatusBadge status={verificationLabels[prescription.verification] ?? prescription.verification} />
+                  <Link className="button outline small" href={`/patient/records/${prescription.id}`}>
+                    <FileText size={16} /> View original
+                  </Link>
+                  {available.length > 0 && (
+                    <Button type="button" size="small" onClick={() => onAdd(prescription, available)}>
+                      <Plus size={16} /> Add all to plan
+                    </Button>
                   )}
-                  <StatusBadge
-                    status={medicine.verified ? "Confirmed (demo)" : "Needs review"}
-                  />
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="small"
-                  aria-label={
-                    editing === medicine.id
-                      ? `Save ${medicine.name} edits`
-                      : `Edit ${medicine.name}`
-                  }
-                  onClick={() =>
-                    setEditing((current) =>
-                      current === medicine.id ? null : medicine.id,
-                    )
-                  }
-                >
-                  {editing === medicine.id ? <Check size={16} /> : <Pencil size={16} />}
-                  {editing === medicine.id ? "Save edit" : "Edit"}
-                </Button>
               </div>
-              {editing === medicine.id ? (
-                <div className="rx-edit-fields">
-                  {(
-                    [
-                      ["strength", "Strength"],
-                      ["dosage", "Dosage"],
-                      ["frequency", "Frequency"],
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label key={key}>
-                      {label}
-                      <input
-                        value={medicine[key]}
-                        onChange={(event) =>
-                          updateMedicine(medicine.id, key, event.target.value)
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="medical-value">
-                  {medicine.dosage} · {medicine.frequency} · {medicine.durationDays} days
-                </p>
-              )}
-              <div className="demo-actions rx-row-actions">
-                {!medicine.verified && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="small"
-                    onClick={() =>
-                      setMedicines((current) =>
-                        current.map((item) =>
-                          item.id === medicine.id
-                            ? { ...item, verified: true }
-                            : item,
-                        ),
-                      )
-                    }
-                  >
-                    <Check size={15} /> Confirm row
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  size="small"
-                  onClick={() => onAddToPlan(medicine)}
-                >
-                  <Plus size={15} /> Add to plan
-                </Button>
-              </div>
+              <ul className="med-dose-list">
+                {prescription.medicines.map((medicine) => (
+                  <li key={medicine.index} className="med-card">
+                    <div className="med-card-main">
+                      <div>
+                        <h3 className="medical-content">
+                          {medicine.name} {medicine.strength && <span className="med-strength">{medicine.strength}</span>}
+                        </h3>
+                        <p className="medical-content">
+                          {[medicine.dosage, medicine.frequency, medicine.duration].filter(Boolean).join(" · ")}
+                        </p>
+                        <p className="med-meta">
+                          {translateTemplate("Page {page}", { page: medicine.page }, locale)}
+                          {medicine.sourceText ? (
+                            <>
+                              {": "}
+                              <q className="medical-content">{medicine.sourceText}</q>
+                            </>
+                          ) : null}
+                        </p>
+                      </div>
+                      <StatusBadge status={verificationLabels[medicine.review] ?? medicine.review} />
+                    </div>
+                    <div className="med-card-actions">
+                      {medicine.addedToPlanId ? (
+                        <span className="badge good">Added to a plan</span>
+                      ) : (
+                        <Button type="button" variant="outline" size="small" onClick={() => onAdd(prescription, [medicine])}>
+                          <Plus size={16} /> Add to plan
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </article>
-          ))}
-        </div>
-      </div>
+          );
+        })}
       </section>
     </Localize>
   );

@@ -1,18 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 
-function localIsoDate(offsetDays = 0): string {
-  const today = new Date();
-  const date = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate() + offsetDays,
-  );
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 async function signInThroughUi(
   page: Page,
   phone: string,
@@ -48,7 +35,7 @@ async function expectNoHorizontalOverflow(page: Page) {
   }
 }
 
-test("patient medication, Pulse, booking, and pharmacy demos", async ({
+test("patient medications, Pulse, booking, and pharmacy demos", async ({
   page,
 }) => {
   test.skip(
@@ -72,23 +59,7 @@ test("patient medication, Pulse, booking, and pharmacy demos", async ({
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("button", { name: "Mark as taken" }).first().click();
-  await expect(
-    page.getByText("Dose status updated to Taken (self-reported)."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Add medication plan" }).click();
-  await page.getByRole("button", { name: "Save plan" }).click();
-  await expect(page.getByText("Plan name is required.")).toBeVisible();
-  await page.getByLabel("Plan name").fill("Synthetic morning plan");
-  await page.getByLabel("Start date").fill(localIsoDate());
-  await page.getByLabel("End date").fill(localIsoDate(30));
-  await page.getByLabel("Medicine name").fill("Amlodipine");
-  await page.getByLabel("Strength").fill("5 mg");
-  await page.getByLabel("Dosage").fill("1 tablet");
-  await page.getByLabel("Frequency").fill("Once daily");
-  await page.getByRole("checkbox", { name: "Morning" }).check();
-  await page.getByRole("button", { name: "Save plan" }).click();
-  await expect(page.getByText("Synthetic morning plan")).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Today’s Schedule" })).toBeVisible();
 
   await openNav(page, "Pulse monitoring");
   await expect(

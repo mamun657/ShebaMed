@@ -6,14 +6,9 @@ external service is implemented by the demo UI.
 
 ## MedAdhere
 
-- Future API: medication plans, patient-confirmed dose events, prescription
-  review, reminder preferences, and adherence summaries.
-- Candidate collections: `medicationPlans`, `doseEvents`, and references to
-  existing patient-authorized prescription records.
-- External services: a scheduled reminder worker and opt-in email delivery.
-  Web Push would require a separately reviewed consent and service-worker
-  design; dose confirmations remain patient-reported unless a clinician
-  verification workflow is added.
+MedAdhere is now implemented for authenticated patients with MongoDB persistence,
+an in-app and Web Push reminder worker, and adherence summaries. See
+`docs/medadhere.md`. The Guest Workspace medication preview remains synthetic.
 
 ## ShebaMed Pulse
 

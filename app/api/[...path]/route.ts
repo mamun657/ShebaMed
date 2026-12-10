@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import argon2 from "argon2";
 import { z } from "zod";
 import { Document } from "mongodb";
-import { db, connection } from "@/lib/db";
+import { db, connection, ensureSchema } from "@/lib/db";
+import { handleMedAdhere } from "@/lib/medadhere-api";
 import { privateFileCache, serveOriginalFile } from "@/lib/gridfs-file";
 import {
   register,
@@ -100,6 +101,17 @@ async function handle(
     const user = await currentUser(),
       uid = String(user._id);
     await rateLimit(`api:${uid}`, 200, 1);
+    if (path[0] === "medadhere") {
+      await ensureSchema();
+      const result = await handleMedAdhere(d, user, {
+        method,
+        path,
+        searchParams: req.nextUrl.searchParams,
+        headers: req.headers,
+        read,
+      });
+      return json(result.data, result.status ?? 200);
+    }
     if (route === "auth/me")
       return json({
         user: publicUser(user),
@@ -942,4 +954,4 @@ async function handle(
     );
   }
 }
-export { handle as GET, handle as POST, handle as PATCH };
+export { handle as GET, handle as POST, handle as PATCH, handle as PUT, handle as DELETE };

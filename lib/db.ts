@@ -125,6 +125,11 @@ const collections = [
   "storage_usage",
   "worker_heartbeats",
   "ai_usage_metrics",
+  "medication_plans",
+  "medication_dose_events",
+  "medication_reminder_preferences",
+  "medication_push_subscriptions",
+  "medication_notifications",
 ];
 
 export async function setup() {
@@ -207,6 +212,30 @@ export async function setup() {
   await d
     .collection("worker_heartbeats")
     .createIndex({ lastSeenAt: -1 });
+  await Promise.all([
+    d.collection("medication_plans").createIndex({ patientId: 1, status: 1, updatedAt: -1 }),
+    d.collection("medication_plans").createIndex(
+      { patientId: 1, requestId: 1 },
+      { unique: true, partialFilterExpression: { requestId: { $type: "string" } } },
+    ),
+    d.collection("medication_plans").createIndex({ status: 1, patientId: 1 }),
+    d.collection("medication_dose_events").createIndex(
+      { planId: 1, medicineId: 1, scheduledAt: 1 },
+      { unique: true },
+    ),
+    d.collection("medication_dose_events").createIndex(
+      { patientId: 1, requestId: 1 },
+      { unique: true, partialFilterExpression: { requestId: { $type: "string" } } },
+    ),
+    d.collection("medication_dose_events").createIndex({ patientId: 1, scheduledDate: 1, scheduledAt: 1 }),
+    d.collection("medication_dose_events").createIndex({ patientId: 1, status: 1, scheduledAt: 1 }),
+    d.collection("medication_dose_events").createIndex({ planId: 1, status: 1, scheduledAt: 1 }),
+    d.collection("medication_reminder_preferences").createIndex({ patientId: 1 }, { unique: true }),
+    d.collection("medication_push_subscriptions").createIndex({ endpointHash: 1 }, { unique: true }),
+    d.collection("medication_push_subscriptions").createIndex({ patientId: 1, createdAt: -1 }),
+    d.collection("medication_notifications").createIndex({ key: 1 }, { unique: true }),
+    d.collection("medication_notifications").createIndex({ patientId: 1, createdAt: -1 }),
+  ]);
 }
 
 let schemaPromise: Promise<void> | undefined;
