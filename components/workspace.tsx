@@ -24,6 +24,7 @@ import {
   Users,
   Building2,
   Activity,
+  Camera,
   Menu,
   X,
   Download,
@@ -39,6 +40,7 @@ import {
   Boxes,
 } from "lucide-react";
 import { Brand } from "./brand";
+import { CameraCapture } from "./camera-capture";
 import { Button } from "./ui/button";
 import { api, ApiError } from "@/lib/client-api";
 import { useSidebarDrawer } from "@/lib/use-sidebar-drawer";
@@ -2155,17 +2157,18 @@ function UploadPanel({
   const [files, setFiles] = useState<File[]>([]),
     [status, setStatus] = useState(""),
     [progress, setProgress] = useState(0),
-    [uploading, setUploading] = useState(false);
+    [uploading, setUploading] = useState(false),
+    [cameraOpen, setCameraOpen] = useState(false);
   const running = useRef<XMLHttpRequest | null>(null);
   const uploaded = useRef<string[]>([]);
   useEffect(() => () => running.current?.abort(), []);
-  async function upload() {
+  async function upload(list: File[]) {
     if (!target) return;
     setUploading(true);
     const ids: string[] = [];
     onError("");
     try {
-      for (const file of files) {
+      for (const file of list) {
         setStatus("Uploading " + file.name);
         setProgress(0);
         const form = new FormData();
@@ -2207,9 +2210,9 @@ function UploadPanel({
     } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return;
       onError(e);
-      if (ids.length && files[ids.length]) {
+      if (ids.length && list[ids.length]) {
         uploaded.current.push(...ids);
-        setFiles(files.slice(ids.length));
+        setFiles(list.slice(ids.length));
         setStatus("Some files were uploaded. Retry the remaining files to open the review.");
       }
     } finally {
@@ -2222,6 +2225,7 @@ function UploadPanel({
     <section className="panel upload-panel">
       <h2>Bring your medical history together.</h2>
       <p>Upload original reports and review the details after processing.</p>
+      <div className="upload-tiles">
       <label
         className="dropzone"
         onDragOver={(e) => e.preventDefault()}
@@ -2231,8 +2235,8 @@ function UploadPanel({
         }}
       >
         <UploadCloud size={45} />
-        <strong>Drop your reports here</strong>
-        <span>or click to browse files</span>
+        <strong>Upload Document</strong>
+        <span>or drag files here</span>
         <small>
           PDF, JPG, PNG, WEBP · Default limit 5 MB per file · 10 pages
         </small>
@@ -2244,6 +2248,22 @@ function UploadPanel({
           onChange={(e) => setFiles(Array.from(e.target.files || []))}
         />
       </label>
+      <button
+        type="button"
+        className="camera-tile"
+        disabled={disabled || uploading || !target}
+        onClick={() => setCameraOpen(true)}
+      >
+        <Camera size={45} />
+        <strong>Open Camera</strong>
+        <span>Scan with your camera</span>
+      </button>
+      </div>
+      <CameraCapture
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => void upload([file])}
+      />
       {files.map((f, i) => (
         <div className="file-preview" key={i}>
           <FileText />
@@ -2259,13 +2279,18 @@ function UploadPanel({
           </button>
         </div>
       ))}
+      <p className="muted-line">
+        Scan a prescription, test report or discharge summary. Keep the whole
+        page flat, well lit and readable.
+      </p>
       <div className="notice">
-        By uploading, you consent to local OCR and Groq processing of extracted
-        text. Use synthetic medical reports only.
+        By uploading or scanning, you consent to local OCR on our server and
+        Groq processing of the extracted text (the image itself is not sent to
+        Groq). Use synthetic medical reports only.
       </div>
       <Button
         disabled={!files.length || disabled || uploading || !target}
-        onClick={() => void upload()}
+        onClick={() => void upload(files)}
       >
         <UploadCloud size={17} />
         {uploading ? "Uploading…" : "Upload & process"}
@@ -2273,9 +2298,9 @@ function UploadPanel({
       {uploading && <progress aria-label="Upload progress" max={100} value={progress} />}
       <p role="status">{status}</p>
       <div className="upload-steps">
-        <span>01 · Private storage</span>
-        <span>02 · OCR & extraction</span>
-        <span>03 · Your review</span>
+        <span>1 · Upload or scan</span>
+        <span>2 · We read the document</span>
+        <span>3 · You review and confirm</span>
       </div>
     </section>
     </Localize>

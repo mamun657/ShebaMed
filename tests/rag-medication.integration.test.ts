@@ -106,7 +106,7 @@ describe.skipIf(!uri)("authorized medication history", () => {
     expect((await ask("Aceta Extend", "have")).sources).toEqual(aceta.sources);
     groq.mockResolvedValue({
       data: { answer: "This would only be used by a general RAG answer.", citations: [] },
-      usage: { promptTokens: 0, completionTokens: 0 },
+      usage: { promptTokens: 0, completionTokens: 0, cachedTokens: 0, reasoningTokens: 0 },
     });
     expect((await ask("Aceta Extend")).usedModel).toBe(false);
     expect((await ask("Aceta")).sources).toEqual([]);
@@ -121,7 +121,7 @@ describe.skipIf(!uri)("authorized medication history", () => {
         answer: "The patient's confirmed record lists Antazol 0.1%, Kylometazoline HCl USP, and Xylometan as nasal drops.",
         citations: [{ documentId: String(nasalDrops.insertedId), page: 4, quote: nasalQuote }],
       },
-      usage: { promptTokens: 0, completionTokens: 0 },
+      usage: { promptTokens: 0, completionTokens: 0, cachedTokens: 0, reasoningTokens: 0 },
     });
     const nasalCategory = await queryHistory(
       user, patientId, "Does this patient use any nasal drops?", "English",

@@ -51,8 +51,16 @@ for (const fixture of fixtures) {
       deterministic.category !== "NON_MEDICAL" &&
       needsAiExtraction(deterministic, pages)
     ) {
-      const ai = await enrichWithAi(pages, deterministic);
-      console.log(" ai:", JSON.stringify(mergeExtraction(deterministic, ai)));
+      const ai = await enrichWithAi(pages, deterministic, {
+        patientId: "verify-pipeline",
+        documentId: fixture.file,
+      });
+      console.log(
+        " ai:",
+        JSON.stringify(mergeExtraction(deterministic, ai.extraction, pages)),
+        "usage:",
+        JSON.stringify(ai.usage),
+      );
     }
   } catch (error) {
     console.log(

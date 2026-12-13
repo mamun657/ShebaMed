@@ -36,14 +36,14 @@ const lines = [
   "Demozol 500 mg 1+0+1 7 days",
   "Fakecillin 250 mg 1+1+1 5 days",
 ];
-function prescriptionImage(rotate = false, variant = 0) {
+function prescriptionImage(rotate = false, variant = 0, textLines = lines) {
   const canvas = createCanvas(1000, 700);
   const context = canvas.getContext("2d");
   context.fillStyle = "#fff";
   context.fillRect(0, 0, 1000, 700);
   context.fillStyle = "#111";
   context.font = "34px sans-serif";
-  lines.forEach((line, index) => context.fillText(line, 60, 90 + index * 70));
+  textLines.forEach((line, index) => context.fillText(line, 60, 90 + index * 70));
   // A different corner pixel gives each test its own content hash.
   context.fillStyle = `rgb(${variant},0,0)`;
   context.fillRect(0, 0, 2, 2);
@@ -307,10 +307,133 @@ describe.skipIf(!enabled)("Document processing lifecycle", () => {
         confidence: 90,
       },
     ];
-    const result = await enrichWithAi(pages, deterministicExtraction(pages));
-    expect(result.prescription!.medicines.map((m) => m.name)).toEqual([
+    const result = await enrichWithAi(pages, deterministicExtraction(pages), {
+      patientId,
+      documentId: "synthetic-doc",
+    });
+    expect(result.extraction.prescription!.medicines.map((m) => m.name)).toEqual([
       "Demozol",
     ]);
-    expect(result.prescription!.unreadable).toBe(1);
+    expect(result.extraction.prescription!.unreadable).toBe(1);
   });
+
+  it("caches AI extraction per patient across reprocessing", async () => {
+    process.env.GROQ_API_KEY = "synthetic-key";
+    process.env.GROQ_TEXT_MODEL = "synthetic-model";
+    const reply = {
+      title: "Prescription",
+      category: "PRESCRIPTION",
+      reportDate: "2026-10-12",
+      laboratory: null,
+      hospital: "SYNTHETIC TEST CLINIC",
+      observations: [],
+      medications: [],
+      diagnoses: [],
+      prescription: {
+        prescriber: "Dr. Test Physician",
+        medicines: [
+          {
+            name: "Cachemox",
+            strength: "400 mg",
+            frequency: "1+0+1",
+            duration: "7 days",
+          },
+        ],
+      },
+    };
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        choices: [{ message: { content: JSON.stringify(reply) } }],
+        usage: { prompt_tokens: 5, completion_tokens: 5 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const bytes = prescriptionImage(false, 40, [
+      "SYNTHETIC TEST CLINIC",
+      "Dr. Test Physician",
+      "Date: 12/10/2026",
+      "Rx",
+      "Cachemox 400 mg 1+0+1 7 days",
+    ]);
+    const id = String(
+      await storeDocument(bytes, "cached.png", patientId, patientId),
+    );
+    expect(await processNext("test-worker")).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    let done = (await docOf(id))!;
+    expect(done.aiUsage).toMatchObject({ calls: 1, cacheHit: false });
+    expect(done.aiUsage.promptTokens).toBe(5);
+
+    await retryDocument(id, patientId);
+    expect(await processNext("test-worker")).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    done = (await docOf(id))!;
+    expect(done.aiUsage).toMatchObject({ calls: 0, cacheHit: true });
+    expect(done.extracted.prescription?.medicines[0]?.name).toBe("Cachemox");
+
+    const otherPatient = new ObjectId().toHexString();
+    const otherId = String(
+      await storeDocument(bytes, "cached.png", otherPatient, otherPatient),
+    );
+    expect(otherId).not.toBe(id);
+    expect(await processNext("test-worker")).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await docOf(otherId))!.aiUsage).toMatchObject({
+      calls: 1,
+      cacheHit: false,
+    });
+  }, 90000);
+
+  it("fails a truncated PNG without crashing the process", async () => {
+    const truncated = prescriptionImage(false, 41).subarray(0, 3000);
+    const id = String(
+      await storeDocument(truncated, "truncated.png", patientId, patientId),
+    );
+    expect(await processNext("test-worker")).toBe(true);
+    const failed = (await docOf(id))!;
+    expect(failed.status).toBe("FAILED");
+    expect(failed.extractionState).toBe("FAILED");
+    expect(failed.error).toContain("could not be read");
+    const job = (await jobOf(id))!;
+    expect(job.status).toBe("FAILED");
+    expect(await processNext("test-worker")).toBe(false);
+  });
+
+  it("never logs provider error bodies that may contain patient data", async () => {
+    process.env.GROQ_API_KEY = "synthetic-key";
+    process.env.GROQ_TEXT_MODEL = "synthetic-model";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json(
+          {
+            error: {
+              code: "json_validate_failed",
+              failed_generation: "SECRET-PHI-123",
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const pages = [
+      {
+        page: 1,
+        text: "ZZZ-PHI-UNIQUE document\nRx\nCachemox 400 mg 1+0+1",
+        method: "IMAGE_OCR" as const,
+        confidence: 90,
+      },
+    ];
+    await expect(
+      enrichWithAi(pages, deterministicExtraction(pages), {
+        patientId,
+        documentId: "phi-doc",
+      }),
+    ).rejects.toThrow();
+    const logged = errors.mock.calls.flat().join(" ");
+    expect(logged).not.toContain("SECRET-PHI-123");
+    errors.mockRestore();
+  }, 90000);
 });

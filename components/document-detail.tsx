@@ -16,7 +16,12 @@ import { OriginalPreview } from "./original-preview";
 import { Localize } from "@/lib/i18n";
 import { originalFileUrl } from "@/lib/original-file";
 import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
-import { reliableOcrConfidence } from "@/lib/prescription";
+import {
+  medicineLine,
+  parseTiming,
+  reliableOcrConfidence,
+  type FieldConfidence,
+} from "@/lib/prescription";
 
 export type ExtractionView = {
   title: string;
@@ -35,6 +40,7 @@ export type ExtractionView = {
   diagnoses: string[];
   prescription?: {
     prescriber: string | null;
+    advice?: string | null;
     medicines: MedicineView[];
     unreadable: number;
   };
@@ -46,6 +52,20 @@ export type MedicineView = {
   dosage: string | null;
   frequency: string | null;
   duration: string | null;
+  instructions?: string | null;
+  timing?: {
+    morning: string | null;
+    afternoon: string | null;
+    night: string | null;
+  } | null;
+  confidence?: {
+    name?: FieldConfidence | null;
+    strength?: FieldConfidence | null;
+    dosage?: FieldConfidence | null;
+    frequency?: FieldConfidence | null;
+    duration?: FieldConfidence | null;
+    instructions?: FieldConfidence | null;
+  } | null;
   sourceText: string;
   page: number;
   review: "READ_FROM_DOCUMENT" | "NEEDS_REVIEW" | "PATIENT_ENTERED";
@@ -62,7 +82,45 @@ const medicineFields = [
   ["dosage", "Dose"],
   ["frequency", "Frequency"],
   ["duration", "Duration"],
+  ["instructions", "Instructions"],
 ] as const;
+
+const confidenceLabel: Record<FieldConfidence, string> = {
+  HIGH: "High",
+  MEDIUM: "Medium",
+  LOW: "Low",
+};
+
+function ConfidenceChip({ level }: { level?: FieldConfidence | null }) {
+  if (!level) return null;
+  return (
+    <span
+      className={"confidence-chip " + level.toLowerCase()}
+      title="How clearly the text was read. This is not a medical judgement."
+    >
+      {confidenceLabel[level]}
+    </span>
+  );
+}
+
+const provenanceChips = [
+  "Read by OCR",
+  "AI interpreted",
+  "Patient confirmed",
+  "Clinician verified",
+] as const;
+
+function provenanceIndex(verification: string) {
+  if (verification === "OCR_EXTRACTED") return 0;
+  if (verification === "AI_EXTRACTED") return 1;
+  if (verification === "PATIENT_CONFIRMED") return 2;
+  if (
+    verification === "CLINICIAN_VERIFIED" ||
+    verification === "CLINICIAN_AUTHORED"
+  )
+    return 3;
+  return -1;
+}
 
 /** Lowest measured OCR confidence, or null when every page had real text. */
 export function weakestRead(record: DocumentView) {
@@ -116,6 +174,17 @@ export type DocumentView = {
   organizationName?: string;
   uploadedByStaffId?: string;
   uploadedByStaffName?: string;
+  contentHash?: string;
+  processingMs?: number;
+  aiUsage?: {
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    cachedTokens?: number;
+    reasoningTokens?: number;
+    model: string;
+    cacheHit: boolean;
+  } | null;
   pharmacyEncounter?: {
     visitDate?: string;
     patientReportedConcern?: string;
@@ -181,15 +250,7 @@ export function verificationBadgeClass(verification: string) {
   return verification === "UNREVIEWED" ? "" : "warn";
 }
 const medicineSummary = (medicine: MedicineView) =>
-  [
-    medicine.name,
-    medicine.strength,
-    medicine.dosage,
-    medicine.frequency,
-    medicine.duration,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  medicineLine(medicine as Parameters<typeof medicineLine>[0]);
 
 export function statusBadgeClass(status: string) {
   if (status === "COMPLETED") return "good";
@@ -279,6 +340,7 @@ export function DocumentDetail({
       ...values,
       prescription: {
         prescriber: values.prescription?.prescriber ?? null,
+        advice: values.prescription?.advice ?? null,
         unreadable: values.prescription?.unreadable ?? 0,
         medicines,
       },
@@ -486,6 +548,21 @@ export function DocumentDetail({
             </div>
             {tab === "extracted" && (
               <div className="extraction-body">
+                <div className="provenance-row">
+                  {provenanceChips.map((name, index) => (
+                    <span
+                      key={name}
+                      className={
+                        "provenance-chip" +
+                        (index === provenanceIndex(record.verification)
+                          ? " active"
+                          : "")
+                      }
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </div>
                 {!values ? (
                   <p className="muted-line">
                     No extraction is available yet. The worker has not finished
@@ -571,6 +648,14 @@ export function DocumentDetail({
                           </span>
                         </p>
                       )}
+                      {prescription.advice && (
+                        <p className="muted-line">
+                          Advice:{" "}
+                          <span className="medical-value">
+                            {prescription.advice}
+                          </span>
+                        </p>
+                      )}
                       {prescription.medicines.length ? (
                         <ul className="medicine-list">
                           {prescription.medicines.map((medicine, index) => (
@@ -579,6 +664,9 @@ export function DocumentDetail({
                                 <strong className="medical-value">
                                   {medicine.name}
                                 </strong>
+                                <ConfidenceChip
+                                  level={medicine.confidence?.name}
+                                />
                                 <span
                                   className={
                                     "badge " +
@@ -591,7 +679,12 @@ export function DocumentDetail({
                               <dl className="medicine-details">
                                 {medicineFields.slice(1).map(([key, name]) => (
                                   <div key={key}>
-                                    <dt>{name}</dt>
+                                    <dt>
+                                      {name}{" "}
+                                      <ConfidenceChip
+                                        level={medicine.confidence?.[key]}
+                                      />
+                                    </dt>
                                     <dd>
                                       {medicine[key] ? (
                                         <span className="medical-value">
@@ -605,6 +698,27 @@ export function DocumentDetail({
                                     </dd>
                                   </div>
                                 ))}
+                                {medicine.timing && (
+                                  <div>
+                                    <dt>When to take</dt>
+                                    <dd>
+                                      {(
+                                        [
+                                          ["Morning", medicine.timing.morning],
+                                          [
+                                            "Afternoon",
+                                            medicine.timing.afternoon,
+                                          ],
+                                          ["Night", medicine.timing.night],
+                                        ] as const
+                                      ).map(([part, dose]) => (
+                                        <span key={part} className="timing-chip">
+                                          {part} {dose ?? "—"}
+                                        </span>
+                                      ))}
+                                    </dd>
+                                  </div>
+                                )}
                               </dl>
                             </li>
                           ))}
@@ -718,6 +832,39 @@ export function DocumentDetail({
                     <dt>Classification reason</dt>
                     <dd>{record.classificationReason || "Not recorded"}</dd>
                   </div>
+                  {typeof record.processingMs === "number" && (
+                    <div>
+                      <dt>Processing time</dt>
+                      <dd>{(record.processingMs / 1000).toFixed(1)} s</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>OCR engine</dt>
+                    <dd>Tesseract (on our server)</dd>
+                  </div>
+                  <div>
+                    <dt>AI model</dt>
+                    <dd>{record.aiUsage?.model || "Not recorded"}</dd>
+                  </div>
+                  <div>
+                    <dt>AI usage</dt>
+                    <dd>
+                      {record.aiUsage
+                        ? record.aiUsage.cacheHit
+                          ? "Saved result reused — no AI call"
+                          : `${record.aiUsage.calls} call(s) · ${record.aiUsage.promptTokens + record.aiUsage.completionTokens} tokens`
+                        : "Not used"}
+                    </dd>
+                  </div>
+                  {record.contentHash && (
+                    <div>
+                      <dt>Document fingerprint</dt>
+                      <dd>
+                        {record.contentHash.slice(0, 8)}…
+                        {record.contentHash.slice(-4)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
               </div>
             )}
@@ -873,16 +1020,21 @@ export function DocumentDetail({
                             onChange={(event) =>
                               setMedicines(
                                 (values.prescription?.medicines ?? []).map(
-                                  (entry, position) =>
-                                    position === index
-                                      ? {
-                                          ...entry,
-                                          [key]:
-                                            event.target.value ||
-                                            (key === "name" ? "" : null),
-                                          review: "PATIENT_ENTERED" as const,
-                                        }
-                                      : entry,
+                                  (entry, position) => {
+                                    if (position !== index) return entry;
+                                    const edited: MedicineView = {
+                                      ...entry,
+                                      [key]:
+                                        event.target.value ||
+                                        (key === "name" ? "" : null),
+                                      review: "PATIENT_ENTERED" as const,
+                                    };
+                                    if (key === "frequency" || key === "dosage")
+                                      edited.timing =
+                                        parseTiming(edited.frequency ?? "") ??
+                                        parseTiming(edited.dosage ?? "");
+                                    return edited;
+                                  },
                                 ),
                               )
                             }
@@ -951,7 +1103,7 @@ export function DocumentDetail({
                   />
                 </label>
                 <Button disabled={busy}>
-                  <Check size={17} /> Confirm &amp; Save Medical Record
+                  <Check size={17} /> Confirm &amp; save to my records
                 </Button>
               </form>
             )}

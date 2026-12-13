@@ -78,7 +78,7 @@ test("review lists preserve typed and pasted newlines through confirmation and r
   await expect(form).not.toHaveAttribute("data-submitted", "true");
   expect(confirmed).toHaveLength(0);
 
-  await form.getByRole("button", { name: "Confirm & Save Medical Record" }).click();
+  await form.getByRole("button", { name: "Confirm & save to my records" }).click();
   await expect(page.getByText("Saved successfully")).toBeVisible();
   expect(confirmed).toHaveLength(1);
   expect(confirmed[0]).toMatchObject({ medications: medicationLines, diagnoses: diagnosisLines });

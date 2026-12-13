@@ -562,7 +562,7 @@ export async function retrieveEvidence(
     return [
       {
         ...base, page: 1,
-        text: [confirmed.title, confirmed.hospital, confirmed.laboratory, ...(confirmed.diagnoses ?? []), ...(confirmed.medications ?? [])].filter(Boolean).join("\n"),
+        text: [confirmed.title, confirmed.hospital, confirmed.laboratory, ...(confirmed.diagnoses ?? []), ...(medicines ? [] : (confirmed.medications ?? []))].filter(Boolean).join("\n"),
       },
       ...(medicines ? [{ ...base, page: confirmed.prescription.medicines[0].page, text: medicines }] : []),
     ];
@@ -595,6 +595,12 @@ export async function retrieveEvidence(
     })
     .filter((entry) => entry.score > 0)
     .sort((a, b) => b.score - a.score)
+    .filter((entry, index, ranked) => {
+      const key = `${entry.chunk.documentId}:${entry.chunk.page}:${entry.chunk.text.toLowerCase().replace(/\s+/g, "")}`;
+      return ranked.findIndex((other) =>
+        `${other.chunk.documentId}:${other.chunk.page}:${other.chunk.text.toLowerCase().replace(/\s+/g, "")}` === key
+      ) === index;
+    })
     .slice(0, 6)
     .map((entry) => entry.chunk);
   const selectedIds = new Set(

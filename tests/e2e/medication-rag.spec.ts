@@ -39,7 +39,7 @@ test("uploaded medicine correction becomes searchable with its original document
   if (!(await names.count())) await review.getByRole("button", { name: "Add a medicine" }).click();
   await names.first().fill("Aceta Extend");
   await review.getByLabel("Recorded medications (one per line)").fill("Loration 10mg");
-  await review.getByRole("button", { name: "Confirm & Save Medical Record" }).click();
+  await review.getByRole("button", { name: "Confirm & save to my records" }).click();
   await expect(page.getByText("Saved successfully")).toBeVisible();
   await page.reload();
   await expect(review.getByLabel("Recorded medications (one per line)")).toHaveValue("Loration 10mg");
@@ -72,7 +72,7 @@ test("uploaded medicine correction becomes searchable with its original document
   const medicine = page.locator(".review-form").getByLabel("Medicine", { exact: true }).first();
   await expect(medicine).toHaveValue("Aceta Extend");
   await medicine.fill("Aceta Extend Revised");
-  await page.getByRole("button", { name: "Confirm & Save Medical Record" }).click();
+  await page.getByRole("button", { name: "Confirm & save to my records" }).click();
   await expect(page.getByText("Saved successfully")).toBeVisible();
   await page.reload();
   await expect(medicine).toHaveValue("Aceta Extend Revised");

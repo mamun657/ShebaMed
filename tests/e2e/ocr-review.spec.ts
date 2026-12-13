@@ -80,7 +80,7 @@ test("opens the uploaded document, transitions to review, and saves corrections"
   await form.getByRole("button", { name: "Add a medicine" }).click();
   await form.getByLabel("Medicine", { exact: true }).last().fill("Remove this");
   await form.getByRole("button", { name: "Remove", exact: true }).last().click();
-  await form.getByRole("button", { name: "Confirm & Save Medical Record" }).click();
+  await form.getByRole("button", { name: "Confirm & save to my records" }).click();
   await expect(page.getByText("Patient corrected", { exact: true })).toBeVisible();
   expect(saved?.prescription.medicines.map((medicine) => [medicine.name, medicine.strength])).toEqual([["Corrected synthetic medicine", "5 mg"]]);
   expect(uploadCount).toBe(1);

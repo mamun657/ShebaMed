@@ -1,0 +1,134 @@
+{
+  "summary": {
+    "label": "smoke",
+    "processingVersion": "2026-12-03.1",
+    "model": "openai/gpt-oss-20b",
+    "ai": true,
+    "at": "2026-12-13T06:13:39.895Z",
+    "documents": 1,
+    "medicines": {
+      "expected": 3,
+      "found": 3,
+      "strength": 3,
+      "frequency": 3,
+      "duration": 3,
+      "extra": 0,
+      "duplicateStrings": 0
+    },
+    "diagnosis": "1/1",
+    "date": "0/1",
+    "prescriber": "1/1",
+    "observations": "0/0",
+    "aiCalls": 1,
+    "promptTokens": 608,
+    "completionTokens": 1480,
+    "totalTokens": 2088,
+    "costUsd": 0.00049,
+    "meanProcessingMs": 23696
+  },
+  "results": [
+    {
+      "case": "printed-clear",
+      "bytes": 140363,
+      "duplicateUploadReusedId": true,
+      "jobsForDocument": 1,
+      "processingMs": 23696,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        93
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1480,
+      "totalTokens": 2088,
+      "costUsd": 0.00049,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "wallMs": 24954
+    },
+    {
+      "case": "empty-file",
+      "bytes": 0,
+      "rejected": true,
+      "error": "The uploaded file is empty",
+      "wallMs": 0,
+      "expectedRejection": true
+    }
+  ]
+}

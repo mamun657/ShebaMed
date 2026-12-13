@@ -212,8 +212,19 @@ export type ParsedReport = {
   diagnoses: string[];
 };
 
-const datePattern =
-  /\b(\d{4}-\d{2}-\d{2})\b|\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/;
+export const monthNames: Record<string, number> = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+  apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+  aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10,
+  october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
+const monthNamePattern = Object.keys(monthNames).join("|");
+const datePattern = new RegExp(
+  `\\b(\\d{4}-\\d{2}-\\d{2})\\b|\\b(\\d{1,2})[\\/\\-.](\\d{1,2})[\\/\\-.](\\d{4})\\b` +
+    `|\\b(\\d{1,2})[\\/\\-.\\s](${monthNamePattern})\\.?[\\/\\-.\\s,]+(\\d{4})\\b` +
+    `|\\b(${monthNamePattern})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(\\d{4})\\b`,
+  "i",
+);
 
 export function normalizeDate(value: string): string | null {
   value = value.replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6));
@@ -223,9 +234,60 @@ export function normalizeDate(value: string): string | null {
     return isReportDate(candidate) ? candidate : null;
   }
   const parts = value.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/);
-  if (!parts) return null;
-  const candidate = `${parts[3]}-${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}`;
+  if (parts) {
+    const candidate = `${parts[3]}-${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}`;
+    return isReportDate(candidate) ? candidate : null;
+  }
+  const named = value.match(
+    new RegExp(
+      `\\b(\\d{1,2})[\\/\\-.\\s](${monthNamePattern})\\.?[\\/\\-.\\s,]+(\\d{4})\\b` +
+        `|\\b(${monthNamePattern})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s*,?\\s*(\\d{4})\\b`,
+      "i",
+    ),
+  );
+  if (!named) return null;
+  const [day, month, year] = named[2]
+    ? [named[1], named[2], named[3]]
+    : [named[5], named[4], named[6]];
+  const monthNumber = monthNames[month.toLowerCase()];
+  if (!monthNumber) return null;
+  const candidate = `${year}-${String(monthNumber).padStart(2, "0")}-${day.padStart(2, "0")}`;
   return isReportDate(candidate) ? candidate : null;
+}
+
+/**
+ * True when some single text line contains the year, the day (with or without
+ * a leading zero) and the month as a number or English name/abbreviation —
+ * the evidence needed to trust an AI-returned reportDate.
+ */
+export function dateGrounded(
+  iso: string | null,
+  pages: { text: string }[],
+): boolean {
+  if (!iso || !isReportDate(iso)) return false;
+  const [year, month, day] = iso.split("-").map(Number);
+  const monthPattern = new RegExp(
+    `\\b(${Object.entries(monthNames)
+      .filter(([, number]) => number === month)
+      .map(([name]) => name)
+      .join("|")})\\b`,
+    "i",
+  );
+  const dayPattern = new RegExp(`\\b0?${day}\\b`);
+  const monthNumberPattern = new RegExp(`\\b0?${month}\\b`);
+  for (const page of pages)
+    for (const rawLine of page.text.split(/\r?\n/)) {
+      const line = rawLine.replace(/[০-৯]/g, (digit) =>
+        String(digit.charCodeAt(0) - 0x09e6),
+      );
+      if (
+        line.includes(String(year)) &&
+        dayPattern.test(line) &&
+        (monthPattern.test(line) || monthNumberPattern.test(line))
+      )
+        return true;
+    }
+  return false;
 }
 
 export function findReportDate(text: string): string | null {

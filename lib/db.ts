@@ -125,6 +125,7 @@ const collections = [
   "storage_usage",
   "worker_heartbeats",
   "ai_usage_metrics",
+  "extraction_cache",
   "medication_plans",
   "medication_dose_events",
   "medication_reminder_preferences",
@@ -208,6 +209,10 @@ export async function setup() {
     .createIndex({ cacheKey: 1 }, { unique: true, sparse: true });
   await d
     .collection("ai_usage_metrics")
+    .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  await d.collection("extraction_cache").createIndex({ key: 1 }, { unique: true });
+  await d
+    .collection("extraction_cache")
     .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
   await d
     .collection("worker_heartbeats")

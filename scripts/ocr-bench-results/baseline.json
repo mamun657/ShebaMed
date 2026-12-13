@@ -1,0 +1,1422 @@
+{
+  "summary": {
+    "label": "baseline",
+    "processingVersion": "2026-12-03.1",
+    "model": "openai/gpt-oss-20b",
+    "ai": true,
+    "at": "2026-12-13T06:28:54.178Z",
+    "documents": 15,
+    "medicines": {
+      "expected": 43,
+      "found": 33,
+      "strength": 33,
+      "frequency": 31,
+      "duration": 33,
+      "extra": 0,
+      "duplicateStrings": 0
+    },
+    "diagnosis": "12/14",
+    "date": "1/15",
+    "prescriber": "12/14",
+    "observations": "4/4",
+    "aiCalls": 15,
+    "promptTokens": 9010,
+    "completionTokens": 21630,
+    "totalTokens": 30640,
+    "costUsd": 0.007164,
+    "meanProcessingMs": 30364
+  },
+  "results": [
+    {
+      "case": "printed-clear",
+      "bytes": 140363,
+      "duplicateUploadReusedId": true,
+      "jobsForDocument": 1,
+      "processingMs": 24136,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        93
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1245,
+      "totalTokens": 1853,
+      "costUsd": 0.000419,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg 1+0+1 (before meal) 14 days\n3. Tab. Fexo 120 mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 25691
+    },
+    {
+      "case": "printed-photo-shadow",
+      "bytes": 628180,
+      "processingMs": 27124,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        88
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1285,
+      "totalTokens": 1893,
+      "costUsd": 0.000431,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCps (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg  1+0+1 (before meal) 14 days\n3. Tab. Fexo 120 mg 0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 28555
+    },
+    {
+      "case": "printed-blurry",
+      "bytes": 27740,
+      "processingMs": 69605,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        46
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 594,
+      "completionTokens": 2432,
+      "totalTokens": 3026,
+      "costUsd": 0.000774,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 0,
+        "strengthCorrect": 0,
+        "frequencyCorrect": 0,
+        "durationCorrect": 0,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": false,
+        "dateCorrect": false,
+        "prescriberCorrect": false,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Seclo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Fexo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [],
+      "medications": [],
+      "unreadable": 3,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nOr Fatara Ratvran MBBS FCPS Madore) Date 0) Now 2008\nBMOC Rag No A GOO00 (wy thete |\n\nPatent Syniatc Tost Patient Age M Sen F\nOnagrons Acute Pharyngtn\n\nRx\n\n170 Napa S00 mg 10141 (afer mas) 5S dan\n2Cw Seco 20mg  1+0+1 eles mast) MM dan\n200 Fao 10mg 00+ Toe\n\nAdvis Derk plenty of warm water Review afer 7 days\nLe Pam he rt pe — Ne. Ama —— we\n",
+      "wallMs": 70489
+    },
+    {
+      "case": "printed-rotated-90",
+      "bytes": 179218,
+      "processingMs": 76523,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        91
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 607,
+      "completionTokens": 1458,
+      "totalTokens": 2065,
+      "costUsd": 0.000483,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg 1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg 1+0+1 (before meal) 14 days\n3. Tab. Fexo 120mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 77510
+    },
+    {
+      "case": "printed-skewed-6deg",
+      "bytes": 277899,
+      "processingMs": 27029,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        87
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 607,
+      "completionTokens": 1510,
+      "totalTokens": 2117,
+      "costUsd": 0.000499,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo20mg",
+          "strength": null,
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg 1+1+1 (after meal) 5 days\n2. Cap. Seclo20mg  1+0+1 (before meal) 14 days\n3. Tab. Fexo 120mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 28051
+    },
+    {
+      "case": "printed-low-res",
+      "bytes": 24021,
+      "processingMs": 24690,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        88
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 606,
+      "completionTokens": 2150,
+      "totalTokens": 2756,
+      "costUsd": 0.00069,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap.Seclo20mg",
+          "strength": null,
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2.Cap.Seclo20mg  1+0+1 (before meal) 14 days\n3. Tab. Fexo 120mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 25500
+    },
+    {
+      "case": "camera-exif-orientation-6",
+      "bytes": 109776,
+      "processingMs": 26709,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        93
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1480,
+      "totalTokens": 2088,
+      "costUsd": 0.00049,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg 1+0+1 (before meal) 14 days\n3. Tab. Fexo 120 mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 27568
+    },
+    {
+      "case": "handwriting-style",
+      "bytes": 129379,
+      "processingMs": 19257,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        84
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 560,
+      "completionTokens": 1356,
+      "totalTokens": 1916,
+      "costUsd": 0.000449,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab Napa",
+          "strength": "500 mg",
+          "dosage": "+141",
+          "frequency": null,
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap Seclo",
+          "strength": "20 mg",
+          "dosage": "14041",
+          "frequency": null,
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 1,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": false,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": false,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\nTab Napa 500 mg +141 x 5 days\nCap Seclo 20 mg 14041 x14 days\nTab Fexo 120 mg 0+0+1 x 7 days\n",
+      "wallMs": 20093
+    },
+    {
+      "case": "table-4-medicines",
+      "bytes": 122216,
+      "processingMs": 9346,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "LAB_REPORT",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        94
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 517,
+      "completionTokens": 665,
+      "totalTokens": 1182,
+      "costUsd": 0.000238,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [],
+      "score": {
+        "medicinesExpected": 4,
+        "medicinesFound": 0,
+        "strengthCorrect": 0,
+        "frequencyCorrect": 0,
+        "durationCorrect": 0,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Seclo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Fexo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Monas",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\n\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\n\nPatient: Synthetic Test Patient Age: 34 Sex: F\n\nDiagnosis: Acute Pharyngitis\n",
+      "wallMs": 10112
+    },
+    {
+      "case": "bangla-english",
+      "bytes": 139010,
+      "processingMs": 31824,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "LAB_REPORT",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        65
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 601,
+      "completionTokens": 920,
+      "totalTokens": 1521,
+      "costUsd": 0.000321,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 0,
+        "strengthCorrect": 0,
+        "frequencyCorrect": 0,
+        "durationCorrect": 0,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": false,
+        "dateCorrect": false,
+        "prescriberCorrect": false,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Seclo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          },
+          {
+            "name": "Fexo",
+            "found": false,
+            "strength": false,
+            "frequency": false,
+            "duration": false
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [],
+      "medications": [],
+      "unreadable": 3,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nCRY Rf: ret 5 8 GF\n1. Tab. Napa 500 mg $+5+5 YRIFI NE ¢ Ax\n2.Cap.Seclo20 mg S+0+% YRANAI WC 38 Aw\n3.Tab. Fexo 120 mg o+o+% afi\nNRT: ARF NN AN FIER | A = AF (M4 FE\n",
+      "wallMs": 32604
+    },
+    {
+      "case": "pdf-text-3-pages-blank-last",
+      "bytes": 2059,
+      "processingMs": 18404,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 3,
+      "methods": [
+        "SELECTABLE_TEXT",
+        "SELECTABLE_TEXT",
+        "OCR"
+      ],
+      "ocrConfidence": [
+        null,
+        null,
+        0
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 714,
+      "completionTokens": 1566,
+      "totalTokens": 2280,
+      "costUsd": 0.000523,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 2,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 2,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 2,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) | Hotline 0000-000000 (synthetic)\nDate: 03 Nov 2026\nPatient: Synthetic Test Patient Age: 34 Sex: F\nChief complaints: sore throat, fever for 3 days\nDiagnosis: Acute Pharyngitis\nThis is a synthetic document generated for software testing only. Not valid as a prescription.\nPage 1 of 3\n[p2] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) | Hotline 0000-000000 (synthetic)\nRx\n1. Tab. Napa 500 mg   1+1+1   (after meal)   5 days\n2. Cap. Seclo 20 mg   1+0+1   (before meal)   14 days\n3. Tab. Fexo 120 mg   0+0+1   7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nThis is a synthetic document generated for software testing only. Not valid as a prescription.\nPage 2 of 3\n[p3] ",
+      "wallMs": 19159
+    },
+    {
+      "case": "pdf-scanned-2-pages-blank-last",
+      "bytes": 77484,
+      "processingMs": 35300,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 2,
+      "methods": [
+        "OCR",
+        "OCR"
+      ],
+      "ocrConfidence": [
+        88,
+        0
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 613,
+      "completionTokens": 1315,
+      "totalTokens": 1928,
+      "costUsd": 0.00044,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap.Seclo",
+          "strength": "20mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg 1+1+1 (after meal) 5 days\n2.Cap.Seclo20mg  1+0+1 (before meal) 14 days\n3. Tab. Fexo 120mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n\n[p2] ",
+      "wallMs": 36068
+    },
+    {
+      "case": "lab-report-cbc",
+      "bytes": 88372,
+      "processingMs": 16803,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "LAB_REPORT",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        87
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 551,
+      "completionTokens": 1043,
+      "totalTokens": 1594,
+      "costUsd": 0.000354,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [],
+      "score": {
+        "medicinesExpected": 0,
+        "medicinesFound": 0,
+        "strengthCorrect": 0,
+        "frequencyCorrect": 0,
+        "durationCorrect": 0,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": null,
+        "dateCorrect": true,
+        "prescriberCorrect": null,
+        "observationsExpected": 4,
+        "observationsCorrect": 4,
+        "perMedicine": []
+      },
+      "reportDate": "2026-10-20",
+      "diagnoses": [],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Synthetic Diagnostic Laboratory\n\nComplete Blood Count (CBC) Report date: 2026-10-20\n\nPatient: Synthetic Test Patient\n\nTest Result Unit Reference range\nHemoglobin 13.2 g/dL 12.0-155\n\nWBC Count 7.8 x10°9/L 40-110\n\nPlatelet Count 250 x10°9/L 150 - 450\n\nESR 18 mm/hr 0-20\n",
+      "wallMs": 17647
+    },
+    {
+      "case": "same-file-other-patient",
+      "bytes": 140363,
+      "processingMs": 23987,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        93
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1521,
+      "totalTokens": 2129,
+      "costUsd": 0.000502,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg 1+0+1 (before meal) 14 days\n3. Tab. Fexo 120 mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 24779
+    },
+    {
+      "case": "reprocess-unchanged",
+      "bytes": 140363,
+      "processingMs": 24730,
+      "status": "NEEDS_REVIEW",
+      "error": null,
+      "extractionWarning": null,
+      "category": "PRESCRIPTION",
+      "verification": "AI_EXTRACTED",
+      "pages": 1,
+      "methods": [
+        "IMAGE_OCR"
+      ],
+      "ocrConfidence": [
+        93
+      ],
+      "aiCalls": 1,
+      "aiCallsFailed": 0,
+      "promptTokens": 608,
+      "completionTokens": 1684,
+      "totalTokens": 2292,
+      "costUsd": 0.000551,
+      "model": "openai/gpt-oss-20b",
+      "aiUsageOnDocument": null,
+      "medicines": [
+        {
+          "name": "Tab. Napa",
+          "strength": "500 mg",
+          "dosage": "1+1+1",
+          "frequency": "(after meal)",
+          "duration": "5 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Cap. Seclo",
+          "strength": "20 mg",
+          "dosage": "1+0+1",
+          "frequency": "(before meal)",
+          "duration": "14 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        },
+        {
+          "name": "Tab. Fexo",
+          "strength": "120 mg",
+          "dosage": "0+0+1",
+          "frequency": null,
+          "duration": "7 days",
+          "page": 1,
+          "review": "READ_FROM_DOCUMENT"
+        }
+      ],
+      "score": {
+        "medicinesExpected": 3,
+        "medicinesFound": 3,
+        "strengthCorrect": 3,
+        "frequencyCorrect": 3,
+        "durationCorrect": 3,
+        "extraMedicines": 0,
+        "extraMedicineNames": [],
+        "duplicateMedicationStrings": 0,
+        "diagnosisCorrect": true,
+        "dateCorrect": false,
+        "prescriberCorrect": true,
+        "observationsExpected": 0,
+        "observationsCorrect": 0,
+        "perMedicine": [
+          {
+            "name": "Napa",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Seclo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          },
+          {
+            "name": "Fexo",
+            "found": true,
+            "strength": true,
+            "frequency": true,
+            "duration": true
+          }
+        ]
+      },
+      "reportDate": null,
+      "diagnoses": [
+        "Acute Pharyngitis"
+      ],
+      "medications": [],
+      "unreadable": 0,
+      "ocrText": "[p1] Green Life Medical Centre (Synthetic)\nDr. Farhana Rahman, MBBS, FCPS (Medicine) Date: 03 Nov 2026\nBMDC Reg. No: A-00000 (synthetic)\nPatient: Synthetic Test Patient Age: 34 Sex: F\nDiagnosis: Acute Pharyngitis\nRx\n1. Tab. Napa 500 mg  1+1+1 (after meal) 5 days\n2. Cap. Seclo 20 mg 1+0+1 (before meal) 14 days\n3. Tab. Fexo 120 mg  0+0+1 7 days\nAdvice: Drink plenty of warm water. Review after 7 days.\nSynthetic document generated for software testing only.\n",
+      "wallMs": 25055
+    },
+    {
+      "case": "empty-file",
+      "bytes": 0,
+      "rejected": true,
+      "error": "The uploaded file is empty",
+      "wallMs": 0,
+      "expectedRejection": true
+    },
+    {
+      "case": "random-bytes",
+      "bytes": 4096,
+      "rejected": true,
+      "error": "Only actual PDF, PNG, JPG and WEBP files are supported",
+      "wallMs": 2,
+      "expectedRejection": true
+    }
+  ]
+}
