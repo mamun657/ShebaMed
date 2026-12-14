@@ -353,8 +353,12 @@ export function AuthForm({
                     {role === "DOCTOR" && (
                       <Fragment key="DOCTOR">
                         <label>
-                          Professional registration number
+                          BMDC registration number
                           <input name="registrationNumber" required />
+                          <small className="muted-line">
+                            Your number will be checked manually by an
+                            administrator before you can consult patients.
+                          </small>
                         </label>
                         <label>
                           Specialization

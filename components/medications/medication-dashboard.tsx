@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -19,10 +19,10 @@ import type {
   ReminderSettingsView,
   StoredMedicine,
 } from "@/lib/medadhere";
-import { isValidDate } from "@/lib/medadhere";
+import { allWeekdays, isValidDate } from "@/lib/medadhere";
 import { AdherenceChart } from "./adherence-chart";
 import { describeFailure, requestKey, type LoadFailure } from "./medadhere-format";
-import { AddMedicineForm } from "./add-medicine-form";
+import { AddMedicineForm, medicineToInput } from "./add-medicine-form";
 import { MyMedicines } from "./my-medicines";
 import { announceNotificationsChanged } from "./notification-center";
 import { ReminderStatus } from "./reminder-status";
@@ -54,7 +54,21 @@ interface Confirmation {
 interface MedicineFormState {
   plan?: MedicationPlanView;
   medicine?: StoredMedicine;
+  prefill?: StoredMedicine;
+  planName?: string;
+  notice?: string;
   key: string;
+}
+
+// "N days|weeks|months" → number of days, else null.
+function prescribedDurationDays(duration?: string) {
+  const match = /^(\d{1,3})\s*(day|days|week|weeks|month|months)$/i.exec(
+    (duration ?? "").trim(),
+  );
+  if (!match) return null;
+  const unit = match[2].toLowerCase();
+  const amount = Number(match[1]);
+  return amount * (unit.startsWith("week") ? 7 : unit.startsWith("month") ? 30 : 1);
 }
 
 export function MedicationsModule() {
@@ -65,6 +79,7 @@ export function MedicationsModule() {
   const linkedDate = searchParams.get("date");
   const linkedDose = searchParams.get("dose");
   const linkedSettings = searchParams.get("settings") === "reminders";
+  const linkedRx = searchParams.get("fromPrescription");
   const [tab, setTab] = useState<TabId>(linked?.tab ?? "today");
   const [revision, setRevision] = useState(0);
   const [date, setDate] = useState<string | null>(linkedDate && isValidDate(linkedDate) ? linkedDate : null);
@@ -84,10 +99,65 @@ export function MedicationsModule() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [adherenceDays, setAdherenceDays] = useState<7 | 30>(7);
   const [adherenceData, setAdherenceData] = useState<AdherenceView | null>(null);
+  const [rxFlow, setRxFlow] = useState<{
+    number: string;
+    meds: StoredMedicine[];
+    index: number;
+    plan: MedicationPlanView | null;
+  } | null>(null);
+  const rxHandled = useRef<string | null>(null);
   const [history, setHistory] = useState<DoseView[]>([]);
   const [historyFailure, setHistoryFailure] = useState<LoadFailure | null>(null);
 
   const refresh = useCallback(() => setRevision((value) => value + 1), [setRevision]);
+
+  useEffect(() => {
+    if (!linkedRx || rxHandled.current === linkedRx) return;
+    rxHandled.current = linkedRx;
+    void (async () => {
+      try {
+        const result = await api(`prescriptions/${linkedRx}`);
+        const rx = result.prescription;
+        if (!rx?.documentId) return;
+        const meds: StoredMedicine[] = (rx.medicines ?? []).map(
+          (m: Record<string, string | number | null>, index: number) => ({
+            id: "",
+            name: String(m.name ?? ""),
+            strength: String(m.strength ?? ""),
+            dosage: String(m.dose ?? ""),
+            route: String(m.route ?? ""),
+            frequency: String(m.frequency ?? ""),
+            times: [],
+            weekdays: [...allWeekdays],
+            durationDays: prescribedDurationDays(m.duration as string),
+            startDate: null,
+            endDate: null,
+            instructions: String(m.instructions ?? ""),
+            asNeeded: false,
+            sourceDocumentId: String(rx.documentId),
+            sourceMedicineIndex: index,
+            sourcePage: null,
+            sourceText: null,
+            verification: "CLINICIAN_AUTHORED",
+          }),
+        );
+        if (!meds.length) return;
+        setTab("medicines");
+        setRxFlow({ number: rx.prescriptionNumber, meds, index: 0, plan: null });
+        setForm({
+          prefill: meds[0],
+          planName: `Prescription ${rx.prescriptionNumber}`,
+          notice:
+            meds.length > 1
+              ? `Check every medicine and choose your reminder times before saving. Nothing is marked as taken. (Medicine 1 of ${meds.length})`
+              : "Check every medicine and choose your reminder times before saving. Nothing is marked as taken.",
+          key: requestKey(),
+        });
+      } catch {
+        pushToast("Could not open the prescription.");
+      }
+    })();
+  }, [linkedRx, pushToast]);
 
   useEffect(() => {
     const target = tabFrom(searchParams.get("tab"));
@@ -209,6 +279,41 @@ export function MedicationsModule() {
   async function submitMedicine(payload: PlanInput) {
     if (!form) return;
     const { plan, key } = form;
+    if (form.prefill && rxFlow) {
+      setSaving(true);
+      try {
+        const merged = rxFlow.plan
+          ? {
+              ...payload,
+              medicines: [
+                ...rxFlow.plan.medicines.map(medicineToInput),
+                ...payload.medicines,
+              ],
+            }
+          : payload;
+        const result = rxFlow.plan
+          ? await api(`medadhere/plans/${rxFlow.plan.id}`, "PUT", merged)
+          : await api("medadhere/plans", "POST", merged, undefined, { "Idempotency-Key": key });
+        const next = rxFlow.index + 1;
+        if (next < rxFlow.meds.length) {
+          setRxFlow({ ...rxFlow, index: next, plan: result.plan });
+          setForm({
+            prefill: rxFlow.meds[next],
+            planName: form.planName,
+            notice: `Check every medicine and choose your reminder times before saving. Nothing is marked as taken. (Medicine ${next + 1} of ${rxFlow.meds.length})`,
+            key: requestKey(),
+          });
+        } else {
+          setRxFlow(null);
+          setForm(null);
+        }
+        refresh();
+      } catch (e) {
+        pushToast((e as Error).message);
+      }
+      setSaving(false);
+      return;
+    }
     const save = async () => {
       setSaving(true);
       const ok = plan
@@ -376,6 +481,9 @@ export function MedicationsModule() {
               timezone={timezone}
               plan={form.plan}
               medicine={form.medicine}
+              prefill={form.prefill}
+              planName={form.planName}
+              notice={form.notice}
               prescriptions={prescriptions}
               saving={saving}
               onSubmit={(payload) => void submitMedicine(payload)}

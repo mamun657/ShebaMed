@@ -77,6 +77,24 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
         { _id: new ObjectId(dr.id) },
         { $set: { professionalStatus: "APPROVED" } },
       );
+    // Doctor Access now also requires a manually BMDC-verified registration
+    await d.collection("doctor_profiles").updateOne(
+      { userId: dr.id },
+      {
+        $set: {
+          bmdcVerification: {
+            status: "VERIFIED",
+            registrationNumber: "DEMO",
+            method: "MANUAL_BMDC_ONLINE_REGISTER",
+            reference: "test",
+            reason: null,
+            decidedAt: new Date(),
+            decidedBy: "test-admin",
+            automated: false,
+          },
+        },
+      },
+    );
     const patient = (await d
         .collection("users")
         .findOne({ _id: new ObjectId(p.id) }))!,

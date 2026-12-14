@@ -1,0 +1,36 @@
+# Self-hosted LiveKit SFU for ShebaMed telemedicine (Apache-2.0, no paid service).
+# Runs on its own Linux VM, separate from the Next.js app. See docs/telemedicine.md.
+#
+#   cp livekit.production.yaml livekit.yaml   # then fill in domains (no secrets in this file)
+#   export LIVEKIT_KEYS="<api-key>: <api-secret>"   # keep in the host's secret store, never in Git
+#   docker compose up -d
+#
+# host networking is required: WebRTC media uses a large UDP port range.
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS:?set LIVEKIT_KEYS="<api-key>: <api-secret>"}
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # TLS termination for the signalling endpoint: wss://rtc.example.com -> 127.0.0.1:7880
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+
+volumes:
+  caddy_data:

@@ -4,6 +4,14 @@ Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, priv
 
 Development: `npm run dev:all` starts the server and the worker together, or `npm run dev` and `npm run worker` in separate terminals. Production: `npm run build`, `npm start` and a supervised `npm run worker`. Use HTTPS and set NEXT_PUBLIC_APP_URL to the exact origin; mismatches are rejected as CSRF attempts. Never put database or AI keys in NEXT_PUBLIC variables.
 
+## Production environment and services
+
+Use the names and descriptions in `.env.example` as the environment-variable reference, but inject real values through the hosting provider's secret manager rather than deploying `.env.local`. At minimum, configure `MONGODB_URI` and `MONGODB_DB_NAME` for the production replica set, a unique random `AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL` with the exact HTTPS origin. Configure `GROQ_API_KEY` server-side for AI and extraction. If push reminders are enabled, provide the VAPID public key, private key and subject; the private key must remain server-side.
+
+Keep `TELEMEDICINE_ENABLED=false` until a separate production LiveKit service is deployed and reachable over WSS. Configure `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the app's server environment; `LIVEKIT_WEBHOOK_SECRET` is optional. The local binary and credentials under `.tools/livekit/` are development-only and are not part of the production app deployment. See [telemedicine.md](./telemedicine.md) for the external LiveKit deployment and compliance blockers.
+
+Patient documents are persisted in MongoDB GridFS, not the web process's local disk. The web process must be paired with the supervised worker described below so uploaded documents progress beyond `UPLOADED`.
+
 ## DNS resolution for Atlas SRV URIs
 
 A `mongodb+srv://` URI is resolved through DNS SRV and TXT lookups. On networks where the local resolver refuses or filters those queries, the connection fails with `querySrv ECONNREFUSED` even though the credentials and cluster are correct.

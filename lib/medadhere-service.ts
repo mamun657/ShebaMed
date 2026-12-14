@@ -116,11 +116,17 @@ async function resolveMedicines(
     let sourceText: string | null = null;
     let verification: MedicineVerification = "PATIENT_ENTERED";
     if (medicine.sourceDocumentId && medicine.sourceMedicineIndex !== null) {
-      const source = documents.get(medicine.sourceDocumentId)?.confirmed?.prescription?.medicines?.[medicine.sourceMedicineIndex];
+      const doc = documents.get(medicine.sourceDocumentId);
+      const issued = doc?.documentSource === "TELEMEDICINE_PRESCRIPTION";
+      const source = issued
+        ? (doc?.issuedPrescription?.medicines?.[medicine.sourceMedicineIndex] as Record<string, unknown> | undefined)
+        : doc?.confirmed?.prescription?.medicines?.[medicine.sourceMedicineIndex];
       if (!source) throw new AppError(400, "This prescription medicine was not found.");
-      sourcePage = Number(source.page) || null;
-      sourceText = typeof source.sourceText === "string" ? source.sourceText : null;
-      const review = medicineVerificationStates.find((state) => state === source.review) ?? "NEEDS_REVIEW";
+      sourcePage = issued ? null : Number(source.page) || null;
+      sourceText = !issued && typeof source.sourceText === "string" ? source.sourceText : null;
+      const review = issued
+        ? "CLINICIAN_AUTHORED"
+        : medicineVerificationStates.find((state) => state === source.review) ?? "NEEDS_REVIEW";
       const unchanged =
         String(source.name ?? "").trim().toLowerCase() === medicine.name.toLowerCase() &&
         (source.strength ?? "") === medicine.strength;
@@ -628,9 +634,16 @@ export async function eligiblePrescriptions(d: Db, patientId: string): Promise<P
       status: "COMPLETED",
       deletedAt: { $exists: false },
       verification: { $in: ["PATIENT_CONFIRMED", "CLINICIAN_VERIFIED", "CLINICIAN_AUTHORED"] },
-      "confirmed.prescription.medicines.0": { $exists: true },
+      $or: [
+        { "confirmed.prescription.medicines.0": { $exists: true } },
+        {
+          documentSource: "TELEMEDICINE_PRESCRIPTION",
+          "issuedPrescription.status": "ISSUED",
+          "issuedPrescription.medicines.0": { $exists: true },
+        },
+      ],
     })
-    .project({ title: 1, filename: 1, reportDate: 1, verification: 1, pageCount: 1, confirmed: 1, patientId: 1, status: 1 })
+    .project({ title: 1, filename: 1, reportDate: 1, verification: 1, pageCount: 1, confirmed: 1, issuedPrescription: 1, documentSource: 1, patientId: 1, status: 1 })
     .sort({ reportDate: -1, _id: -1 })
     .limit(50)
     .toArray();
@@ -648,27 +661,35 @@ export async function eligiblePrescriptions(d: Db, patientId: string): Promise<P
       if (medicine.sourceDocumentId) added.set(`${medicine.sourceDocumentId}:${medicine.sourceMedicineIndex}`, String(plan._id));
   return docs
     .filter((doc) => isPrescriptionEligible(doc, patientId))
-    .map((doc) => ({
-      id: String(doc._id),
-      title: doc.title || doc.confirmed?.title || doc.filename || "",
-      filename: doc.filename ?? "",
-      reportDate: doc.reportDate ?? doc.confirmed?.reportDate ?? null,
-      verification: doc.verification,
-      prescriber: doc.confirmed.prescription.prescriber ?? null,
-      pageCount: doc.pageCount || 1,
-      medicines: (doc.confirmed.prescription.medicines as Document[]).map((medicine, index) => ({
-        index,
-        name: medicine.name,
-        strength: medicine.strength ?? null,
-        dosage: medicine.dosage ?? null,
-        frequency: medicine.frequency ?? null,
-        duration: medicine.duration ?? null,
-        page: medicine.page,
-        sourceText: medicine.sourceText ?? "",
-        review: medicine.review,
-        addedToPlanId: added.get(`${doc._id}:${index}`) ?? null,
-      })),
-    }));
+    .map((doc) => {
+      const issued = doc.documentSource === "TELEMEDICINE_PRESCRIPTION";
+      const sourceMedicines = issued
+        ? (doc.issuedPrescription.medicines as Document[])
+        : (doc.confirmed.prescription.medicines as Document[]);
+      return {
+        id: String(doc._id),
+        title: doc.title || doc.confirmed?.title || doc.filename || "",
+        filename: doc.filename ?? "",
+        reportDate: doc.reportDate ?? doc.confirmed?.reportDate ?? null,
+        verification: doc.verification,
+        prescriber: issued
+          ? ((doc.issuedPrescription.doctorSnapshot?.name as string) ?? null)
+          : (doc.confirmed.prescription.prescriber ?? null),
+        pageCount: doc.pageCount || 1,
+        medicines: sourceMedicines.map((medicine, index) => ({
+          index,
+          name: medicine.name,
+          strength: medicine.strength ?? null,
+          dosage: (issued ? medicine.dose : medicine.dosage) ?? null,
+          frequency: medicine.frequency ?? null,
+          duration: medicine.duration ?? null,
+          page: issued ? null : medicine.page,
+          sourceText: issued ? "" : (medicine.sourceText ?? ""),
+          review: issued ? "CLINICIAN_AUTHORED" : medicine.review,
+          addedToPlanId: added.get(`${doc._id}:${index}`) ?? null,
+        })),
+      };
+    });
 }
 
 export async function workerOnline(d: Db, now = new Date()) {

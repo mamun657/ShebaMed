@@ -5,6 +5,8 @@ const config = [
   {
     ignores: [
       ".next/**",
+      ".next-e2e/**",
+      ".tools/**",
       "node_modules/**",
       "playwright-report/**",
       "test-results/**",

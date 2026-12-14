@@ -22,7 +22,10 @@ export function workspacePlan(role: string, route: string, patientId: string) {
     (provider && !!patientId && !accessPage && (!encounter || role === "pharmacy"))
   );
   return {
-    profile: section === "profile" || (role === "pharmacy" && section === "dashboard"),
+    profile:
+      section === "profile" ||
+      (role === "pharmacy" && section === "dashboard") ||
+      (role === "doctor" && ["appointments", "consultations"].includes(section)),
     access,
     records,
     detail,

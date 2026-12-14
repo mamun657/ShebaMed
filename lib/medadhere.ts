@@ -14,7 +14,7 @@ export const maxSnoozes = 3;
 export const missedAfterMinutes = 120;
 export const defaultTimezone = "Asia/Dhaka";
 export const allWeekdays = [0, 1, 2, 3, 4, 5, 6];
-export const medicineVerificationStates = ["READ_FROM_DOCUMENT", "NEEDS_REVIEW", "PATIENT_ENTERED"] as const;
+export const medicineVerificationStates = ["READ_FROM_DOCUMENT", "NEEDS_REVIEW", "PATIENT_ENTERED", "CLINICIAN_AUTHORED"] as const;
 export type MedicineVerification = (typeof medicineVerificationStates)[number];
 export const eligiblePrescriptionVerification = [
   "PATIENT_CONFIRMED",
@@ -422,7 +422,9 @@ export interface PrescriptionDocumentLike {
   status?: unknown;
   verification?: unknown;
   deletedAt?: unknown;
+  documentSource?: unknown;
   confirmed?: { prescription?: { medicines?: unknown[] } | null } | null;
+  issuedPrescription?: { status?: unknown; medicines?: unknown[] } | null;
 }
 
 export function isPrescriptionEligible(doc: PrescriptionDocumentLike | null | undefined, patientId: string) {
@@ -432,8 +434,12 @@ export function isPrescriptionEligible(doc: PrescriptionDocumentLike | null | un
     doc.status === "COMPLETED" &&
     !doc.deletedAt &&
     eligiblePrescriptionVerification.some((state) => state === doc.verification) &&
-    Array.isArray(doc.confirmed?.prescription?.medicines) &&
-    doc.confirmed.prescription.medicines.length > 0
+    (doc.documentSource === "TELEMEDICINE_PRESCRIPTION"
+      ? doc.issuedPrescription?.status === "ISSUED" &&
+        Array.isArray(doc.issuedPrescription.medicines) &&
+        doc.issuedPrescription.medicines.length > 0
+      : Array.isArray(doc.confirmed?.prescription?.medicines) &&
+        doc.confirmed.prescription.medicines.length > 0)
   );
 }
 
@@ -562,7 +568,7 @@ export interface ReminderSettingsView {
   subscriptions: { id: string; createdAt: string; userAgent: string }[];
 }
 
-export const notificationKinds = ["DOSE_DUE", "DOSE_UPCOMING", "DOSE_SNOOZED", "TEST"] as const;
+export const notificationKinds = ["DOSE_DUE", "DOSE_UPCOMING", "DOSE_SNOOZED", "TEST", "APPOINTMENT_UPDATE", "PRESCRIPTION_ISSUED"] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
 
 export interface ReminderNotificationView {

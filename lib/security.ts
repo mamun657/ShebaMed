@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ObjectId, Document } from "mongodb";
 import { db } from "./db";
 import { normalizeCategory } from "./medical";
+import { isVerifiedDoctor } from "./doctor-verification";
 export class AppError extends Error {
   constructor(
     public status: number,
@@ -141,13 +142,16 @@ export async function grantsFor(user: Document, patientId: string) {
   )
     throw new AppError(403, "An admin-reviewed provider account is required");
   const pharmacy = user.role === "PHARMACY";
-  const profile = pharmacy
-    ? await (await db())
-        .collection("pharmacy_profiles")
-        .findOne({ userId: String(user._id) })
-    : null;
+  const profile = await (await db())
+    .collection(pharmacy ? "pharmacy_profiles" : "doctor_profiles")
+    .findOne({ userId: String(user._id) });
   if (pharmacy && !profile)
     throw new AppError(403, "Pharmacy profile is unavailable");
+  if (!pharmacy && !isVerifiedDoctor(user, profile))
+    throw new AppError(
+      403,
+      "Your BMDC registration must be manually verified and your account approved before you can access patient records.",
+    );
   return (await db())
     .collection(pharmacy ? "pharmacy_access_grants" : "doctor_access_grants")
     .find({

@@ -12,6 +12,11 @@ import {
   audit,
 } from "./security";
 import { z } from "zod";
+import {
+  bmdcNumberSchema,
+  normalizeBmdcNumber,
+  unverifiedBmdc,
+} from "./doctor-verification";
 export const registrationSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
@@ -71,10 +76,35 @@ export async function register(input: unknown) {
     createdAt: new Date(),
     updatedAt: new Date(),
   };
+  const bmdcNumber =
+    data.role === "DOCTOR"
+      ? bmdcNumberSchema.parse(
+          normalizeBmdcNumber(data.registrationNumber ?? ""),
+        )
+      : null;
   const session = connection().startSession();
   let id = "";
   try {
     await session.withTransaction(async () => {
+      if (bmdcNumber) {
+        const taken = await d.collection("doctor_profiles").findOne(
+          {
+            $or: [
+              { registrationNumberNormalized: bmdcNumber },
+              {
+                registrationNumberNormalized: { $exists: false },
+                registrationNumber: bmdcNumber,
+              },
+            ],
+          },
+          { session },
+        );
+        if (taken)
+          throw new AppError(
+            409,
+            "This BMDC registration number is already registered to another doctor account.",
+          );
+      }
       const result = await d.collection("users").insertOne(user, { session });
       id = String(result.insertedId);
       await d.collection("recovery_codes").insertMany(
@@ -99,6 +129,8 @@ export async function register(input: unknown) {
             ...(data.role === "DOCTOR"
               ? {
                   registrationNumber: data.registrationNumber,
+                  registrationNumberNormalized: bmdcNumber,
+                  bmdcVerification: unverifiedBmdc(bmdcNumber!),
                   specialization: data.specialization,
                   workplace: data.workplace,
                   credentialDetails: data.credentialDetails,

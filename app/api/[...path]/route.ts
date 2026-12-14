@@ -42,6 +42,39 @@ import {
   requestPharmacyAccess,
   decideAccess,
 } from "@/lib/access";
+import {
+  bmdcStatus,
+  decideBmdcVerification,
+  listVerifiedDoctors,
+  requireVerifiedDoctor,
+  reviewDoctor,
+} from "@/lib/doctor-verification";
+import {
+  actOnAppointment,
+  appointmentView,
+  bookAppointment,
+  doctorAvailability,
+  issueConsultationToken,
+  listAppointments,
+  receiveTelemedicineWebhook,
+  recordSessionEvent,
+  saveAvailability,
+  slotsForDate,
+  telemedicineConfig,
+} from "@/lib/telemedicine";
+import {
+  amendPrescription,
+  appointmentPrescriptions,
+  cancelPrescription,
+  createPrescriptionDraft,
+  deletePrescriptionDraft,
+  getPrescription,
+  issuePrescription,
+  listPrescriptions,
+  prescriptionView,
+  updatePrescriptionDraft,
+  withPrescriptions,
+} from "@/lib/prescriptions";
 import { normalizeCategory } from "@/lib/medical";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,6 +93,26 @@ async function handle(
   const originalFile = path.length === 3 && path[0] === "records" && path[2] === "file";
   const method = req.method;
   try {
+    // LiveKit server webhook: no origin header, no user session — verify the
+    // webhook signature against the raw body before anything else.
+    if (route === "telemedicine/webhook" && method === "POST") {
+      if (Number(req.headers.get("content-length") || 0) > 64 * 1024)
+        throw new AppError(413, "Request body too large");
+      const raw = await req.text();
+      if (raw.length > 64 * 1024)
+        throw new AppError(413, "Request body too large");
+      let event;
+      try {
+        event = await receiveTelemedicineWebhook(
+          raw,
+          req.headers.get("authorization"),
+        );
+      } catch {
+        return json({ error: "Invalid webhook signature" }, 401);
+      }
+      await recordSessionEvent(await db(), event);
+      return json({ ok: true });
+    }
     checkOrigin(req);
     const d = await db();
     const read = () => {
@@ -246,6 +299,150 @@ async function handle(
           );
       return json({ ok: true });
     }
+    if (route === "doctors" && method === "GET")
+      return json({ doctors: await listVerifiedDoctors(d) });
+    if (
+      path[0] === "doctors" &&
+      path.length === 3 &&
+      path[2] === "slots" &&
+      method === "GET"
+    )
+      return json(
+        await slotsForDate(
+          d,
+          path[1],
+          req.nextUrl.searchParams.get("date") || "",
+        ),
+      );
+    if (route === "appointments") {
+      if (method === "GET")
+        return json({
+          appointments: await withPrescriptions(
+            d,
+            await listAppointments(d, user),
+          ),
+          telemedicine: telemedicineConfig().enabled,
+        });
+      if (method === "POST") {
+        if (user.role !== "PATIENT")
+          throw new AppError(403, "Patient account required");
+        await rateLimit(`book:${uid}`, 10);
+        const { appointment, created } = await bookAppointment(
+          d,
+          user,
+          await read(),
+        );
+        return json(
+          { appointment: appointmentView(appointment) },
+          created ? 201 : 200,
+        );
+      }
+    }
+    if (route.startsWith("appointments/")) {
+      const [, appointmentId, action] = route.split("/");
+      if (method === "POST" && action === "prescription-draft" && path.length === 3)
+        return json(
+          {
+            prescription: appointmentId
+              ? await createPrescriptionDraft(
+                  d,
+                  user,
+                  appointmentId,
+                  await read(),
+                )
+              : null,
+          },
+          201,
+        );
+      if (method === "GET" && action === "prescriptions" && path.length === 3)
+        return json({
+          prescriptions: await appointmentPrescriptions(d, user, appointmentId),
+        });
+      if (
+        method === "POST" &&
+        path.length === 3 &&
+        ["confirm", "reject", "reschedule", "cancel", "complete"].includes(
+          action,
+        )
+      )
+        return json({
+          appointment: appointmentView(
+            (await actOnAppointment(
+              d,
+              user,
+              appointmentId,
+              action as "confirm",
+              await read().catch(() => ({})),
+            ))!,
+          ),
+        });
+    }
+    if (route === "prescriptions" && method === "GET")
+      return json({ prescriptions: await listPrescriptions(d, user) });
+    if (route.startsWith("prescriptions/")) {
+      const [, prescriptionId, action] = route.split("/");
+      if (path.length === 2) {
+        if (method === "GET")
+          return json({
+            prescription: await getPrescription(d, user, prescriptionId),
+          });
+        if (method === "PUT")
+          return json({
+            prescription: prescriptionView(
+              await updatePrescriptionDraft(
+                d,
+                user,
+                prescriptionId,
+                await read(),
+              ),
+            ),
+          });
+        if (method === "DELETE") {
+          await deletePrescriptionDraft(d, user, prescriptionId);
+          return json({ ok: true });
+        }
+      }
+      if (method === "POST" && path.length === 3) {
+        if (action === "issue")
+          return json({
+            prescription: prescriptionView(
+              await issuePrescription(d, user, prescriptionId, await read()),
+            ),
+          });
+        if (action === "amend")
+          return json(
+            {
+              prescription: prescriptionView(
+                await amendPrescription(d, user, prescriptionId, await read()),
+              ),
+            },
+            201,
+          );
+        if (action === "cancel")
+          return json({
+            prescription: prescriptionView(
+              await cancelPrescription(d, user, prescriptionId, await read()),
+            ),
+          });
+      }
+    }
+    if (route === "doctor/availability") {
+      if (user.role !== "DOCTOR")
+        throw new AppError(403, "Doctor account required");
+      if (method === "GET")
+        return json({ availability: await doctorAvailability(d, uid) });
+      if (method === "PUT")
+        return json({
+          availability: await saveAvailability(d, uid, await read()),
+        });
+    }
+    if (route === "telemedicine/token" && method === "POST") {
+      await rateLimit(`rtc:${uid}`, 30);
+      const body = z
+        .object({ appointmentId: z.string() })
+        .parse(await read());
+      return json(await issueConsultationToken(d, user, body.appointmentId));
+    }
     if (route.startsWith("admin/")) {
       if (user.role !== "ADMIN")
         throw new AppError(403, "Administrator required");
@@ -281,12 +478,23 @@ async function handle(
           .toArray();
         return json({
           doctors: await Promise.all(
-            doctors.map(async (u) => ({
-              ...publicUser(u),
-              profile: await d
+            doctors.map(async (u) => {
+              const id = String(u._id);
+              const profile = await d
                 .collection("doctor_profiles")
-                .findOne({ userId: String(u._id) }),
-            })),
+                .findOne({ userId: id });
+              return {
+                ...publicUser(u),
+                profile,
+                bmdcStatus: bmdcStatus(profile),
+                events: await d
+                  .collection("doctor_verification_events")
+                  .find({ doctorId: id })
+                  .sort({ createdAt: -1 })
+                  .limit(10)
+                  .toArray(),
+              };
+            }),
           ),
         });
       }
@@ -313,19 +521,11 @@ async function handle(
             decision: z.enum(["APPROVED", "REJECTED"]),
           })
           .parse(await read());
-        await d
-          .collection("users")
-          .updateOne(
-            { _id: oid(body.id), role: "DOCTOR" },
-            {
-              $set: {
-                professionalStatus: body.decision,
-                reviewedAt: new Date(),
-                reviewedBy: uid,
-              },
-            },
-          );
-        await audit(uid, "DOCTOR_" + body.decision, body.id);
+        await reviewDoctor(d, uid, body);
+        return json({ ok: true });
+      }
+      if (sub === "doctor-verification" && method === "POST") {
+        await decideBmdcVerification(d, uid, await read());
         return json({ ok: true });
       }
       if (sub === "pharmacy-review" && method === "POST") {
@@ -598,6 +798,11 @@ async function handle(
           "Only the patient can review or retry a report",
         );
       if (action === "review" && method === "POST") {
+        if (doc.documentSource === "TELEMEDICINE_PRESCRIPTION")
+          throw new AppError(
+            403,
+            "A doctor-issued prescription cannot be edited.",
+          );
         if (
           !((doc.extracted || doc.confirmed) && ["NEEDS_REVIEW", "COMPLETED"].includes(doc.status)) &&
           !(doc.status === "FAILED" && doc.fileId)
@@ -864,6 +1069,7 @@ async function handle(
       await authorize(user, patientId, "CREATE_OUTPATIENT_ENCOUNTER");
       if (user.role !== "DOCTOR")
         throw new AppError(403, "Doctor account required");
+      await requireVerifiedDoctor(d, uid);
       const body = z
         .object({
           date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

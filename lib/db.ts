@@ -126,11 +126,17 @@ const collections = [
   "worker_heartbeats",
   "ai_usage_metrics",
   "extraction_cache",
+  "doctor_verification_events",
   "medication_plans",
   "medication_dose_events",
   "medication_reminder_preferences",
   "medication_push_subscriptions",
   "medication_notifications",
+  "doctor_availability",
+  "appointments",
+  "telemedicine_consents",
+  "consultation_sessions",
+  "prescriptions",
 ];
 
 export async function setup() {
@@ -152,6 +158,14 @@ export async function setup() {
   await d
     .collection("pharmacy_profiles")
     .createIndex({ registrationNumber: 1 }, { unique: true });
+  // Non-unique on purpose: legacy data may already contain duplicates; the
+  // uniqueness check for BMDC numbers is done in application code.
+  await d
+    .collection("doctor_profiles")
+    .createIndex({ registrationNumberNormalized: 1 });
+  await d
+    .collection("doctor_verification_events")
+    .createIndex({ doctorId: 1, createdAt: -1 });
   for (const name of ["sessions", "sharing_codes", "rate_limits", "ai_messages"])
     await d
       .collection(name)
@@ -240,6 +254,29 @@ export async function setup() {
     d.collection("medication_push_subscriptions").createIndex({ patientId: 1, createdAt: -1 }),
     d.collection("medication_notifications").createIndex({ key: 1 }, { unique: true }),
     d.collection("medication_notifications").createIndex({ patientId: 1, createdAt: -1 }),
+  ]);
+  await Promise.all([
+    d.collection("doctor_availability").createIndex({ doctorId: 1 }, { unique: true }),
+    d.collection("telemedicine_consents").createIndex({ patientId: 1, appointmentId: 1 }),
+    d.collection("consultation_sessions").createIndex({ appointmentId: 1 }, { unique: true }),
+    d.collection("appointments").createIndex({ activeDoctorSlot: 1 }, { unique: true, sparse: true }),
+    d.collection("appointments").createIndex({ activePatientSlot: 1 }, { unique: true, sparse: true }),
+    d.collection("appointments").createIndex(
+      { patientId: 1, idempotencyKey: 1 },
+      { unique: true, partialFilterExpression: { idempotencyKey: { $type: "string" } } },
+    ),
+    d.collection("appointments").createIndex({ doctorId: 1, startAt: 1 }),
+    d.collection("appointments").createIndex({ patientId: 1, startAt: 1 }),
+    d.collection("appointments").createIndex({ status: 1, startAt: 1 }),
+    d.collection("prescriptions").createIndex({ prescriptionNumber: 1 }, { unique: true }),
+    d.collection("prescriptions").createIndex({ patientId: 1, issuedAt: -1 }),
+    d.collection("prescriptions").createIndex({ appointmentId: 1, version: -1 }),
+    d.collection("prescriptions").createIndex({ doctorId: 1, createdAt: -1 }),
+    // One draft per appointment at a time.
+    d.collection("prescriptions").createIndex(
+      { appointmentId: 1 },
+      { unique: true, partialFilterExpression: { status: "DRAFT" } },
+    ),
   ]);
 }
 

@@ -80,16 +80,24 @@ const PulseModule = dynamic(
   () => import("./pulse/pulse-dashboard").then((m) => m.PulseModule),
   { loading: SectionLoading },
 );
-const ConsultModule = dynamic(
-  () => import("./connect/consult-module").then((m) => m.ConsultModule),
+const PatientConsult = dynamic(
+  () => import("./telemedicine/patient-consult").then((m) => m.PatientConsult),
   { loading: SectionLoading },
 );
 const DoctorAppointments = dynamic(
-  () => import("./connect/doctor-workspace-demo").then((m) => m.DoctorAppointments),
+  () => import("./telemedicine/doctor-appointments").then((m) => m.DoctorAppointments),
   { loading: SectionLoading },
 );
 const DoctorConsultations = dynamic(
-  () => import("./connect/doctor-workspace-demo").then((m) => m.DoctorConsultations),
+  () => import("./telemedicine/doctor-consultations").then((m) => m.DoctorConsultations),
+  { loading: SectionLoading },
+);
+const ConsultationRoom = dynamic(
+  () => import("./telemedicine/consultation-room").then((m) => m.ConsultationRoom),
+  { loading: SectionLoading },
+);
+const DoctorConsultationCall = dynamic(
+  () => import("./telemedicine/doctor-consultations").then((m) => m.DoctorConsultationCall),
   { loading: SectionLoading },
 );
 const PharmacyModule = dynamic(
@@ -168,6 +176,11 @@ type PharmacyProfile = {
   registrationNumber?: string;
   address?: string;
   credentialDetails?: string;
+  bmdcVerification?: {
+    status: string;
+    reason?: string | null;
+    decidedAt?: string | Date | null;
+  };
   dateOfBirth?: string;
   gender?: string;
 };
@@ -340,11 +353,14 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
           : adminNav;
   const title =
     nav.find((n) => n[1] === path.join("/"))?.[0] ||
-    (section === "records"
-      ? "Medical record"
-      : section === "patients"
-        ? "Patient workspace"
-        : "Overview");
+    ((section === "consult" && path[1] === "call") ||
+    (section === "consultations" && path[1])
+      ? "Video consultation"
+      : section === "records"
+        ? "Medical record"
+        : section === "patients"
+          ? "Patient workspace"
+          : nav.find((n) => n[1] === section)?.[0] || "Overview");
   const target = role === "patient" ? user?._id : patientId;
   const suffix = target ? "?patientId=" + encodeURIComponent(target) : "";
   const controller = useRef<AbortController | null>(null);
@@ -868,13 +884,13 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                   : role === "patient" && section === "pulse"
                     ? "Explore a simulated wellness experience. No camera or sensor is used."
                     : role === "patient" && section === "consult"
-                      ? "Find fictional clinicians and preview appointment booking."
+                      ? "Book a video consultation with a BMDC-verified doctor."
                       : role === "patient" && section === "pharmacy"
                         ? "Explore fictional pharmacies and preview medicine requests."
                         : role === "doctor" && section === "appointments"
-                          ? "Review fictional appointments and manage preview availability."
+                          ? "Set your availability and manage appointment requests."
                           : role === "doctor" && section === "consultations"
-                            ? "Preview telehealth visits and prescription workflows with synthetic data."
+                            ? "Join scheduled video consultations."
                             : role === "pharmacy" && section === "orders"
                               ? "Manage synthetic requests and order previews."
                               : role === "pharmacy" && section === "inventory"
@@ -920,6 +936,26 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                         access is available only after admin approval.
                       </div>
                     )}
+                    {role === "doctor" && (
+                      <div className="notice">
+                        {profile.bmdcVerification?.status === "VERIFIED" &&
+                        user.professionalStatus === "APPROVED" ? (
+                          <>
+                            BMDC registration manually verified on{" "}
+                            {dhakaDate(profile.bmdcVerification.decidedAt)}.
+                          </>
+                        ) : profile.bmdcVerification?.status === "REJECTED" ? (
+                          <>
+                            Your BMDC registration was rejected.
+                            {profile.bmdcVerification.reason
+                              ? ` Reason: ${profile.bmdcVerification.reason}`
+                              : ""}
+                          </>
+                        ) : (
+                          "Your BMDC registration is waiting for manual verification by an administrator. Telemedicine consultations and digital prescriptions stay disabled until it is verified and your account is approved."
+                        )}
+                      </div>
+                    )}
                     {plan.access && (
                       <div className="patient-selector">
                         <label>
@@ -959,14 +995,38 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                   <MedicationsModule />
                 ) : role === "patient" && section === "pulse" ? (
                   <PulseModule />
+                ) : role === "patient" &&
+                  section === "consult" &&
+                  path[1] === "call" &&
+                  path[2] ? (
+                  <ConsultationRoom
+                    appointmentId={path[2]}
+                    waitingFor="doctor"
+                    onExit={() => router.push("/patient/consult")}
+                  />
                 ) : role === "patient" && section === "consult" ? (
-                  <ConsultModule />
+                  <PatientConsult />
                 ) : role === "patient" && section === "pharmacy" ? (
                   <PharmacyModule />
                 ) : role === "doctor" && section === "appointments" ? (
-                  <DoctorAppointments />
+                  <DoctorAppointments
+                    doctorId={user._id}
+                    verified={
+                      user.professionalStatus === "APPROVED" &&
+                      profile.bmdcVerification?.status === "VERIFIED"
+                    }
+                  />
+                ) : role === "doctor" &&
+                  section === "consultations" &&
+                  path[1] ? (
+                  <DoctorConsultationCall appointmentId={path[1]} />
                 ) : role === "doctor" && section === "consultations" ? (
-                  <DoctorConsultations />
+                  <DoctorConsultations
+                    verified={
+                      user.professionalStatus === "APPROVED" &&
+                      profile.bmdcVerification?.status === "VERIFIED"
+                    }
+                  />
                 ) : role === "pharmacy" && section === "orders" ? (
                   <PharmacyOrders />
                 ) : role === "pharmacy" && section === "inventory" ? (
@@ -2441,7 +2501,25 @@ type AdminData = {
           specialization: string;
           workplace: string;
           credentialDetails: string;
+          bmdcVerification?: {
+            status: string;
+            method: string | null;
+            reference?: string | null;
+            reason?: string | null;
+            decidedAt?: string | null;
+          };
         };
+        bmdcStatus?: "UNVERIFIED" | "VERIFIED" | "REJECTED";
+        events?: {
+          _id: string;
+          action: string;
+          adminId: string;
+          previousStatus: string;
+          newStatus: string;
+          method?: string | null;
+          reason?: string | null;
+          createdAt: string;
+        }[];
       })[]
     | number;
   pharmacies?:
@@ -2468,6 +2546,214 @@ type AdminData = {
   database?: string;
   jobs?: { _id: string; status: string; attempts: number; error?: string }[];
 };
+const bmdcMethodsUi: [string, string][] = [
+  [
+    "MANUAL_BMDC_ONLINE_REGISTER",
+    "Manually checked against the official BMDC online register",
+  ],
+  [
+    "MANUAL_BMDC_CERTIFICATE_REVIEW",
+    "Manually reviewed the doctor's BMDC registration certificate",
+  ],
+];
+const bmdcMethodLabel = (method?: string | null) =>
+  bmdcMethodsUi.find(([key]) => key === method)?.[1] ?? method ?? "";
+const dhakaDate = (value?: string | Date | null) =>
+  value
+    ? new Date(value).toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Asia/Dhaka",
+      })
+    : "";
+
+type AdminDoctor = NonNullable<Exclude<AdminData["doctors"], number>>[number];
+
+function DoctorReviewCard({
+  doctor: u,
+  busy,
+  change,
+}: {
+  doctor: AdminDoctor;
+  busy: boolean;
+  change: (path: string, body: unknown) => Promise<void>;
+}) {
+  const bmdc = u.bmdcStatus ?? "UNVERIFIED";
+  const verification = u.profile?.bmdcVerification;
+  return (
+    <article className="doctor-review">
+      <h3 className="medical-value">{u.name}</h3>
+      <span className="badge">{label(u.professionalStatus)}</span>{" "}
+      <span
+        className={
+          "badge " +
+          (bmdc === "VERIFIED" ? "good" : bmdc === "REJECTED" ? "bad" : "warn")
+        }
+      >
+        {bmdc === "VERIFIED"
+          ? "Manually verified"
+          : bmdc === "REJECTED"
+            ? "Rejected"
+            : "Unverified"}
+      </span>
+      <dl>
+        <dt>BMDC registration</dt>
+        <dd className="medical-value">{u.profile?.registrationNumber}</dd>
+        <dt>Specialization</dt>
+        <dd className="medical-value">{u.profile?.specialization}</dd>
+        <dt>Workplace</dt>
+        <dd className="medical-value">{u.profile?.workplace}</dd>
+        <dt>Credentials</dt>
+        <dd className="medical-value">{u.profile?.credentialDetails}</dd>
+      </dl>
+      {bmdc === "VERIFIED" && (
+        <p className="muted-line">
+          Manually verified · {bmdcMethodLabel(verification?.method)} ·{" "}
+          {dhakaDate(verification?.decidedAt)} (Asia/Dhaka)
+        </p>
+      )}
+      {bmdc === "REJECTED" && verification?.reason && (
+        <p className="muted-line">Rejected: {verification.reason}</p>
+      )}
+      {u.professionalStatus === "APPROVED" && bmdc !== "VERIFIED" && (
+        <div className="notice">
+          Approved before BMDC verification was required — not available for
+          telemedicine until verified.
+        </div>
+      )}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          void change("doctor-verification", {
+            id: u._id,
+            decision: "VERIFY",
+            method: form.get("method"),
+            reference: form.get("reference"),
+            attestation: form.get("attestation") === "on",
+          });
+        }}
+      >
+        <label>
+          BMDC verification method
+          <select name="method" required>
+            {bmdcMethodsUi.map(([key, text]) => (
+              <option key={key} value={key}>
+                {text}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          What you checked
+          <textarea
+            name="reference"
+            required
+            minLength={5}
+            maxLength={500}
+            placeholder="e.g. BMDC online register search for this number, checked on 13 Dec 2026"
+          />
+        </label>
+        <label className="checkbox">
+          <input name="attestation" type="checkbox" required />I personally
+          checked this registration number against the official BMDC source.
+          This is a manual verification.
+        </label>
+        <Button size="small" disabled={busy}>
+          Mark BMDC registration verified
+        </Button>
+      </form>
+      <div className="inline-buttons">
+        {bmdc !== "REJECTED" && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              void change("doctor-verification", {
+                id: u._id,
+                decision: "REJECT",
+                reason: form.get("reason"),
+              });
+            }}
+          >
+            <input
+              aria-label="Rejection reason"
+              name="reason"
+              placeholder="Reason"
+              required
+              minLength={5}
+              maxLength={500}
+            />
+            <Button size="small" variant="outline" disabled={busy}>
+              Reject registration
+            </Button>
+          </form>
+        )}
+        {bmdc !== "UNVERIFIED" && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              void change("doctor-verification", {
+                id: u._id,
+                decision: "RESET",
+                reason: form.get("reason"),
+              });
+            }}
+          >
+            <input
+              aria-label="Reset reason"
+              name="reason"
+              placeholder="Reason"
+              required
+              minLength={5}
+              maxLength={500}
+            />
+            <Button size="small" variant="outline" disabled={busy}>
+              Reset to unverified
+            </Button>
+          </form>
+        )}
+      </div>
+      <div className="inline-buttons">
+        <Button
+          size="small"
+          disabled={busy || bmdc !== "VERIFIED"}
+          onClick={() =>
+            void change("review", { id: u._id, decision: "APPROVED" })
+          }
+        >
+          Approve
+        </Button>
+        {bmdc !== "VERIFIED" && (
+          <small className="muted-line">Verify BMDC registration first</small>
+        )}
+        <Button
+          size="small"
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            void change("review", { id: u._id, decision: "REJECTED" })
+          }
+        >
+          Reject
+        </Button>
+      </div>
+      {!!u.events?.length && (
+        <ul className="muted-line verification-events">
+          {u.events.map((event) => (
+            <li key={event._id}>
+              {timestamp(event.createdAt)} · {event.action}
+              {event.reason ? ` — ${event.reason}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
+  );
+}
+
 function AdminPanel({
   section,
   user,
@@ -2589,46 +2875,17 @@ function AdminPanel({
       <section className="panel">
         <h2>Professional review</h2>
         <p>
-          Review credentials manually. Approval means admin-reviewed, not
-          official regulatory verification.
+          BMDC registrations are verified manually by an administrator.
+          ShebaMed does not verify registrations automatically.
         </p>
         {Array.isArray(data.doctors) &&
           data.doctors.map((u) => (
-            <article className="doctor-review" key={u._id}>
-              <h3 className="medical-value">{u.name}</h3>
-              <span className="badge">{label(u.professionalStatus)}</span>
-              <dl>
-                <dt>Registration</dt>
-                <dd className="medical-value">{u.profile?.registrationNumber}</dd>
-                <dt>Specialization</dt>
-                <dd className="medical-value">{u.profile?.specialization}</dd>
-                <dt>Workplace</dt>
-                <dd className="medical-value">{u.profile?.workplace}</dd>
-                <dt>Credentials</dt>
-                <dd className="medical-value">{u.profile?.credentialDetails}</dd>
-              </dl>
-              <div className="inline-buttons">
-                <Button
-                  size="small"
-                  disabled={busy}
-                  onClick={() =>
-                    void change("review", { id: u._id, decision: "APPROVED" })
-                  }
-                >
-                  Approve
-                </Button>
-                <Button
-                  size="small"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() =>
-                    void change("review", { id: u._id, decision: "REJECTED" })
-                  }
-                >
-                  Reject
-                </Button>
-              </div>
-            </article>
+            <DoctorReviewCard
+              key={u._id}
+              doctor={u}
+              busy={busy}
+              change={change}
+            />
           ))}
       </section>
       </Localize>

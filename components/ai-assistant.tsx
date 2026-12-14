@@ -241,6 +241,9 @@ export function AiAssistant({
                         {formatUploadTime(source.uploadedAt) ?? "date not available"} ·{" "}
                         {label(source.category)} ·{" "}
                         {label(source.verification)}
+                        {source.documentSource === "TELEMEDICINE_PRESCRIPTION"
+                          ? " · Doctor-issued prescription"
+                          : ""}
                         {source.organizationName
                           ? ` · ${source.documentSource || "Pharmacy record"}: ${source.organizationName}`
                           : ""}

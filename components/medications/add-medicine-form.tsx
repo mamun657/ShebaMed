@@ -35,7 +35,7 @@ function isCustomSchedule(medicine: StoredMedicine) {
   return slots.size !== medicine.times.length;
 }
 
-function toInput(medicine: StoredMedicine) {
+export function medicineToInput(medicine: StoredMedicine) {
   return {
     id: medicine.id,
     name: medicine.name,
@@ -60,6 +60,9 @@ export function AddMedicineForm({
   timezone,
   plan,
   medicine,
+  prefill,
+  planName,
+  notice,
   prescriptions,
   saving,
   onSubmit,
@@ -69,6 +72,9 @@ export function AddMedicineForm({
   timezone: string;
   plan?: MedicationPlanView;
   medicine?: StoredMedicine;
+  prefill?: StoredMedicine;
+  planName?: string;
+  notice?: string;
   prescriptions: PrescriptionView[] | null;
   saving: boolean;
   onSubmit: (payload: PlanInput) => void;
@@ -78,8 +84,8 @@ export function AddMedicineForm({
   const formId = useId().replaceAll(":", "");
   const editing = !!(plan && medicine);
   const custom = editing ? isCustomSchedule(medicine!) : false;
-  const [name, setName] = useState(medicine?.name ?? "");
-  const [strength, setStrength] = useState(medicine?.strength ?? "");
+  const [name, setName] = useState(medicine?.name ?? prefill?.name ?? "");
+  const [strength, setStrength] = useState(medicine?.strength ?? prefill?.strength ?? "");
   const [slotTimes, setSlotTimes] = useState<Record<TimeSlot, string | null>>(() => {
     const initial: Record<TimeSlot, string | null> = { MORNING: null, AFTERNOON: null, NIGHT: null };
     if (medicine && !custom) {
@@ -127,27 +133,28 @@ export function AddMedicineForm({
     if (Object.keys(next).length) return;
     const chosen = source ? prescriptionOptions.find((option) => option.key === source) : undefined;
     const times = selectedSlots.map((slot) => slotTimes[slot]!).sort();
+    const base = medicine ?? prefill;
     const updated = {
-      ...(medicine ? toInput(medicine) : {}),
+      ...(medicine ? medicineToInput(medicine) : {}),
       ...(medicine ? { id: medicine.id } : {}),
       name: name.trim(),
       strength: strength.trim(),
-      dosage: medicine?.dosage ?? "",
-      route: medicine?.route ?? "",
-      frequency: medicine?.frequency ?? "",
+      dosage: base?.dosage ?? "",
+      route: base?.route ?? "",
+      frequency: base?.frequency ?? "",
       times: custom ? [...medicine!.times] : times,
-      weekdays: medicine?.weekdays ?? [...allWeekdays],
-      durationDays: medicine?.durationDays ?? null,
+      weekdays: base?.weekdays ?? [...allWeekdays],
+      durationDays: base?.durationDays ?? null,
       startDate: null,
       endDate: null,
-      instructions: medicine?.instructions ?? "",
-      asNeeded: medicine?.asNeeded ?? false,
-      sourceDocumentId: chosen?.sourceDocumentId ?? medicine?.sourceDocumentId ?? null,
-      sourceMedicineIndex: chosen?.sourceMedicineIndex ?? medicine?.sourceMedicineIndex ?? null,
+      instructions: base?.instructions ?? "",
+      asNeeded: base?.asNeeded ?? false,
+      sourceDocumentId: chosen?.sourceDocumentId ?? base?.sourceDocumentId ?? null,
+      sourceMedicineIndex: chosen?.sourceMedicineIndex ?? base?.sourceMedicineIndex ?? null,
     };
-    const others = editing ? plan!.medicines.filter((item) => item.id !== medicine!.id).map(toInput) : [];
+    const others = editing ? plan!.medicines.filter((item) => item.id !== medicine!.id).map(medicineToInput) : [];
     onSubmit({
-      name: editing && plan!.medicines.length > 1 ? plan!.name : name.trim(),
+      name: planName ?? (editing && plan!.medicines.length > 1 ? plan!.name : name.trim()),
       startDate,
       endDate: endDate || null,
       timezone: plan?.timezone ?? timezone,
@@ -166,6 +173,11 @@ export function AddMedicineForm({
   return (
     <Localize>
       <form className="med-plan-form" onSubmit={submit} noValidate>
+        {notice && (
+          <p className="med-source-note" role="status">
+            {translate(notice, locale)}
+          </p>
+        )}
         {prescriptionOptions.length > 0 && !editing && (
           <label htmlFor={`${formId}-source`}>
             Fill from a confirmed prescription (optional)

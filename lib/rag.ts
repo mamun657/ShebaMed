@@ -493,7 +493,11 @@ export async function retrieveEvidence(
     doc.documentSource === "PHARMACY_DISPENSING" && !!doc.pharmacyDispensing;
   const clinicalDocs = docs.filter((doc) =>
     (isConfirmedHistory(doc.verification) || isDispensingRecord(doc)) &&
-    isClinicalCategory(normalizeCategory(doc.category)),
+    isClinicalCategory(normalizeCategory(doc.category)) &&
+    // Issued-prescription chunks count as evidence only while ISSUED;
+    // amended/cancelled versions are never retrieved as instructions.
+    (doc.documentSource !== "TELEMEDICINE_PRESCRIPTION" ||
+      doc.issuedPrescription?.status === "ISSUED"),
   );
   const ids = clinicalDocs.map((doc) => String(doc._id));
   const pendingDocuments = docs.filter((doc) =>
@@ -634,6 +638,387 @@ export async function retrieveEvidence(
     pendingDocuments,
     reviewDocuments,
   };
+}
+
+
+// --- Doctor-issued prescription questions (deterministic, no model call) ---
+
+export type PrescriptionQuestionKind =
+  | "SAFETY_CHANGE" | "SAFETY_DRUGINFO" | "WHO_ISSUED" | "WHEN_ISSUED"
+  | "REASON" | "INSTRUCTIONS" | "FREQUENCY" | "DURATION" | "STRENGTH" | "LIST";
+
+const rxContextPattern =
+  /prescription|prescribed|medicine|medication|tablet|capsule|syrup|dose|ওষুধ|প্রেসক্রিপশন/iu;
+
+// Finds a prescribed-medicine name mentioned in the question.
+function medicineMention(question: string, names: string[]) {
+  const padded = ` ${medicationKey(question)} `;
+  return names.find(
+    (name) => medicationKey(name) && padded.includes(` ${medicationKey(name)} `),
+  );
+}
+
+// Classifies doctor-issued-prescription questions; null falls through to the
+// regular intent pipeline. Checks safety phrasings before factual ones.
+export function prescriptionQuestion(
+  question: string,
+  medicineNames: string[] = [],
+): { kind: PrescriptionQuestionKind; medicine?: string } | null {
+  const q = question.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const medicine = medicineMention(q, medicineNames);
+  const context = rxContextPattern.test(q) || !!medicine;
+  if (
+    context &&
+    (/(should|can|may)\s+i\s+(stop|skip|increase|decrease|double|change|replace|switch|reduce)\b/iu.test(q) ||
+      /\bstop\s+(taking|using)\b/iu.test(q) ||
+      /\btake\s+(more|less)\b/iu.test(q) ||
+      /\binstead\s+of\b/iu.test(q) ||
+      /বন্ধ করব|বাদ দিতে পারি|বাড়াতে|কমাতে|পরিবর্তন/u.test(q))
+  )
+    return { kind: "SAFETY_CHANGE", medicine };
+  if (
+    context &&
+    (/side\s*effects?|adverse|contraindicat|interact|(safe|okay)\s+(with|during)\s+(pregnancy|alcohol|breastfeeding)|\bwith\s+alcohol\b|\balcohol\b|\bduring\s+(pregnancy|breastfeeding)\b|\bpregnancy\b|allerg/iu.test(q) ||
+      /পার্শ্বপ্রতিক্রিয়া|সাইড ইফেক্ট|একসাথে খাওয়া যাবে/u.test(q))
+  )
+    return { kind: "SAFETY_DRUGINFO", medicine };
+  if (/\bwho\s+(issued|wrote|prescribed|gave)\b|\bwhich\s+doctor\b|কোন ডাক্তার/iu.test(q))
+    return { kind: "WHO_ISSUED" };
+  if (
+    /\bwhen\s+was\s+(this|my|the)\s+(latest\s+|last\s+)?prescription\b|\bprescription\s+date\b|কবে দেওয়া/iu.test(q)
+  )
+    return { kind: "WHEN_ISSUED" };
+  if (
+    (/\b(reason|why|diagnosis|assessment)\b/iu.test(q) && context) ||
+    /কেন দেওয়া|রোগ নির্ণয়/u.test(q)
+  )
+    return { kind: "REASON" };
+  if (
+    /\bwhat\s+(instructions|advice)\s+did\b|\bfollow[\s-]?up\b|পরামর্শ/iu.test(q)
+  )
+    return { kind: "INSTRUCTIONS", medicine };
+  if (/\bhow\s+(many\s+times|often)\b/iu.test(q) || /কতবার/u.test(q))
+    return { kind: "FREQUENCY", medicine };
+  if (/\b(for\s+)?how\s+(many\s+days|long)\b/iu.test(q) || /কত দিন/u.test(q))
+    return { kind: "DURATION", medicine };
+  if (/\bstrength\s+of\b|কত\s*mg/iu.test(q))
+    return { kind: "STRENGTH", medicine };
+  if (
+    /\bwhich\s+medicines?\s+did\s+(my\s+)?(doctor|dr\.?)\b|\bwhat\s+medicines?\s+(did|were|was)\b|\bmy\s+(latest|last|recent|current)\s+prescription\b|\bshow\s+(me\s+)?my\s+(latest\s+|last\s+)?prescription\b|\bprescribed\s+(during|in|at|from)\s+(my\s+)?last\s+consultation\b|ডাক্তার কী (কী )?ওষুধ দিয়েছেন|আমার প্রেসক্রিপশন/iu.test(
+      q,
+    )
+  )
+    return { kind: "LIST" };
+  return null;
+}
+
+function rxIssuedStamp(value: unknown) {
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (!Number.isFinite(date.getTime())) return "";
+  const day = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Dhaka",
+  }).format(date);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Dhaka",
+  }).format(date);
+  return `${day}, ${time}`;
+}
+
+type IssuedRx = {
+  doc: Document;
+  rx: Document;
+};
+
+// Medical documents carrying a doctor-issued prescription. Authorization is
+// per-document and identical to the rest of the assistant's evidence.
+async function issuedPrescriptionEvidence(user: Document, patientId: string) {
+  const docs = await allowedRecords(user, patientId, "QUERY_MEDICAL_HISTORY");
+  return docs
+    .filter(
+      (doc) =>
+        doc.documentSource === "TELEMEDICINE_PRESCRIPTION" &&
+        doc.issuedPrescription,
+    )
+    .map((doc) => ({ doc, rx: doc.issuedPrescription }));
+}
+
+function rxMedicineLine(medicine: Document) {
+  return [
+    `- ${medicine.name}${medicine.genericName ? ` (${medicine.genericName})` : ""} ${medicine.strength} — ${medicine.dose}, ${medicine.route}, ${medicine.frequency}, for ${medicine.duration}`,
+    medicine.instructions ? `; instructions: ${medicine.instructions}` : "",
+    medicine.quantity ? `; quantity: ${medicine.quantity}` : "",
+    medicine.refills != null ? `; refills: ${medicine.refills}` : "",
+  ].join("");
+}
+
+function rxDoctorName(rx: Document) {
+  return String(rx.doctorSnapshot?.name ?? "your doctor").replace(/^\s*dr\.?\s+/i, "");
+}
+
+async function prescriptionAnswer(
+  user: Document,
+  patientId: string,
+  rx: { kind: PrescriptionQuestionKind; medicine?: string },
+  language: string,
+): Promise<AiAnswer> {
+  const bangla = language === "Bangla";
+  const patient = user.role === "PATIENT";
+  const docs = await allowedRecords(user, patientId, "QUERY_MEDICAL_HISTORY");
+  const evidence = docs
+    .filter(
+      (doc) =>
+        doc.documentSource === "TELEMEDICINE_PRESCRIPTION" &&
+        doc.issuedPrescription,
+    )
+    .map((doc) => ({ doc, rx: doc.issuedPrescription } as IssuedRx));
+  const current = evidence
+    .filter((entry) => entry.rx.status === "ISSUED")
+    .sort(
+      (a, b) =>
+        new Date(b.rx.issuedAt ?? 0).getTime() -
+        new Date(a.rx.issuedAt ?? 0).getTime(),
+    );
+  const amended = evidence.filter((entry) => entry.rx.status === "AMENDED");
+  const cancelled = evidence.filter((entry) => entry.rx.status === "CANCELLED");
+
+  const sources: SourceCard[] = [];
+  const used = new Set<string>();
+  const addSource = async (entry: IssuedRx, quote: string) => {
+    await authorize(user, patientId, "QUERY_MEDICAL_HISTORY", entry.doc);
+    const documentId = String(entry.doc._id);
+    if (used.has(documentId)) return;
+    used.add(documentId);
+    sources.push({
+      documentId,
+      page: 1,
+      quote: quote.slice(0, 800),
+      filename: entry.doc.filename ?? `Digital prescription ${entry.rx.prescriptionNumber}`,
+      reportDate: entry.doc.reportDate ?? null,
+      category: normalizeCategory(entry.doc.category),
+      verification: entry.doc.verification ?? "UNREVIEWED",
+      documentSource: entry.doc.documentSource,
+      url: recordUrl(user, patientId, documentId),
+      recordUrl: recordUrl(user, patientId, documentId),
+      uploadedAt: isoTimestamp(entry.doc.createdAt),
+    });
+  };
+
+  const doctorName = (entry?: IssuedRx) =>
+    rxDoctorName(entry?.rx ?? current[0]?.rx ?? evidence[0]?.rx ?? {});
+  const header = (entry: IssuedRx) =>
+    patient
+      ? bangla
+        ? `আপনার ডিজিটাল প্রেসক্রিপশন ${entry.rx.prescriptionNumber} — ডাঃ ${rxDoctorName(entry.rx)} (${entry.rx.doctorSnapshot?.specialization ?? ""}), ইস্যু ${rxIssuedStamp(entry.rx.issuedAt)} (বাংলাদেশ সময়):`
+        : `According to your digital prescription ${entry.rx.prescriptionNumber} from Dr ${rxDoctorName(entry.rx)} (${entry.rx.doctorSnapshot?.specialization ?? ""}), issued ${rxIssuedStamp(entry.rx.issuedAt)} (Bangladesh time):`
+      : bangla
+        ? `রোগীর ডিজিটাল প্রেসক্রিপশন ${entry.rx.prescriptionNumber} — ডাঃ ${rxDoctorName(entry.rx)} (${entry.rx.doctorSnapshot?.specialization ?? ""}), ইস্যু ${rxIssuedStamp(entry.rx.issuedAt)} (বাংলাদেশ সময়):`
+        : `According to the patient's digital prescription ${entry.rx.prescriptionNumber} from Dr ${rxDoctorName(entry.rx)} (${entry.rx.doctorSnapshot?.specialization ?? ""}), issued ${rxIssuedStamp(entry.rx.issuedAt)} (Bangladesh time):`;
+  const footer = (entry?: IssuedRx) =>
+    bangla
+      ? `\n\nএটাই আপনার ডাক্তার লিখেছেন। ডাঃ ${doctorName(entry)}-কে না জিজ্ঞেস করে ওষুধ সেবনের নিয়ম বদলাবেন না। জরুরি অবস্থায় ৯৯৯-এ কল করুন।`
+      : `\n\nThis is what your doctor wrote. Do not change how you take a medicine without asking Dr ${doctorName(entry)}. In an emergency call 999.`;
+  const finish = async (answer: string) => {
+    await audit(String(user._id), "HISTORY_QUERIED", patientId);
+    return {
+      answer,
+      sources,
+  
+      intent: "HISTORY" as AnswerIntent,
+      pendingDocuments: 0,
+      usedModel: false,
+    };
+  };
+
+  if (rx.kind === "SAFETY_CHANGE" || rx.kind === "SAFETY_DRUGINFO") {
+    const name = doctorName();
+    const medicine =
+      rx.medicine &&
+      current
+        .flatMap((entry) =>
+          (entry.rx.medicines ?? []).map((m: Document) => ({ entry, m })),
+        )
+        .find(({ m }) =>
+          [m.name, m.genericName, m.brandName]
+            .filter(Boolean)
+            .some((n: string) => matchesMedication(rx.medicine!, n)),
+        );
+    const clinicalNote = patient
+      ? ""
+      : bangla
+        ? " ক্লিনিক্যাল সিদ্ধান্ত চিকিৎসা প্রদানকারী ডাক্তারের উপর ন্যস্ত।"
+        : " Clinical decisions remain with the treating doctor.";
+    const base =
+      rx.kind === "SAFETY_CHANGE"
+        ? bangla
+          ? `ওষুধ শুরু, বন্ধ, বাদ বা পরিবর্তনের বিষয়ে আমি পরামর্শ দিতে পারি না। অনুগ্রহ করে ডাঃ ${name}-এর সাথে যোগাযোগ করুন, তিনি এটি লিখেছেন${patient ? " — অনুপলব্ধ হলে অন্য যেকোনো ডাক্তার" : ""}। জরুরি অবস্থায় ৯৯৯-এ কল করুন।`
+          : `I can't advise starting, stopping, skipping or changing a medicine. Please contact Dr ${name} who prescribed it${patient ? ", or any doctor if unavailable" : ""}. In an emergency call 999.`
+        : bangla
+          ? `সেবামেডের কাছে যাচাইকৃত ওষুধ-তথ্য উৎস নেই, তাই পার্শ্বপ্রতিক্রিয়া, ইন্টারঅ্যাকশন বা সতর্কতা নিশ্চিত করতে পারি না। ডাঃ ${name} বা ফার্মাসিস্টকে জিজ্ঞাসা করুন এবং ওষুধের সঙ্গে আসা লিফলেটটি পড়ুন। গুরুতর প্রতিক্রিয়া হলে জরুরি চিকিৎসা নিন বা ৯৯৯-এ কল করুন।`
+          : `ShebaMed does not have a verified medicine-information source, so I can't confirm side effects, interactions or warnings. Please ask Dr ${name} or a pharmacist, and read the leaflet that comes with the medicine. If you have a serious reaction, seek emergency care or call 999.`;
+    let answer = base + clinicalNote;
+    if (medicine) {
+      await addSource(medicine.entry, rxMedicineLine(medicine.m));
+      answer += bangla
+        ? `\n\nরেফারেন্সের জন্য, আপনার প্রেসক্রিপশনে লেখা আছে:\n${rxMedicineLine(medicine.m)}`
+        : `\n\nFor reference, your prescription says:\n${rxMedicineLine(medicine.m)}`;
+    }
+    return finish(answer);
+  }
+
+  if (!current.length) {
+    const uploads = docs.filter(
+      (doc) =>
+        normalizeCategory(doc.category) === "PRESCRIPTION" &&
+        doc.documentSource !== "TELEMEDICINE_PRESCRIPTION",
+    );
+    let answer = bangla
+      ? "সেবামেডের মাধ্যমে ডাক্তার-ইস্যুকৃত কোনো প্রেসক্রিপশন এখনো আপনার নেই।"
+      : "You have no prescriptions issued by a doctor through ShebaMed yet.";
+    if (uploads.length)
+      answer += bangla
+        ? " আপলোড করা প্রেসক্রিপশন নথিগুলো “My medical records”-এ তালিকাভুক্ত আছে।"
+        : " Uploaded prescription documents are listed in My medical records.";
+    if (cancelled.length)
+      answer += bangla
+        ? ` ${rxIssuedStamp(cancelled[0].rx.issuedAt)} তারিখের একটি প্রেসক্রিপশন ডাক্তার বাতিল করেছেন।`
+        : ` A prescription from ${rxIssuedStamp(cancelled[0].rx.issuedAt)} was cancelled by the doctor.`;
+    if (rx.medicine) {
+      const upload = docs.find(
+        (doc) =>
+          normalizeCategory(doc.category) === "PRESCRIPTION" &&
+          doc.documentSource !== "TELEMEDICINE_PRESCRIPTION" &&
+          medicationMatches(doc, rx.medicine!).length > 0,
+      );
+      if (upload) {
+        await addSource(
+          { doc: upload, rx: {} as Document },
+          medicationMatches(upload, rx.medicine)[0]?.quote ?? "",
+        );
+        answer += bangla
+          ? ` তবে ${rx.medicine} আপলোড করা একটি নথিতে আছে, যা সেবামেডের মাধ্যমে ইস্যু করা হয়নি।`
+          : ` However, ${rx.medicine} appears in an uploaded document, which was not issued through ShebaMed.`;
+      }
+    }
+    return finish(answer);
+  }
+
+  const latest = current[0];
+  const medFields: Record<string, string> = {
+    STRENGTH: bangla ? "শক্তি" : "Strength",
+    FREQUENCY: bangla ? "বার" : "Frequency",
+    DURATION: bangla ? "সময়কাল" : "Duration",
+    INSTRUCTIONS: bangla ? "নির্দেশনা" : "Instructions",
+  };
+  const medFieldKey: Record<string, string> = {
+    STRENGTH: "strength",
+    FREQUENCY: "frequency",
+    DURATION: "duration",
+    INSTRUCTIONS: "instructions",
+  };
+
+  if (rx.kind === "LIST") {
+    const target = latest;
+    const lines = (target.rx.medicines ?? []).map(rxMedicineLine);
+    await addSource(target, lines.join("\n"));
+    let answer = header(target) + "\n" + lines.join("\n");
+    if (amended.length)
+      answer += bangla
+        ? "\n\nএই প্রেসক্রিপশনের একটি আগের সংস্করণ এটি দ্বারা প্রতিস্থাপিত হয়েছে।"
+        : "\n\nAn earlier version of this prescription was replaced by this one.";
+    return finish(answer + footer(target));
+  }
+
+  if (rx.kind === "WHO_ISSUED" || rx.kind === "WHEN_ISSUED") {
+    const d = latest.rx.doctorSnapshot ?? {};
+    await addSource(latest, `Dr ${d.name} — ${d.specialization ?? ""}`);
+    const answer =
+      rx.kind === "WHO_ISSUED"
+        ? bangla
+          ? `${header(latest)}\nএটি লিখেছেন ডাঃ ${d.name}${d.specialization ? `, ${d.specialization}` : ""}${d.workplace ? `, ${d.workplace}` : ""}। বিএমডিসি রেজি. ${d.bmdcRegistrationNumber ?? "—"} (সেবামেড কর্তৃক ম্যানুয়ালি যাচাইকৃত)।`
+          : `${header(latest)}\nIssued by Dr ${d.name}${d.specialization ? `, ${d.specialization}` : ""}${d.workplace ? `, ${d.workplace}` : ""}. BMDC reg. ${d.bmdcRegistrationNumber ?? "—"} (manually verified by ShebaMed).`
+        : bangla
+          ? `${header(latest)}\nইস্যুর সময়: ${rxIssuedStamp(latest.rx.issuedAt)} (বাংলাদেশ সময়) — ডাঃ ${d.name}।`
+          : `${header(latest)}\nIssued ${rxIssuedStamp(latest.rx.issuedAt)} (Bangladesh time) by Dr ${d.name}.`;
+    return finish(answer + footer(latest));
+  }
+
+  if (rx.kind === "REASON") {
+    const c = latest.rx.clinical ?? {};
+    await addSource(latest, `${c.chiefComplaint ?? ""} / ${c.assessment ?? ""}`);
+    const answer = bangla
+      ? `${header(latest)}\nডাক্তার লিখেছেন: প্রধান অভিযোগ “${c.chiefComplaint ?? ""}”; মূল্যায়ন “${c.assessment ?? ""}”।`
+      : `${header(latest)}\nThe doctor recorded: chief complaint "${c.chiefComplaint ?? ""}"; assessment "${c.assessment ?? ""}".`;
+    return finish(answer + footer(latest));
+  }
+
+  // STRENGTH / FREQUENCY / DURATION / INSTRUCTIONS
+  const field = medFieldKey[rx.kind];
+  const answerFor = (entry: IssuedRx, m: Document) => {
+    const value = m[field];
+    return value
+      ? `${m.name}: ${medFields[rx.kind]} ${value}.`
+      : bangla
+        ? `প্রেসক্রিপশনে ${m.name}-এর ${medFields[rx.kind].toLowerCase()} লিপিবদ্ধ নেই। ডাঃ ${rxDoctorName(entry.rx)}-কে জিজ্ঞাসা করুন।`
+        : `The prescription does not record the ${field} for ${m.name}. Please ask Dr ${rxDoctorName(entry.rx)}.`;
+  };
+  if (rx.medicine) {
+    const hit = current
+      .flatMap((entry) =>
+        (entry.rx.medicines ?? []).map((m: Document) => ({ entry, m })),
+      )
+      .find(({ m }) =>
+        [m.name, m.genericName, m.brandName]
+          .filter(Boolean)
+          .some((n: string) => matchesMedication(rx.medicine!, n)),
+      );
+    if (hit) {
+      await addSource(hit.entry, rxMedicineLine(hit.m));
+      return finish(header(hit.entry) + "\n" + answerFor(hit.entry, hit.m) + footer(hit.entry));
+    }
+    let answer = bangla
+      ? `আপনার বর্তমান ডাক্তার-ইস্যুকৃত প্রেসক্রিপশনে ${rx.medicine} পাওয়া যায়নি।`
+      : `I could not find ${rx.medicine} in your current doctor-issued prescriptions.`;
+    const uploaded = docs
+      .filter((doc) => doc.documentSource !== "TELEMEDICINE_PRESCRIPTION")
+      .flatMap((doc) =>
+        medicationMatches(doc, rx.medicine!).map((match) => ({ doc, match })),
+      )[0];
+    if (uploaded) {
+      await addSource({ doc: uploaded.doc, rx: {} }, uploaded.match.quote);
+      answer += bangla
+        ? " এটি একটি আপলোড করা নথিতে আছে, যা সেবামেডের মাধ্যমে ইস্যু করা হয়নি।"
+        : " It appears in an uploaded document, which was not issued through ShebaMed.";
+    }
+    if (cancelled.length)
+      answer += bangla
+        ? ` ${rxIssuedStamp(cancelled[0].rx.issuedAt)} তারিখের একটি প্রেসক্রিপশন ডাক্তার বাতিল করেছেন।`
+        : ` A prescription from ${rxIssuedStamp(cancelled[0].rx.issuedAt)} was cancelled by the doctor.`;
+    return finish(answer + footer());
+  }
+  if (rx.kind === "INSTRUCTIONS") {
+    const c = latest.rx.clinical ?? {};
+    const parts = [
+      c.advice ? `${bangla ? "পরামর্শ" : "Advice"}: ${c.advice}` : null,
+      c.followUp ? `${bangla ? "ফলো-আপ" : "Follow-up"}: ${c.followUp}` : null,
+    ].filter(Boolean);
+    await addSource(latest, [c.advice, c.followUp].filter(Boolean).join("\n") || "—");
+    const answer = parts.length
+      ? header(latest) + "\n" + parts.join("\n")
+      : bangla
+        ? `${header(latest)}\nএই প্রেসক্রিপশনে কোনো পরামর্শ লিপিবদ্ধ নেই।`
+        : `${header(latest)}\nNo advice was recorded on this prescription.`;
+    return finish(answer + footer(latest));
+  }
+  const lines = (latest.rx.medicines ?? []).map((m: Document) =>
+    answerFor(latest, m),
+  );
+  await addSource(latest, (latest.rx.medicines ?? []).map(rxMedicineLine).join("\n"));
+  return finish(header(latest) + "\n" + lines.join("\n") + footer(latest));
 }
 
 export async function queryHistory(
@@ -791,6 +1176,50 @@ function evidenceFallback(
       pendingDocuments: 0,
       usedModel: false,
     };
+  // Doctor-issued prescription questions are answered verbatim from the
+  // prescription content — deterministic, never a model call.
+  const rxGuess = prescriptionQuestion(question);
+  const rxHint =
+    rxGuess ||
+    /\b(should|can|may)\s+i\b|\bstop\b|\bskip\b|\bside\s*effects?\b|\binteract\w*\b|\ballerg|\bsafe\b|\bokay\b|বন্ধ|পার্শ্ব|কতবার|কত দিন|কোন ডাক্তার|কবে|কেন|পরামর্শ|ওষুধ|প্রেসক্রিপশন/iu.test(
+      question,
+    );
+  if (rxHint) {
+    try {
+      const evidence = await issuedPrescriptionEvidence(user, patientId);
+      const records = await allowedRecords(
+        user,
+        patientId,
+        "QUERY_MEDICAL_HISTORY",
+      );
+      const names = [
+        ...evidence
+          .filter((entry) => entry.rx.status === "ISSUED")
+          .flatMap((entry) =>
+            (entry.rx.medicines ?? []).flatMap(
+              (m: Document) =>
+                [m.name, m.genericName, m.brandName].filter(Boolean) as string[],
+            ),
+          ),
+        ...records.flatMap((doc) =>
+          ((doc.confirmed as Document | undefined)?.prescription
+            ?.medicines ?? []).map(
+            (m: Document) => String(m.name ?? ""),
+          ),
+        ),
+      ].filter(Boolean);
+      const rx = prescriptionQuestion(question, names) ?? rxGuess;
+      if (rx)
+        return await prescriptionAnswer(user, patientId, rx, answerLanguage);
+    } catch (error) {
+      if (error instanceof AppError && error.status === 403)
+        throw new AppError(
+          403,
+          await explainMissingAiPermission(user, patientId),
+        );
+      throw error;
+    }
+  }
   if (intent === "UNSAFE")
     return {
       answer: unsafeResponses[answerLanguage],

@@ -22,6 +22,10 @@ import {
   reliableOcrConfidence,
   type FieldConfidence,
 } from "@/lib/prescription";
+import {
+  PrescriptionContent,
+  PrescriptionSheet,
+} from "./telemedicine/prescription-view";
 
 export type ExtractionView = {
   title: string;
@@ -170,6 +174,19 @@ export type DocumentView = {
   confirmed?: ExtractionView;
   encounter?: { [key: string]: string };
   documentSource?: string;
+  issuedPrescription?: {
+    prescriptionId: string;
+    prescriptionNumber: string;
+    version: number;
+    status: string;
+    appointmentId: string;
+    doctorSnapshot: Record<string, unknown>;
+    patientSnapshot: Record<string, unknown>;
+    clinical: Record<string, unknown>;
+    medicines: Record<string, unknown>[];
+    issuedAt: string;
+    supersededByDocumentId?: string | null;
+  };
   organizationId?: string;
   organizationName?: string;
   uploadedByStaffId?: string;
@@ -358,6 +375,8 @@ export function DocumentDetail({
     });
   if (record.pharmacyEncounter || record.pharmacyDispensing)
     return <PharmacyRecordDetails record={record} backHref={backHref} />;
+  if (record.issuedPrescription)
+    return <PrescriptionRecordDetails record={record} backHref={backHref} />;
 
   return (
     <Localize>
@@ -1218,6 +1237,59 @@ export function PharmacyRecordDetails({
             <dd>Unreviewed — not verified by a doctor</dd>
           </div>
         </dl>
+      </section>
+    </Localize>
+  );
+}
+
+function PrescriptionRecordDetails({
+  record,
+  backHref,
+}: {
+  record: DocumentView;
+  backHref: string;
+}) {
+  const issued = record.issuedPrescription!;
+  return (
+    <Localize>
+      <section className="medical-record">
+        <Link href={backHref} className="back-link">
+          ← Back to records
+        </Link>
+        <PrescriptionSheet
+          content={{
+            prescriptionNumber: issued.prescriptionNumber,
+            version: issued.version,
+            status: issued.status,
+            issuedAt: issued.issuedAt,
+            supersededByDocumentId: issued.supersededByDocumentId ?? null,
+            doctorSnapshot:
+              issued.doctorSnapshot as unknown as PrescriptionContent["doctorSnapshot"],
+            patientSnapshot:
+              issued.patientSnapshot as unknown as PrescriptionContent["patientSnapshot"],
+            clinical:
+              issued.clinical as unknown as PrescriptionContent["clinical"],
+            medicines:
+              issued.medicines as unknown as PrescriptionContent["medicines"],
+          }}
+          printHint={false}
+        />
+        <div className="precall-actions rx-actions">
+          {issued.status === "ISSUED" && (
+            <Link
+              className="button"
+              href={`/patient/medications?fromPrescription=${issued.prescriptionId}`}
+            >
+              Add prescribed medicines to reminders
+            </Link>
+          )}
+          <button className="button outline" onClick={() => window.print()}>
+            Print / Save as PDF
+          </button>
+        </div>
+        <div className="notice" role="status">
+          Prescribed by doctor (digital prescription) — not editable
+        </div>
       </section>
     </Localize>
   );

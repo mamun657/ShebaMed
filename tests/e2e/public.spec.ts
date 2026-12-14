@@ -14,7 +14,7 @@ test("landing, registration and recovery are connected", async ({ page }) => {
   ).toBeVisible();
   await page.getByRole("button", { name: "I’m a doctor", exact: true }).click();
   await expect(
-    page.getByLabel("Professional registration number", { exact: true }),
+    page.getByLabel("BMDC registration number"),
   ).toBeVisible();
   await expect(page.locator("input[type=email]")).toHaveCount(0);
   await page.getByRole("link", { name: "Sign in", exact: true }).click();

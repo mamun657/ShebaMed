@@ -169,8 +169,24 @@ describe.skipIf(!uri)("authorized medication history", () => {
     expect(await ask("New Synthetic")).toEqual(updated);
     expect(groq).toHaveBeenCalledTimes(1);
     groq.mockRestore();
-    const doctor = { _id: new ObjectId(), role: "DOCTOR", professionalStatus: "APPROVED" };
+    const doctor = { _id: new ObjectId(), role: "DOCTOR", status: "ACTIVE", professionalStatus: "APPROVED" };
     const pharmacy = { _id: new ObjectId(), role: "PHARMACY", professionalStatus: "APPROVED" };
+    // Doctor Access now requires a manually BMDC-verified registration
+    await d.collection("doctor_profiles").insertOne({
+      userId: String(doctor._id),
+      registrationNumber: "BMDC-RAG-1",
+      registrationNumberNormalized: "BMDC-RAG-1",
+      bmdcVerification: {
+        status: "VERIFIED",
+        registrationNumber: "BMDC-RAG-1",
+        method: "MANUAL_BMDC_ONLINE_REGISTER",
+        reference: "test",
+        reason: null,
+        decidedAt: new Date(),
+        decidedBy: "test-admin",
+        automated: false,
+      },
+    });
     const { insertedId: profileId } = await d.collection("pharmacy_profiles").insertOne({
       userId: String(pharmacy._id),
     });

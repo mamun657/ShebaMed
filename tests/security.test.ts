@@ -17,12 +17,29 @@ const state = vi.hoisted(() => ({
   pharmacyGrants: [] as Record<string, unknown>[],
   records: [] as Record<string, unknown>[],
   pharmacyProfile: { _id: "pharmacy-profile" } as Record<string, unknown>,
+  doctorProfile: {
+    userId: "doctor",
+    registrationNumber: "DEMO",
+    registrationNumberNormalized: "DEMO",
+    bmdcVerification: {
+      status: "VERIFIED",
+      registrationNumber: "DEMO",
+      method: "MANUAL_BMDC_ONLINE_REGISTER",
+      reference: null,
+      reason: null,
+      decidedAt: new Date(),
+      decidedBy: "admin",
+      automated: false,
+    },
+  } as Record<string, unknown>,
 }));
 vi.mock("../lib/db", () => ({
   ensureSchema: async () => {},
+  connection: () => ({}),
   db: async () => ({
     collection: (name: string) => ({
-      findOne: async () => state.pharmacyProfile,
+      findOne: async () =>
+        name === "doctor_profiles" ? state.doctorProfile : state.pharmacyProfile,
       find: () => ({
         sort: () => ({ toArray: async () => state.records }),
         toArray: async () =>
@@ -217,7 +234,12 @@ describe("Consent boundaries", () => {
       { _id: "prescription", category: "PRESCRIPTION" },
     ];
     const result = await allowedRecords(
-      { _id: "doctor", role: "DOCTOR", professionalStatus: "APPROVED" },
+      {
+        _id: "doctor",
+        role: "DOCTOR",
+        status: "ACTIVE",
+        professionalStatus: "APPROVED",
+      },
       "patient",
     );
     expect(result.map((r) => r._id)).toEqual(["lab"]);

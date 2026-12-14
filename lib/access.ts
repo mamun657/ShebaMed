@@ -9,6 +9,7 @@ import {
   audit,
   capabilities,
 } from "./security";
+import { isVerifiedDoctor } from "./doctor-verification";
 export async function createSharingCode(user: Document) {
   if (user.role !== "PATIENT")
     throw new AppError(403, "Patient account required");
@@ -32,7 +33,15 @@ export async function requestAccess(user: Document, code: string) {
       "Admin review is required before requesting access",
     );
   const d = await db(),
-    session = connection().startSession();
+    session = connection().startSession(),
+    doctorProfile = await d
+      .collection("doctor_profiles")
+      .findOne({ userId: String(user._id) });
+  if (!isVerifiedDoctor(user, doctorProfile))
+    throw new AppError(
+      403,
+      "Your BMDC registration must be manually verified and your account approved before you can request patient records.",
+    );
   try {
     await session.withTransaction(async () => {
       const row = await d

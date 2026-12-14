@@ -34,7 +34,9 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next-medadhere-demo/types/**/*.ts",
-    ".next-medadhere-demo/dev/types/**/*.ts"
+    ".next-medadhere-demo/dev/types/**/*.ts",
+    ".next-e2e/types/**/*.ts",
+    ".next-e2e/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

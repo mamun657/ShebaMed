@@ -76,6 +76,11 @@ export function MyMedicines({
                 <StatusBadge status={plan.status === "ACTIVE" ? "Active" : "Paused"} />
               </div>
               {medicine.dosage && <p className="medical-content">{medicine.dosage}</p>}
+              {medicine.verification === "CLINICIAN_AUTHORED" && (
+                <p className="med-meta">
+                  {translate("Prescribed by doctor (digital prescription)", locale)}
+                </p>
+              )}
               {plan.medicines.length > 1 && (
                 <p className="med-meta">
                   {translate("Part of", locale)} <span className="medical-content">{plan.name}</span>
