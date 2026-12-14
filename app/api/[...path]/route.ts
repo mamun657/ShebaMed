@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import argon2 from "argon2";
 import { z } from "zod";
 import { Document } from "mongodb";
-import { db, connection, ensureSchema } from "@/lib/db";
+import { performance } from "node:perf_hooks";
+import { ConfigurationError, db, connection, ensureSchemaForRuntime } from "@/lib/db";
 import { handleMedAdhere } from "@/lib/medadhere-api";
 import { privateFileCache, serveOriginalFile } from "@/lib/gridfs-file";
 import {
@@ -78,8 +79,17 @@ import {
 import { normalizeCategory } from "@/lib/medical";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const json = (data: unknown, status = 200) =>
-  NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>) =>
+  NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store", ...extraHeaders },
+  });
+function serverTiming(startedAt: number, timings: Record<string, number>) {
+  return [
+    ...Object.entries(timings).map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`),
+    `total;dur=${(performance.now() - startedAt).toFixed(1)}`,
+  ].join(", ");
+}
 const pendingRecord = (record: Document) =>
   ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status);
 const recordWorker = (pending: boolean) =>
@@ -88,8 +98,13 @@ async function handle(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
 ) {
+  const startedAt = performance.now();
+  const timings: Record<string, number> = {};
   const { path } = await params;
   const route = path.join("/");
+  const isMedAdhereRoute = path[0] === "medadhere";
+  const timingHeaders = () =>
+    isMedAdhereRoute ? { "Server-Timing": serverTiming(startedAt, timings) } : undefined;
   const originalFile = path.length === 3 && path[0] === "records" && path[2] === "file";
   const method = req.method;
   try {
@@ -114,7 +129,9 @@ async function handle(
       return json({ ok: true });
     }
     checkOrigin(req);
+    const dbStartedAt = performance.now();
     const d = await db();
+    timings.db = performance.now() - dbStartedAt;
     const read = () => {
       if (Number(req.headers.get("content-length") || 0) > 1000000)
         throw new AppError(413, "Request body too large");
@@ -151,19 +168,38 @@ async function handle(
       await createSession(String(user._id));
       return json({ user: publicUser(user) });
     }
-    const user = await currentUser(),
-      uid = String(user._id);
-    await rateLimit(`api:${uid}`, 200, 1);
+    const authStartedAt = performance.now();
+    const user = await currentUser().finally(() => {
+      timings.auth = performance.now() - authStartedAt;
+    });
+    const uid = String(user._id);
+    const rateLimitStartedAt = performance.now();
+    try {
+      await rateLimit(`api:${uid}`, 200, 1);
+    } finally {
+      timings.rate_limit = performance.now() - rateLimitStartedAt;
+    }
     if (path[0] === "medadhere") {
-      await ensureSchema();
-      const result = await handleMedAdhere(d, user, {
-        method,
-        path,
-        searchParams: req.nextUrl.searchParams,
-        headers: req.headers,
-        read,
-      });
-      return json(result.data, result.status ?? 200);
+      const schemaStartedAt = performance.now();
+      try {
+        await ensureSchemaForRuntime();
+      } finally {
+        timings.schema = performance.now() - schemaStartedAt;
+      }
+      const serviceStartedAt = performance.now();
+      let result: Awaited<ReturnType<typeof handleMedAdhere>>;
+      try {
+        result = await handleMedAdhere(d, user, {
+          method,
+          path,
+          searchParams: req.nextUrl.searchParams,
+          headers: req.headers,
+          read,
+        });
+      } finally {
+        timings.medication_service = performance.now() - serviceStartedAt;
+      }
+      return json(result.data, result.status ?? 200, timingHeaders());
     }
     if (route === "auth/me")
       return json({
@@ -1146,10 +1182,12 @@ async function handle(
         { status: failure?.status ?? 503, headers: { "Cache-Control": privateFileCache } },
       );
     }
+    if (error instanceof ConfigurationError)
+      return json({ error: error.message, hint: error.hint }, 503, timingHeaders());
     if (error instanceof AppError)
-      return json({ error: error.message }, error.status);
+      return json({ error: error.message }, error.status, timingHeaders());
     if (error instanceof z.ZodError)
-      return json({ error: error.issues[0]?.message || "Invalid input" }, 400);
+      return json({ error: error.issues[0]?.message || "Invalid input" }, 400, timingHeaders());
     console.error("[api] unhandled error", path[0], method);
     return json(
       {
@@ -1157,6 +1195,7 @@ async function handle(
           "Service unavailable. The server hit an unexpected error while handling this request.",
       },
       503,
+      timingHeaders(),
     );
   }
 }

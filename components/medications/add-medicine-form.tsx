@@ -16,6 +16,7 @@ import {
   type StoredMedicine,
   type TimeSlot,
 } from "@/lib/medadhere";
+import type { LoadFailure } from "./medadhere-format";
 
 const slotLabels: Record<TimeSlot, string> = {
   MORNING: "Morning",
@@ -64,6 +65,9 @@ export function AddMedicineForm({
   planName,
   notice,
   prescriptions,
+  prescriptionsLoading,
+  prescriptionsFailure,
+  onRetryPrescriptions,
   saving,
   onSubmit,
   onCancel,
@@ -76,6 +80,9 @@ export function AddMedicineForm({
   planName?: string;
   notice?: string;
   prescriptions: PrescriptionView[] | null;
+  prescriptionsLoading: boolean;
+  prescriptionsFailure: LoadFailure | null;
+  onRetryPrescriptions: () => void;
   saving: boolean;
   onSubmit: (payload: PlanInput) => void;
   onCancel: () => void;
@@ -177,6 +184,17 @@ export function AddMedicineForm({
           <p className="med-source-note" role="status">
             {translate(notice, locale)}
           </p>
+        )}
+        {prescriptionsLoading && (
+          <p role="status">{translate("Loading eligible prescriptions…", locale)}</p>
+        )}
+        {prescriptionsFailure && (
+          <div className="error" role="alert">
+            {prescriptionsFailure.message}{" "}
+            <Button type="button" variant="outline" size="small" onClick={onRetryPrescriptions}>
+              {translate("Try again", locale)}
+            </Button>
+          </div>
         )}
         {prescriptionOptions.length > 0 && !editing && (
           <label htmlFor={`${formId}-source`}>

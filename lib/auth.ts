@@ -1,7 +1,7 @@
 import argon2 from "argon2";
 import { cookies } from "next/headers";
 import { Document } from "mongodb";
-import { db, connection, ensureSchema } from "./db";
+import { db, connection, ensureSchemaForRuntime } from "./db";
 import {
   AppError,
   digest,
@@ -60,7 +60,7 @@ export const registrationSchema = z
     { message: "Complete all pharmacy registration details" },
   );
 export async function register(input: unknown) {
-  await ensureSchema();
+  await ensureSchemaForRuntime();
   const data = registrationSchema.parse(input),
     d = await db();
   const codes = Array.from({ length: 6 }, () => randomToken());

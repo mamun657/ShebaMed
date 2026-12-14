@@ -122,6 +122,7 @@ const collections = [
   "system_settings",
   "sessions",
   "rate_limits",
+  "schema_migrations",
   "storage_usage",
   "worker_heartbeats",
   "ai_usage_metrics",
@@ -233,6 +234,7 @@ export async function setup() {
     .createIndex({ lastSeenAt: -1 });
   await Promise.all([
     d.collection("medication_plans").createIndex({ patientId: 1, status: 1, updatedAt: -1 }),
+    d.collection("medication_plans").createIndex({ patientId: 1, updatedAt: -1 }),
     d.collection("medication_plans").createIndex(
       { patientId: 1, requestId: 1 },
       { unique: true, partialFilterExpression: { requestId: { $type: "string" } } },
@@ -278,12 +280,41 @@ export async function setup() {
       { unique: true, partialFilterExpression: { status: "DRAFT" } },
     ),
   ]);
+  await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
+    { _id: "current" },
+    { $set: { version: 1, updatedAt: new Date() } },
+    { upsert: true },
+  );
+  schemaReadyPromise = undefined;
 }
 
 let schemaPromise: Promise<void> | undefined;
+let schemaReadyPromise: Promise<void> | undefined;
 export function ensureSchema() {
   return (schemaPromise ??= setup().catch((error) => {
     schemaPromise = undefined;
     throw error;
   }));
+}
+
+export function assertSchemaReady() {
+  return (schemaReadyPromise ??= (async () => {
+    const migration = await (await db())
+      .collection<{ _id: string; version: number }>("schema_migrations")
+      .findOne({ _id: "current" }, { projection: { version: 1 } });
+    if (migration?.version !== 1)
+      throw new ConfigurationError(
+        "Database schema is not ready",
+        "Run npm run db:setup against the configured database before serving production traffic.",
+      );
+  })().catch((error) => {
+    schemaReadyPromise = undefined;
+    throw error;
+  }));
+}
+
+export function ensureSchemaForRuntime() {
+  return process.env.NODE_ENV === "production"
+    ? assertSchemaReady()
+    : ensureSchema();
 }

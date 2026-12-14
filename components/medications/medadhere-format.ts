@@ -74,6 +74,8 @@ export type LoadFailure = { kind: "session" | "unavailable" | "error"; message: 
 export function describeFailure(error: unknown): LoadFailure {
   if (error instanceof ApiError) {
     if (error.status === 401) return { kind: "session", message: "Your session has expired. Sign in again to continue." };
+    if (error.kind === "timeout" || error.kind === "network")
+      return { kind: "error", message: error.message };
     if (error.status >= 500)
       return { kind: "unavailable", message: "MedAdhere data is temporarily unavailable. Your saved medications are safe. Try again shortly." };
     return { kind: "error", message: error.message };

@@ -1,12 +1,14 @@
 # Deployment
 
-Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, private server-side environment variables and a separate worker. Run db:check and db:setup before use. Native OCR dependencies need a compatible Linux/macOS/Windows environment.
+Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, private server-side environment variables and a separate worker. Run `npm run db:setup` as a controlled deployment migration before serving traffic, then run `npm run db:check` to verify connectivity and schema readiness. Normal production medication requests only check the recorded schema version; they do not create collections or indexes. Native OCR dependencies need a compatible Linux/macOS/Windows environment.
 
 Development: `npm run dev:all` starts the server and the worker together, or `npm run dev` and `npm run worker` in separate terminals. Production: `npm run build`, `npm start` and a supervised `npm run worker`. Use HTTPS and set NEXT_PUBLIC_APP_URL to the exact origin; mismatches are rejected as CSRF attempts. Never put database or AI keys in NEXT_PUBLIC variables.
 
 ## Production environment and services
 
 Use the names and descriptions in `.env.example` as the environment-variable reference, but inject real values through the hosting provider's secret manager rather than deploying `.env.local`. At minimum, configure `MONGODB_URI` and `MONGODB_DB_NAME` for the production replica set, a unique random `AUTH_SECRET`, and `NEXT_PUBLIC_APP_URL` with the exact HTTPS origin. Configure `GROQ_API_KEY` server-side for AI and extraction. If push reminders are enabled, provide the VAPID public key, private key and subject; the private key must remain server-side.
+
+MedAdhere responses include a `Server-Timing` header for database connection/acquisition, authentication, rate limiting, schema readiness, medication service work and total handler time. These measurements contain no patient identifiers or medical data and can be inspected in browser network tools or hosting-provider request logs. Patient API responses remain `Cache-Control: no-store`.
 
 Keep `TELEMEDICINE_ENABLED=false` until a separate production LiveKit service is deployed and reachable over WSS. Configure `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the app's server environment; `LIVEKIT_WEBHOOK_SECRET` is optional. The local binary and credentials under `.tools/livekit/` are development-only and are not part of the production app deployment. See [telemedicine.md](./telemedicine.md) for the external LiveKit deployment and compliance blockers.
 

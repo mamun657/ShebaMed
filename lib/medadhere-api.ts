@@ -72,7 +72,15 @@ export async function handleMedAdhere(
 
   if (resource === "overview" && method === "GET" && !id) return { data: await overview(d, patientId) };
   if (resource === "schedule" && method === "GET" && !id)
-    return { data: await getSchedule(d, patientId, dateParam(searchParams.get("date"), "date")) };
+    return {
+      data: await getSchedule(
+        d,
+        patientId,
+        dateParam(searchParams.get("date"), "date"),
+        new Date(),
+        searchParams.get("includeUpcoming") === "1",
+      ),
+    };
 
   if (resource === "plans" && !id) {
     if (method === "GET") return { data: { plans: await listPlans(d, patientId) } };

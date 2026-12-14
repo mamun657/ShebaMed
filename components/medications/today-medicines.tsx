@@ -3,6 +3,7 @@
 import { Moon, Plus, Sunrise, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState, StatusBadge } from "@/components/ui/demo-kit";
+import type { LoadFailure } from "./medadhere-format";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import { timeSlotOf, timeSlots, type DoseView, type MedicationOverview, type PrnMedicineView, type TimeSlot } from "@/lib/medadhere";
 import { doseStatusLabels, formatClock, formatDate, formatTime } from "./medadhere-format";
@@ -47,6 +48,9 @@ function nextDoseLine(next: NonNullable<MedicationOverview["nextDose"]>, today: 
 export function TodayMedicines({
   schedule,
   overview,
+  overviewLoading,
+  overviewFailure,
+  onRetryOverview,
   busyId,
   onRecord,
   onPrn,
@@ -56,6 +60,9 @@ export function TodayMedicines({
 }: {
   schedule: ScheduleData;
   overview: MedicationOverview | null;
+  overviewLoading: boolean;
+  overviewFailure: LoadFailure | null;
+  onRetryOverview: () => void;
   busyId: string | null;
   onRecord: (dose: DoseView, status: "TAKEN" | "SKIPPED" | "PENDING") => void;
   onPrn: (medicine: PrnMedicineView) => void;
@@ -91,14 +98,31 @@ export function TodayMedicines({
           </p>
         )}
         {isToday && (
-          <p className="med-next-line">
+          <div className="med-next-line">
             <strong>Next medicine: </strong>
             {next ? (
               <span className="medical-content">{nextDoseLine(next, schedule.today, schedule.timezone, locale)}</span>
+            ) : overviewLoading || (!overview && !overviewFailure) ? (
+              translate("Checking upcoming medicines…", locale)
+            ) : overviewFailure ? (
+              <span role="alert">
+                {overviewFailure.message}{" "}
+                <Button type="button" variant="outline" size="small" onClick={onRetryOverview}>
+                  Try again
+                </Button>
+              </span>
             ) : (
               translate("No more medicines scheduled.", locale)
             )}
-          </p>
+            {next && overviewFailure && (
+              <span className="med-muted" role="alert">
+                {" "}{overviewFailure.message}{" "}
+                <Button type="button" variant="outline" size="small" onClick={onRetryOverview}>
+                  Try again
+                </Button>
+              </span>
+            )}
+          </div>
         )}
         {scheduled.length === 0 && schedule.prn.length === 0 ? (
           <EmptyState title="No medicines for today" description="Add a medicine to build today’s schedule.">

@@ -19,7 +19,7 @@ import type {
   ReminderSettingsView,
   StoredMedicine,
 } from "@/lib/medadhere";
-import { allWeekdays, isValidDate } from "@/lib/medadhere";
+import { allWeekdays, defaultTimezone, isValidDate, todayIn } from "@/lib/medadhere";
 import { AdherenceChart } from "./adherence-chart";
 import { describeFailure, requestKey, type LoadFailure } from "./medadhere-format";
 import { AddMedicineForm, medicineToInput } from "./add-medicine-form";
@@ -81,16 +81,23 @@ export function MedicationsModule() {
   const linkedSettings = searchParams.get("settings") === "reminders";
   const linkedRx = searchParams.get("fromPrescription");
   const [tab, setTab] = useState<TabId>(linked?.tab ?? "today");
-  const [revision, setRevision] = useState(0);
   const [date, setDate] = useState<string | null>(linkedDate && isValidDate(linkedDate) ? linkedDate : null);
-  const [loading, setLoading] = useState(true);
-  const [failure, setFailure] = useState<LoadFailure | null>(null);
+  const [scheduleLoading, setScheduleLoading] = useState(true);
+  const [scheduleFailure, setScheduleFailure] = useState<LoadFailure | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [overview, setOverview] = useState<MedicationOverview | null>(null);
+  const [overviewLoading, setOverviewLoading] = useState(false);
+  const [overviewFailure, setOverviewFailure] = useState<LoadFailure | null>(null);
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
-  const [plans, setPlans] = useState<MedicationPlanView[]>([]);
+  const [plans, setPlans] = useState<MedicationPlanView[] | null>(null);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansFailure, setPlansFailure] = useState<LoadFailure | null>(null);
   const [reminders, setReminders] = useState<ReminderSettingsView | null>(null);
+  const [remindersLoading, setRemindersLoading] = useState(true);
+  const [remindersFailure, setRemindersFailure] = useState<LoadFailure | null>(null);
   const [prescriptions, setPrescriptions] = useState<PrescriptionView[] | null>(null);
+  const [prescriptionsLoading, setPrescriptionsLoading] = useState(false);
+  const [prescriptionsFailure, setPrescriptionsFailure] = useState<LoadFailure | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [form, setForm] = useState<MedicineFormState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -108,15 +115,196 @@ export function MedicationsModule() {
   const rxHandled = useRef<string | null>(null);
   const [history, setHistory] = useState<DoseView[]>([]);
   const [historyFailure, setHistoryFailure] = useState<LoadFailure | null>(null);
+  const scheduleController = useRef<AbortController | null>(null);
+  const overviewController = useRef<AbortController | null>(null);
+  const plansController = useRef<AbortController | null>(null);
+  const remindersController = useRef<AbortController | null>(null);
+  const prescriptionsController = useRef<AbortController | null>(null);
+  const initialScheduleNeeded = useRef(true);
+  const plansRequested = useRef(false);
+  const refreshInFlight = useRef(false);
+  const refreshQueued = useRef(false);
+  const refreshQueuedPlans = useRef(false);
 
-  const refresh = useCallback(() => setRevision((value) => value + 1), [setRevision]);
+  useEffect(() => () => {
+    scheduleController.current?.abort();
+    overviewController.current?.abort();
+    plansController.current?.abort();
+    remindersController.current?.abort();
+    prescriptionsController.current?.abort();
+  }, []);
+
+  const loadOverview = useCallback(async () => {
+    overviewController.current?.abort();
+    const controller = new AbortController();
+    overviewController.current = controller;
+    setOverviewLoading(true);
+    setOverviewFailure(null);
+    try {
+      const data = (await api("medadhere/overview", "GET", undefined, controller.signal)) as MedicationOverview;
+      if (controller.signal.aborted) return false;
+      setOverview(data);
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      const next = describeFailure(error);
+      if (next.kind === "session") setSessionExpired(true);
+      setOverviewFailure(next);
+      return false;
+    } finally {
+      if (overviewController.current === controller) {
+        overviewController.current = null;
+        setOverviewLoading(false);
+      }
+    }
+  }, []);
+
+  const loadSchedule = useCallback(async (includeUpcoming: boolean) => {
+    scheduleController.current?.abort();
+    const controller = new AbortController();
+    scheduleController.current = controller;
+    setScheduleLoading(true);
+    setScheduleFailure(null);
+    const params = new URLSearchParams();
+    if (date) params.set("date", date);
+    if (includeUpcoming) params.set("includeUpcoming", "1");
+    const query = params.toString();
+    try {
+      const data = (await api(`medadhere/schedule${query ? `?${query}` : ""}`, "GET", undefined, controller.signal)) as ScheduleData;
+      if (controller.signal.aborted) return false;
+      setSchedule(data);
+      if (includeUpcoming) initialScheduleNeeded.current = false;
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      const next = describeFailure(error);
+      if (next.kind === "session") setSessionExpired(true);
+      setScheduleFailure(next);
+      return false;
+    } finally {
+      if (scheduleController.current === controller) {
+        scheduleController.current = null;
+        setScheduleLoading(false);
+      }
+    }
+  }, [date]);
+
+  const loadPlans = useCallback(async (force = false) => {
+    if (plansController.current && !force) return false;
+    plansController.current?.abort();
+    const controller = new AbortController();
+    plansController.current = controller;
+    setPlansLoading(true);
+    setPlansFailure(null);
+    try {
+      const data = (await api("medadhere/plans", "GET", undefined, controller.signal)) as { plans: MedicationPlanView[] };
+      if (controller.signal.aborted) return false;
+      setPlans(data.plans);
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      const next = describeFailure(error);
+      if (next.kind === "session") setSessionExpired(true);
+      setPlansFailure(next);
+      return false;
+    } finally {
+      if (plansController.current === controller) {
+        plansController.current = null;
+        setPlansLoading(false);
+      }
+    }
+  }, []);
+
+  const loadReminders = useCallback(async (force = false) => {
+    if (remindersController.current && !force) return false;
+    remindersController.current?.abort();
+    const controller = new AbortController();
+    remindersController.current = controller;
+    setRemindersLoading(true);
+    setRemindersFailure(null);
+    try {
+      const data = (await api("medadhere/reminders", "GET", undefined, controller.signal)) as ReminderSettingsView;
+      if (controller.signal.aborted) return false;
+      setReminders(data);
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      const next = describeFailure(error);
+      if (next.kind === "session") setSessionExpired(true);
+      setRemindersFailure(next);
+      return false;
+    } finally {
+      if (remindersController.current === controller) {
+        remindersController.current = null;
+        setRemindersLoading(false);
+      }
+    }
+  }, []);
+
+  const loadPrescriptions = useCallback(async (force = false) => {
+    if (prescriptions !== null && !force) return true;
+    if (prescriptionsController.current && !force) return false;
+    prescriptionsController.current?.abort();
+    const controller = new AbortController();
+    prescriptionsController.current = controller;
+    setPrescriptionsLoading(true);
+    setPrescriptionsFailure(null);
+    try {
+      const data = (await api("medadhere/prescriptions", "GET", undefined, controller.signal)) as { prescriptions: PrescriptionView[] };
+      if (controller.signal.aborted) return false;
+      setPrescriptions(data.prescriptions);
+      return true;
+    } catch (error) {
+      if (controller.signal.aborted) return false;
+      const next = describeFailure(error);
+      if (next.kind === "session") setSessionExpired(true);
+      setPrescriptionsFailure(next);
+      return false;
+    } finally {
+      if (prescriptionsController.current === controller) {
+        prescriptionsController.current = null;
+        setPrescriptionsLoading(false);
+      }
+    }
+  }, [prescriptions]);
+
+  const refreshDashboard = useCallback(async (includePlans = false, queueIfBusy = true) => {
+    if (refreshInFlight.current) {
+      if (queueIfBusy) {
+        refreshQueued.current = true;
+        refreshQueuedPlans.current ||= includePlans;
+      }
+      return;
+    }
+    refreshInFlight.current = true;
+    try {
+      await loadSchedule(true);
+      await loadOverview();
+      if (includePlans && (plans !== null || tab === "medicines"))
+        await loadPlans(true);
+    } finally {
+      refreshInFlight.current = false;
+      if (refreshQueued.current) {
+        const reloadPlans = refreshQueuedPlans.current;
+        refreshQueued.current = false;
+        refreshQueuedPlans.current = false;
+        void refreshDashboard(reloadPlans, false);
+      }
+    }
+  }, [loadOverview, loadPlans, loadSchedule, plans, tab]);
+
+  const refresh = useCallback(() => {
+    void refreshDashboard(plans !== null);
+  }, [plans, refreshDashboard]);
 
   useEffect(() => {
     if (!linkedRx || rxHandled.current === linkedRx) return;
     rxHandled.current = linkedRx;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const result = await api(`prescriptions/${linkedRx}`);
+        const result = await api(`prescriptions/${linkedRx}`, "GET", undefined, controller.signal);
+        if (controller.signal.aborted) return;
         const rx = result.prescription;
         if (!rx?.documentId) return;
         const meds: StoredMedicine[] = (rx.medicines ?? []).map(
@@ -154,9 +342,10 @@ export function MedicationsModule() {
           key: requestKey(),
         });
       } catch {
-        pushToast("Could not open the prescription.");
+        if (!controller.signal.aborted) pushToast("Could not open the prescription.");
       }
     })();
+    return () => controller.abort();
   }, [linkedRx, pushToast]);
 
   useEffect(() => {
@@ -187,47 +376,56 @@ export function MedicationsModule() {
   }, [refresh]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const query = date ? `?date=${date}` : "";
-    Promise.all([
-      api("medadhere/overview", "GET", undefined, controller.signal),
-      api(`medadhere/schedule${query}`, "GET", undefined, controller.signal),
-      api("medadhere/plans", "GET", undefined, controller.signal),
-      api("medadhere/reminders", "GET", undefined, controller.signal).catch(() => null),
-      api("medadhere/prescriptions", "GET", undefined, controller.signal).catch(() => null),
-    ])
-      .then(([overviewData, scheduleData, planData, reminderData, prescriptionData]) => {
-        setOverview(overviewData as MedicationOverview);
-        setSchedule(scheduleData as ScheduleData);
-        setPlans((planData as { plans: MedicationPlanView[] }).plans);
-        if (reminderData) setReminders(reminderData as ReminderSettingsView);
-        if (prescriptionData) setPrescriptions((prescriptionData as { prescriptions: PrescriptionView[] }).prescriptions);
-        setFailure(null);
-        setLoading(false);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        const next = describeFailure(error);
-        if (next.kind === "session") setSessionExpired(true);
-        setFailure(next);
-        setLoading(false);
-      });
-    return () => controller.abort();
-  }, [date, revision]);
+    const includeUpcoming = initialScheduleNeeded.current;
+    let active = true;
+    void loadSchedule(includeUpcoming).then((loaded) => {
+      if (active && loaded && includeUpcoming) {
+        initialScheduleNeeded.current = false;
+        void loadOverview();
+      }
+    });
+    return () => {
+      active = false;
+      scheduleController.current?.abort();
+    };
+  }, [date, loadOverview, loadSchedule]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadReminders(), 0);
+    return () => {
+      window.clearTimeout(timer);
+      remindersController.current?.abort();
+    };
+  }, [loadReminders]);
+
+  useEffect(() => {
+    if (tab !== "medicines" || plansRequested.current) return;
+    plansRequested.current = true;
+    void loadPlans();
+  }, [loadPlans, tab]);
+
+  useEffect(() => {
+    if (!form || form.plan || form.prefill || prescriptions !== null) return;
+    const timer = window.setTimeout(() => void loadPrescriptions(), 0);
+    return () => window.clearTimeout(timer);
+  }, [form, loadPrescriptions, prescriptions]);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") refresh();
+      if (document.visibilityState === "visible")
+        void refreshDashboard(plans !== null, false);
     }, 60000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [plans, refreshDashboard]);
 
   const run = useCallback(
-    async (task: () => Promise<unknown>, success: string) => {
+    async (task: () => Promise<unknown>, success: string, refreshResource: "doses" | "plans" | "reminders" | "none" = "doses") => {
       try {
         await task();
         pushToast(translate(success, locale));
-        refresh();
+        if (refreshResource === "doses") void refreshDashboard(false);
+        else if (refreshResource === "plans") void refreshDashboard(true);
+        else if (refreshResource === "reminders") void loadReminders(true);
         announceNotificationsChanged();
         return true;
       } catch (error) {
@@ -237,7 +435,7 @@ export function MedicationsModule() {
         return false;
       }
     },
-    [locale, pushToast, refresh],
+    [loadReminders, locale, pushToast, refreshDashboard],
   );
 
   const ask = (title: string, description: string, confirmLabel: string, action: () => void) =>
@@ -273,8 +471,8 @@ export function MedicationsModule() {
     );
   }
 
-  const today = overview?.today ?? schedule?.today ?? "";
-  const timezone = overview?.timezone ?? schedule?.timezone ?? "Asia/Dhaka";
+  const timezone = overview?.timezone ?? schedule?.timezone ?? reminders?.preferences.timezone ?? defaultTimezone;
+  const today = overview?.today ?? schedule?.today ?? todayIn(timezone);
 
   async function submitMedicine(payload: PlanInput) {
     if (!form) return;
@@ -307,7 +505,7 @@ export function MedicationsModule() {
           setRxFlow(null);
           setForm(null);
         }
-        refresh();
+        void refreshDashboard(true);
       } catch (e) {
         pushToast((e as Error).message);
       }
@@ -317,8 +515,8 @@ export function MedicationsModule() {
     const save = async () => {
       setSaving(true);
       const ok = plan
-        ? await run(() => api(`medadhere/plans/${plan.id}`, "PUT", payload), "Medicine updated.")
-        : await run(() => api("medadhere/plans", "POST", payload, undefined, { "Idempotency-Key": key }), "Medicine saved.");
+        ? await run(() => api(`medadhere/plans/${plan.id}`, "PUT", payload), "Medicine updated.", "plans")
+        : await run(() => api("medadhere/plans", "POST", payload, undefined, { "Idempotency-Key": key }), "Medicine saved.", "plans");
       setSaving(false);
       if (ok) setForm(null);
     };
@@ -338,6 +536,7 @@ export function MedicationsModule() {
       void run(
         () => api(`medadhere/plans/${plan.id}/status`, "POST", { action }),
         action === "pause" ? "Medicine paused. Reminders are stopped until you resume." : "Medicine resumed.",
+        "plans",
       );
     if (action === "pause")
       ask(
@@ -358,7 +557,7 @@ export function MedicationsModule() {
         ? translateTemplate('All medicines in "{plan}" will be stopped. Recorded history is kept. This cannot be undone.', { plan: plan.name }, locale)
         : "Reminders and future doses for this medicine will stop. Recorded history is kept. This cannot be undone.",
       "Stop medicine",
-      () => void run(() => api(`medadhere/plans/${plan.id}/status`, "POST", { action: "cancel" }), "Medicine stopped."),
+      () => void run(() => api(`medadhere/plans/${plan.id}/status`, "POST", { action: "cancel" }), "Medicine stopped.", "plans"),
     );
   }
 
@@ -375,9 +574,11 @@ export function MedicationsModule() {
     void (async () => {
       try {
         const data = (await api(`medadhere/adherence?days=${adherenceDays}`, "GET", undefined, controller.signal)) as AdherenceView;
+        if (controller.signal.aborted) return;
         const doses = (await api(`medadhere/history?from=${data.from}&to=${data.to}`, "GET", undefined, controller.signal)) as {
           doses: DoseView[];
         };
+        if (controller.signal.aborted) return;
         setAdherenceData(data);
         setHistory(doses.doses);
         setHistoryFailure(null);
@@ -403,70 +604,78 @@ export function MedicationsModule() {
       </Localize>
     );
 
-  if (loading)
-    return (
-      <Localize>
-        <section className="med-module" aria-busy="true">
-          <p className="sr-only" role="status">
-            Loading medications…
-          </p>
-          <div className="med-skeleton med-skeleton-panel" />
-        </section>
-      </Localize>
-    );
-
-  if (failure && !overview)
-    return (
-      <Localize>
-        <section className="med-module">
-          <div className="panel med-state-panel" role="alert">
-            <h2>{failure.kind === "unavailable" ? "MedAdhere is temporarily unavailable" : "Medications could not be loaded"}</h2>
-            <p>{failure.message}</p>
-            <Button type="button" onClick={refresh}>
-              <RefreshCw size={16} /> Try again
-            </Button>
-          </div>
-        </section>
-      </Localize>
-    );
-
   return (
     <Localize>
       <section className="med-module">
-        {failure && (
-          <div className="error" role="alert">
-            {failure.message}{" "}
-            <Button type="button" variant="outline" size="small" onClick={refresh}>
-              Try again
-            </Button>
-          </div>
-        )}
         <Tabs items={tabs} value={tab} onChange={(value) => setTab(value as TabId)} ariaLabel="Medication module">
-          {tab === "today"
-            ? schedule && (
+          {tab === "today" ? (
+            schedule ? (
+              <>
+                {scheduleFailure && (
+                  <div className="error" role="alert">
+                    {scheduleFailure.message}{" "}
+                    <Button type="button" variant="outline" size="small" onClick={refresh}>
+                      {translate("Try again", locale)}
+                    </Button>
+                  </div>
+                )}
+                {scheduleLoading && (
+                  <p className="med-muted" role="status">
+                    {translate("Refreshing today’s schedule…", locale)}
+                  </p>
+                )}
                 <TodayMedicines
                   schedule={schedule}
                   overview={overview}
+                  overviewLoading={overviewLoading}
+                  overviewFailure={overviewFailure}
+                  onRetryOverview={() => void loadOverview()}
                   busyId={busyId}
                   onRecord={requestRecord}
                   onPrn={recordPrn}
                   onAdd={() => setForm({ key: requestKey() })}
                   onBackToToday={() => setDate(null)}
                   reminderCard={
-                    <ReminderStatus settings={reminders} run={run} settingsOpen={settingsOpen} onSettingsOpen={setSettingsOpen} />
+                    <ReminderStatus
+                      settings={reminders}
+                      loading={remindersLoading}
+                      failure={remindersFailure}
+                      onRetry={() => void loadReminders(true)}
+                      run={run}
+                      settingsOpen={settingsOpen}
+                      onSettingsOpen={setSettingsOpen}
+                    />
                   }
                 />
-              )
-            : schedule && (
+              </>
+            ) : (
+              <section className="panel med-state-panel" aria-busy={scheduleLoading}>
+                {scheduleFailure ? (
+                  <>
+                    <h2>{translate(scheduleFailure.kind === "unavailable" ? "MedAdhere is temporarily unavailable" : "Medications could not be loaded", locale)}</h2>
+                    <p>{scheduleFailure.message}</p>
+                    <Button type="button" onClick={refresh}>
+                      <RefreshCw size={16} /> {translate("Try again", locale)}
+                    </Button>
+                  </>
+                ) : (
+                  <p role="status">{translate("Loading today’s medication schedule…", locale)}</p>
+                )}
+              </section>
+            )
+          ) : (
                 <MyMedicines
                   plans={plans}
+                  loading={plansLoading}
+                  failure={plansFailure}
+                  onRetry={() => void loadPlans(true)}
                   onAdd={() => setForm({ key: requestKey() })}
                   onEdit={(plan, medicine) => setForm({ plan, medicine, key: requestKey() })}
                   onToggle={togglePlan}
                   onStop={stopPlan}
                   onHistory={openHistory}
                 />
-              )}
+          )}
         </Tabs>
         <Modal
           open={!!form}
@@ -485,6 +694,9 @@ export function MedicationsModule() {
               planName={form.planName}
               notice={form.notice}
               prescriptions={prescriptions}
+              prescriptionsLoading={prescriptionsLoading}
+              prescriptionsFailure={prescriptionsFailure}
+              onRetryPrescriptions={() => void loadPrescriptions(true)}
               saving={saving}
               onSubmit={(payload) => void submitMedicine(payload)}
               onCancel={() => setForm(null)}

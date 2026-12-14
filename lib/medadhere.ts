@@ -513,7 +513,6 @@ export interface MedicationOverview {
     remindAt: string;
     snoozed: boolean;
   } | null;
-  weekly: AdherenceSummary;
 }
 
 export interface AdherenceDay {

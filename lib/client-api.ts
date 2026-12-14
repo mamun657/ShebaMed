@@ -1,5 +1,11 @@
+export type ApiErrorKind = "http" | "timeout" | "network" | "aborted";
+
 export class ApiError extends Error {
-  constructor(message: string, public status: number) {
+  constructor(
+    message: string,
+    public status: number,
+    public kind: ApiErrorKind = "http",
+  ) {
     super(message);
   }
 }
@@ -36,8 +42,16 @@ export async function api(
     return result;
   } catch (error) {
     if (signal?.aborted) throw error;
-    if (timedOut) throw new Error("Request timed out. Please try again.");
-    if (error instanceof TypeError) throw new Error("Could not connect. Check your connection and try again.");
+    if (timedOut)
+      throw new ApiError("Request timed out. Please try again.", 0, "timeout");
+    if (error instanceof TypeError)
+      throw new ApiError(
+        "Could not connect. Check your connection and try again.",
+        0,
+        "network",
+      );
+    if (request.signal.aborted)
+      throw new ApiError("Request cancelled.", 0, "aborted");
     throw error;
   } finally {
     clearTimeout(timer);

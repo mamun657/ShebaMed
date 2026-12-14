@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, StatusBadge } from "@/components/ui/demo-kit";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import { timeSlotOf, timeSlots, type MedicationPlanView, type StoredMedicine, type TimeSlot } from "@/lib/medadhere";
-import { formatClock, formatDate, weekdayLabels } from "./medadhere-format";
+import { formatClock, formatDate, weekdayLabels, type LoadFailure } from "./medadhere-format";
 
 const slotLabels: Record<TimeSlot, string> = {
   MORNING: "Morning",
@@ -30,13 +30,19 @@ function scheduleSummary(medicine: StoredMedicine, locale: "en" | "bn") {
 
 export function MyMedicines({
   plans,
+  loading,
+  failure,
+  onRetry,
   onAdd,
   onEdit,
   onToggle,
   onStop,
   onHistory,
 }: {
-  plans: MedicationPlanView[];
+  plans: MedicationPlanView[] | null;
+  loading: boolean;
+  failure: LoadFailure | null;
+  onRetry: () => void;
   onAdd: () => void;
   onEdit: (plan: MedicationPlanView, medicine: StoredMedicine) => void;
   onToggle: (plan: MedicationPlanView) => void;
@@ -44,10 +50,32 @@ export function MyMedicines({
   onHistory: () => void;
 }) {
   const { locale } = useI18n();
-  const open = plans.filter((plan) => plan.status === "ACTIVE" || plan.status === "PAUSED");
-  const stopped = plans.filter((plan) => plan.status === "COMPLETED" || plan.status === "CANCELLED");
+  if (loading && !plans)
+    return (
+      <Localize>
+        <section className="panel" aria-busy="true">
+          <p role="status">{translate("Loading medicine plans…", locale)}</p>
+        </section>
+      </Localize>
+    );
 
-  if (!plans.length)
+  if (failure && !plans)
+    return (
+      <Localize>
+        <section className="panel med-state-panel" role="alert">
+          <p>{failure.message}</p>
+          <Button type="button" onClick={onRetry}>
+            {translate("Try again", locale)}
+          </Button>
+        </section>
+      </Localize>
+    );
+
+  const loadedPlans = plans ?? [];
+  const open = loadedPlans.filter((plan) => plan.status === "ACTIVE" || plan.status === "PAUSED");
+  const stopped = loadedPlans.filter((plan) => plan.status === "COMPLETED" || plan.status === "CANCELLED");
+
+  if (!loadedPlans.length)
     return (
       <Localize>
         <section className="panel">
@@ -63,6 +91,14 @@ export function MyMedicines({
   return (
     <Localize>
       <section className="med-plan-grid">
+        {failure && (
+          <div className="error" role="alert">
+            {failure.message}{" "}
+            <Button type="button" variant="outline" size="small" onClick={onRetry}>
+              {translate("Try again", locale)}
+            </Button>
+          </div>
+        )}
         {open.flatMap((plan) =>
           plan.medicines.map((medicine) => (
             <article className="panel med-med-card" key={`${plan.id}-${medicine.id}`} aria-label={medicine.name}>

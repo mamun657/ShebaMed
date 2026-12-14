@@ -7,19 +7,25 @@ import { Modal } from "@/components/ui/demo-kit";
 import { api } from "@/lib/client-api";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 import type { ReminderPreferences, ReminderSettingsView } from "@/lib/medadhere";
-import { timezoneOptions } from "./medadhere-format";
+import { timezoneOptions, type LoadFailure } from "./medadhere-format";
 import { currentSubscription, disableDevicePush, enableDevicePush, isIos, isStandalone, pushSupported, sameKey } from "./push-client";
 
 type PushState = "checking" | "unsupported" | "insecure" | "ios-install" | "unconfigured" | "blocked" | "off" | "on";
 
 export function ReminderStatus({
   settings,
+  loading,
+  failure,
+  onRetry,
   run,
   settingsOpen,
   onSettingsOpen,
 }: {
   settings: ReminderSettingsView | null;
-  run: (task: () => Promise<unknown>, success: string) => Promise<boolean>;
+  loading: boolean;
+  failure: LoadFailure | null;
+  onRetry: () => void;
+  run: (task: () => Promise<unknown>, success: string, refresh?: "doses" | "plans" | "reminders" | "none") => Promise<boolean>;
   settingsOpen: boolean;
   onSettingsOpen: (open: boolean) => void;
 }) {
@@ -60,6 +66,11 @@ export function ReminderStatus({
     off: "Reminders are off on this device.",
     on: "Reminders are on for this device",
   };
+  const statusMessage = loading
+    ? "Loading reminder settings…"
+    : failure
+      ? "Reminder settings are unavailable."
+      : pushMessage[pushState];
 
   async function enable() {
     const key = settings?.vapidPublicKey;
@@ -71,7 +82,7 @@ export function ReminderStatus({
         throw new Error(translate("Notification permission was not granted.", locale));
       }
       await api("medadhere/reminders", "PUT", { ...preferences, webPush: true });
-    }, "Push reminders are on for this device.");
+    }, "Push reminders are on for this device.", "reminders");
     if (ok) {
       setPushState("on");
       if (preferences) setPreferences({ ...preferences, webPush: true });
@@ -79,7 +90,7 @@ export function ReminderStatus({
   }
 
   async function disable() {
-    const ok = await run(() => disableDevicePush(), "Push reminders are off for this device.");
+    const ok = await run(() => disableDevicePush(), "Push reminders are off for this device.", "none");
     if (ok) setPushState("off");
   }
 
@@ -89,14 +100,14 @@ export function ReminderStatus({
       const result = (await api("medadhere/push-subscriptions/test", "POST", {})) as { sent: number };
       if (!result.sent)
         throw new Error(translate("The test notification could not be delivered. Turn push off and on again on this device.", locale));
-    }, translate("Test notification sent. It should appear on your device in a few seconds.", locale));
+    }, translate("Test notification sent. It should appear on your device in a few seconds.", locale), "none");
     setTesting(false);
   }
 
   async function save() {
     if (!preferences) return;
     setSaving(true);
-    const ok = await run(() => api("medadhere/reminders", "PUT", preferences), "Reminder preferences saved.");
+    const ok = await run(() => api("medadhere/reminders", "PUT", preferences), "Reminder preferences saved.", "reminders");
     setSaving(false);
     if (ok) onSettingsOpen(false);
   }
@@ -107,9 +118,18 @@ export function ReminderStatus({
         <div className="panel-heading">
           <div>
             <h2 id="med-reminder-status-heading">Reminders</h2>
-            <p role="status">{pushMessage[pushState]}</p>
+            <p role="status">{translate(statusMessage, locale)}</p>
           </div>
         </div>
+        {failure && (
+          <div className="error" role="alert">
+            {failure.message}{" "}
+            <Button type="button" variant="outline" size="small" onClick={onRetry}>
+              {translate("Try again", locale)}
+            </Button>
+          </div>
+        )}
+        {loading && !settings && <p role="status">{translate("Loading reminder settings…", locale)}</p>}
         {settings && !settings.channels.workerOnline && (
           <div className="notice" role="status">
             Reminders may be delayed right now.
@@ -139,7 +159,16 @@ export function ReminderStatus({
           </Button>
         </div>
         <Modal open={settingsOpen} onClose={() => onSettingsOpen(false)} title={translate("Reminder settings", locale)}>
-          {preferences && (
+          {loading && !preferences ? (
+            <p role="status">{translate("Loading reminder settings…", locale)}</p>
+          ) : failure && !preferences ? (
+            <div className="med-state-panel" role="alert">
+              <p>{failure.message}</p>
+              <Button type="button" onClick={onRetry}>
+                {translate("Try again", locale)}
+              </Button>
+            </div>
+          ) : preferences && (
             <form
               className="med-plan-form"
               onSubmit={(event) => {

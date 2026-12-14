@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import argon2 from "argon2";
-import { db, setup, connection, ConfigurationError } from "../lib/db";
+import { db, setup, connection, assertSchemaReady, ConfigurationError } from "../lib/db";
 import { register } from "../lib/auth";
 import { normalizePhone, passwordSchema, userId } from "../lib/security";
 import { storeDocument } from "../lib/processing";
@@ -9,7 +9,8 @@ try {
   const d = await db();
   if (command === "check") {
     await d.command({ ping: 1 });
-    console.log("MongoDB ping succeeded");
+    await assertSchemaReady();
+    console.log("MongoDB ping and application schema check succeeded");
   } else if (command === "setup") {
     await setup();
     console.log("Collections and indexes initialized");

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
-import { connection, db, setup } from "../lib/db";
+import { assertSchemaReady, ConfigurationError, connection, db, setup } from "../lib/db";
 import { handleMedAdhere } from "../lib/medadhere-api";
 import { endpointHash, ensureDoseEvents, getSchedule, recordDose, snoozeDose } from "../lib/medadhere-service";
 import { dispatchDueReminders, type PushDeliveryOptions } from "../lib/medadhere-reminders";
@@ -94,6 +94,19 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     }
   });
 
+  it("reports missing deployment schema without creating it in a request", async () => {
+    const migrations = d.collection<{ _id: string; version: number }>("schema_migrations");
+    await migrations.deleteOne({ _id: "current" });
+    const readinessError = await assertSchemaReady().catch((error: unknown) => error);
+    expect(readinessError).toBeInstanceOf(ConfigurationError);
+    expect(readinessError).toMatchObject({ message: "Database schema is not ready" });
+    expect(await migrations.countDocuments()).toBe(0);
+    expect(await d.collection("medication_plans").indexExists("patientId_1_updatedAt_-1")).toBe(true);
+
+    await setup();
+    await expect(assertSchemaReady()).resolves.toBeUndefined();
+  });
+
   it("starts empty and rejects non-patient roles", async () => {
     const overview = (await call(patient, "GET", "medadhere/overview")).data as Document;
     expect(overview).toMatchObject({ activeMedications: 0, todayDoses: 0, nextDose: null });
@@ -137,6 +150,12 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     expect(schedule.doses.length).toBeGreaterThanOrEqual(2);
     const count = await d.collection("medication_dose_events").countDocuments({ patientId: pid, scheduledDate: today });
     expect(count).toBe(schedule.doses.length);
+    const overview = (await call(patient, "GET", "medadhere/overview")).data as Document;
+    expect(overview).toMatchObject({
+      todayDoses: schedule.doses.filter((dose: Document) => !dose.prn).length,
+      todayTaken: 0,
+    });
+    expect(overview).not.toHaveProperty("weekly");
   });
 
   it("prevents cross-patient access", async () => {
