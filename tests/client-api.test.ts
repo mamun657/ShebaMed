@@ -58,6 +58,28 @@ describe("client API errors", () => {
     });
   });
 
+  it("preserves safe server setup hints for medication service failures", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: "Database schema is not ready",
+            hint: "Run npm run db:setup against the configured database before serving production traffic.",
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const error = await api("medadhere/schedule").catch((value: unknown) => value);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({
+      status: 503,
+      hint: "Run npm run db:setup against the configured database before serving production traffic.",
+    });
+  });
+
   it("preserves caller cancellation without converting it to a timeout", async () => {
     vi.stubGlobal(
       "fetch",

@@ -5,6 +5,7 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public kind: ApiErrorKind = "http",
+    public hint?: string,
   ) {
     super(message);
   }
@@ -38,7 +39,13 @@ export async function api(
       if (request.signal.aborted || response.ok) throw error;
       return {};
     });
-    if (!response.ok) throw new ApiError(result.error || "Request failed", response.status);
+    if (!response.ok)
+      throw new ApiError(
+        result.error || "Request failed",
+        response.status,
+        "http",
+        typeof result.hint === "string" ? result.hint : undefined,
+      );
     return result;
   } catch (error) {
     if (signal?.aborted) throw error;

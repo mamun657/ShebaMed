@@ -77,7 +77,10 @@ export function describeFailure(error: unknown): LoadFailure {
     if (error.kind === "timeout" || error.kind === "network")
       return { kind: "error", message: error.message };
     if (error.status >= 500)
-      return { kind: "unavailable", message: "MedAdhere data is temporarily unavailable. Your saved medications are safe. Try again shortly." };
+      return {
+        kind: "unavailable",
+        message: error.hint || "MedAdhere data is temporarily unavailable. Your saved medications are safe. Try again shortly.",
+      };
     return { kind: "error", message: error.message };
   }
   if (error instanceof Error) return { kind: "error", message: error.message };
