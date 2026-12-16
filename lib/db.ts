@@ -133,6 +133,7 @@ const collections = [
   "medication_reminder_preferences",
   "medication_push_subscriptions",
   "medication_notifications",
+  "health_measurements",
   "doctor_availability",
   "appointments",
   "telemedicine_consents",
@@ -219,6 +220,13 @@ export async function setup() {
     .createIndex({ status: 1, leaseUntil: 1 });
   await d.collection("consent_records").createIndex({ patientId: 1 });
   await d.collection("audit_events").createIndex({ createdAt: -1 });
+  await Promise.all([
+    d.collection("health_measurements").createIndex({ patientId: 1, measuredAt: -1 }),
+    d.collection("health_measurements").createIndex(
+      { patientId: 1, submissionKey: 1 },
+      { unique: true },
+    ),
+  ]);
   await d
     .collection("ai_messages")
     .createIndex({ cacheKey: 1 }, { unique: true, sparse: true });
@@ -282,7 +290,7 @@ export async function setup() {
   ]);
   await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
     { _id: "current" },
-    { $set: { version: 1, updatedAt: new Date() } },
+    { $set: { version: 2, updatedAt: new Date() } },
     { upsert: true },
   );
   schemaReadyPromise = undefined;
@@ -302,7 +310,7 @@ export function assertSchemaReady() {
     const migration = await (await db())
       .collection<{ _id: string; version: number }>("schema_migrations")
       .findOne({ _id: "current" }, { projection: { version: 1 } });
-    if (migration?.version !== 1)
+    if (migration?.version !== 2)
       throw new ConfigurationError(
         "Database schema is not ready",
         "Run npm run db:setup against the configured database before serving production traffic.",

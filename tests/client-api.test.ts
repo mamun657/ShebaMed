@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api } from "../lib/client-api";
+import { ApiError, api, apiStream } from "../lib/client-api";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -105,6 +105,62 @@ describe("client API errors", () => {
     expect(new ApiError("Service unavailable", 503)).toMatchObject({
       status: 503,
       kind: "http",
+    });
+  });
+
+  it("reads progress events and returns only the final answer event", async () => {
+    const encoder = new TextEncoder();
+    const body = [
+      `data: ${JSON.stringify({ type: "status", stage: "retrieving" })}\n\n`,
+      `data: ${JSON.stringify({ type: "answer", answer: { answer: "Synthetic answer" } })}\n\n`,
+    ].join("");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode(body.slice(0, 40)));
+              controller.enqueue(encoder.encode(body.slice(40)));
+              controller.close();
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      ),
+    );
+    const stages: string[] = [];
+
+    await expect(
+      apiStream<{ answer: string }>(
+        "ai/stream",
+        { question: "Synthetic question" },
+        (stage) => stages.push(stage),
+      ),
+    ).resolves.toEqual({ answer: "Synthetic answer" });
+    expect(stages).toEqual(["retrieving"]);
+  });
+
+  it("surfaces server errors from the event stream", async () => {
+    const body = `data: ${JSON.stringify({
+      type: "error",
+      status: 403,
+      message: "History access is unavailable",
+    })}\n\n`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(body, {
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      ),
+    );
+
+    await expect(
+      apiStream("ai/stream", {}, () => {}),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: "History access is unavailable",
     });
   });
 });

@@ -121,10 +121,17 @@ flowchart TD
 - Validate source quotations against the retrieved text before returning cited answers.
 - Answer supported medication-name questions directly against current authorized records, so saved patient corrections can be found without relying on a stale AI answer cache.
 - Support English and Bangla answer modes.
+- Detect the language of each latest patient utterance (including common Banglish) unless the patient explicitly selects a language; match speech playback to the answer language.
+- Use echo cancellation, noise suppression, and half-duplex voice activity detection: microphone frames are ignored during transcription and assistant playback, then listening resumes after playback and a 600 ms settling delay.
+- Keep a bounded recent conversation in browser memory for follow-up references; retrieve authorized medical evidence again for each answer.
+- Offer optional browser-local speech playback. Voice recording/transcription remains disabled unless `GROQ_STT_ENABLED=true`; every recording requires explicit consent.
+- Show the Groq retention notice before recording. Groq may retain inference data for up to 30 days for reliability and abuse monitoring unless Zero Data Retention is enabled. ShebaMed does not save raw audio.
 - Re-check authorization before returning an answer and keep cached answers patient-specific.
 - Apply bounded retrieval and request limits.
 
 The assistant is intended for **historical information retrieval**, not diagnosis, prescribing, dosage changes, treatment decisions, or advice to stop medication. Source-link validation does not prove that an AI answer is clinically correct.
+
+Voice transcription sends the explicitly consented recording to Groq and requires a separate privacy review before enabling the feature. Text-to-speech stays in the browser and only device-local voices are offered; Bengali voice availability depends on the device. Do not enable external transcription for real patient data until privacy, clinical, legal, security, and operational review is complete.
 
 **Retrieval design:** the current implementation uses MongoDB structured queries and text search with bounded fallback retrieval. It is not a vector-embedding or semantic-search database. Synonym coverage, OCR quality, wording differences, and very large histories can affect retrieval completeness.
 
@@ -236,6 +243,8 @@ flowchart LR
     API --> RETRIEVAL[Authorized history retrieval]
     RETRIEVAL --> GROQ
     RETRIEVAL --> API
+    UI -->|Consent + enabled flag| STT[Groq Whisper transcription]
+    UI -->|Optional local playback| TTS[Browser speech synthesis]
     API --> UI
 ```
 
@@ -352,6 +361,11 @@ Configure the following values in `.env.local`:
 | `NEXT_PUBLIC_APP_URL` | Yes | Exact application origin, e.g. `http://localhost:3000` |
 | `GROQ_API_KEY` | For AI features | Server-side Groq API key |
 | `GROQ_TEXT_MODEL` | For AI features | JSON-capable text model available to your Groq account |
+| `GROQ_STT_ENABLED` | Optional | Set to `true` only after privacy review to enable consent-based Groq Whisper transcription; default `false` |
+| `GROQ_TTS_ENABLED` | Optional | Enable Groq English TTS behind server-side credentials; default `false` |
+| `AZURE_SPEECH_ENABLED` | Optional | Enable Azure neural TTS behind server-side credentials; default `false` |
+| `AZURE_SPEECH_REGION` / `AZURE_SPEECH_KEY` | Required with Azure TTS | Azure Speech region and server-side subscription key |
+| `AZURE_SPEECH_VOICE` | Optional | Verified voice override: Bangla `bn-BD-NabanitaNeural` or `bn-BD-PradeepNeural`; English `en-US-JennyNeural` or `en-US-GuyNeural` |
 | `MONGODB_DNS_SERVERS` | Optional | Comma-separated DNS resolver addresses for Atlas SRV lookup issues |
 | `MAX_FILE_MB` | Optional | Maximum upload size in MB; default `5` |
 | `MAX_PAGES` | Optional | Maximum PDF page count; default `10` |
@@ -479,6 +493,7 @@ Important limitations remain:
 - The system has not undergone independent penetration testing, clinical evaluation, or regulatory certification.
 - There is no malware scanning for uploaded files.
 - Extracted document evidence and medical questions may be sent to Groq from server-side processing. Review provider terms, retention, jurisdiction, consent, and applicable obligations before any real-data use.
+- Voice transcription is disabled by default. When enabled, a recording is sent to Groq only after the user opts in for that recording; Groq may retain inference data for up to 30 days for reliability and abuse monitoring unless Zero Data Retention is enabled. Browser speech playback uses device-local voices.
 - Bengali OCR quality has not been evaluated; Bangla interface/answer support does not imply validated Bengali document extraction.
 - Account deletion/export, formal retention automation, backup/restore, monitoring, and parts of session lifecycle management require further work.
 - Upload metadata and GridFS writes are not one atomic operation; crash-safe reconciliation and operational recovery need further hardening.

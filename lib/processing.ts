@@ -138,6 +138,106 @@ export type GroqResult = {
   };
 };
 
+export type GroqStreamOptions = {
+  reasoningEffort?: "low" | "medium" | "high";
+  documentId?: string;
+  signal?: AbortSignal;
+  temperature?: number;
+  onAnswerDelta?: (delta: string) => void;
+};
+
+/**
+ * Incrementally extracts decoded characters from the top-level `"answer"` string
+ * property inside a streaming JSON object response.
+ */
+export function createJsonAnswerExtractor(onDelta: (delta: string) => void) {
+  let buffer = "";
+  let phase: "seeking" | "reading" | "done" = "seeking";
+  let escaped = false;
+  let unicodeLeft = 0;
+  let unicodeHex = "";
+
+  const emitChar = (ch: string) => {
+    if (ch) onDelta(ch);
+  };
+
+  return {
+    push(chunk: string) {
+      if (phase === "done" || !chunk) return;
+      if (phase === "seeking") {
+        buffer += chunk;
+        const match = /"answer"\s*:\s*"/u.exec(buffer);
+        if (!match) {
+          if (buffer.length > 256) buffer = buffer.slice(-64);
+          return;
+        }
+        const remainder = buffer.slice(match.index + match[0].length);
+        buffer = "";
+        phase = "reading";
+        if (remainder) this.push(remainder);
+        return;
+      }
+
+      let out = "";
+      for (let i = 0; i < chunk.length; i += 1) {
+        const ch = chunk[i];
+        if (unicodeLeft > 0) {
+          unicodeHex += ch;
+          unicodeLeft -= 1;
+          if (unicodeLeft === 0) {
+            const code = Number.parseInt(unicodeHex, 16);
+            if (Number.isFinite(code)) out += String.fromCharCode(code);
+            unicodeHex = "";
+          }
+          continue;
+        }
+        if (escaped) {
+          escaped = false;
+          if (ch === "n") out += "\n";
+          else if (ch === "r") out += "\r";
+          else if (ch === "t") out += "\t";
+          else if (ch === "b") out += "\b";
+          else if (ch === "f") out += "\f";
+          else if (ch === "u") {
+            unicodeLeft = 4;
+            unicodeHex = "";
+          } else {
+            out += ch;
+          }
+          continue;
+        }
+        if (ch === "\\") {
+          escaped = true;
+          continue;
+        }
+        if (ch === '"') {
+          if (out) emitChar(out);
+          phase = "done";
+          return;
+        }
+        out += ch;
+      }
+      if (out) emitChar(out);
+    },
+  };
+}
+
+function groqHttpError(status: number) {
+  return new ProcessingError(
+    status === 429 ? 429 : 503,
+    status === 429
+      ? "AI usage limit reached. Please retry later."
+      : status === 400
+        ? "The AI model could not produce a valid structured answer. Retry processing."
+        : status === 401
+          ? "The AI provider rejected the configured credentials."
+          : status === 404
+            ? "The configured AI model is not available on this provider."
+            : "AI provider unavailable or model not supported. Check server configuration.",
+    status === 429 || status === 400 || status >= 500,
+  );
+}
+
 export async function groqJSON(
   system: string,
   input: unknown,
@@ -146,6 +246,7 @@ export async function groqJSON(
   options: {
     reasoningEffort?: "low" | "medium" | "high";
     documentId?: string;
+    signal?: AbortSignal;
   } = {},
 ): Promise<GroqResult> {
   if (!process.env.GROQ_API_KEY || !process.env.GROQ_TEXT_MODEL)
@@ -189,19 +290,7 @@ export async function groqJSON(
       success: false,
       error: `provider status ${response.status}`,
     });
-    throw new ProcessingError(
-      response.status === 429 ? 429 : 503,
-      response.status === 429
-        ? "AI usage limit reached. Please retry later."
-        : response.status === 400
-          ? "The AI model could not produce a valid structured answer. Retry processing."
-          : response.status === 401
-            ? "The AI provider rejected the configured credentials."
-            : response.status === 404
-              ? "The configured AI model is not available on this provider."
-              : "AI provider unavailable or model not supported. Check server configuration.",
-      response.status === 429 || response.status === 400 || response.status >= 500,
-    );
+    throw groqHttpError(response.status);
   }
   const data = await response.json();
   const usage = {
@@ -232,6 +321,202 @@ export async function groqJSON(
   }
 }
 
+export async function groqJSONStream(
+  system: string,
+  input: unknown,
+  maxTokens = 1600,
+  purpose = "voice-interview",
+  options: GroqStreamOptions = {},
+): Promise<GroqResult> {
+  if (!process.env.GROQ_API_KEY || !process.env.GROQ_TEXT_MODEL)
+    throw new ProcessingError(
+      503,
+      "AI is not configured. Set a currently supported Groq model and API key.",
+      false,
+    );
+  const started = Date.now();
+  const record = (entry: {
+    promptTokens: number;
+    completionTokens: number;
+    cachedTokens?: number;
+    reasoningTokens?: number;
+    success: boolean;
+    error?: string;
+  }) =>
+    recordAiUsage({
+      purpose,
+      model: process.env.GROQ_TEXT_MODEL!,
+      documentId: options.documentId,
+      durationMs: Date.now() - started,
+      ...entry,
+    });
+
+  let response: Response;
+  try {
+    const timeout = AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 60000));
+    response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: process.env.GROQ_TEXT_MODEL,
+        temperature: options.temperature ?? 0.2,
+        max_completion_tokens: maxTokens,
+        stream: true,
+        response_format: { type: "json_object" },
+        ...(process.env.GROQ_TEXT_MODEL.startsWith("openai/gpt-oss") &&
+        options.reasoningEffort
+          ? { reasoning_effort: options.reasoningEffort }
+          : {}),
+        messages: [
+          { role: "system", content: system },
+          {
+            role: "user",
+            content: typeof input === "string" ? input : JSON.stringify(input),
+          },
+        ],
+      }),
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    await record({
+      promptTokens: 0,
+      completionTokens: 0,
+      success: false,
+      error: "network failure",
+    });
+    throw error;
+  }
+
+  if (!response.ok) {
+    await record({
+      promptTokens: 0,
+      completionTokens: 0,
+      success: false,
+      error: `provider status ${response.status}`,
+    });
+    throw groqHttpError(response.status);
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!response.body || contentType.includes("application/json")) {
+    const data = await response.json();
+    const usage = {
+      promptTokens: data.usage?.prompt_tokens ?? 0,
+      completionTokens: data.usage?.completion_tokens ?? 0,
+      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+      reasoningTokens: data.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+    };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) {
+      await record({ ...usage, success: false, error: "empty completion" });
+      throw new ProcessingError(502, "AI returned an empty response.", true);
+    }
+    await record({ ...usage, success: true });
+    const parsed = JSON.parse(content) as { answer?: unknown };
+    if (typeof parsed.answer === "string" && parsed.answer)
+      options.onAnswerDelta?.(parsed.answer);
+    return { data: parsed, usage };
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let sseBuffer = "";
+  let rawContent = "";
+  let usage = {
+    promptTokens: 0,
+    completionTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0,
+  };
+  const extractor = options.onAnswerDelta
+    ? createJsonAnswerExtractor(options.onAnswerDelta)
+    : null;
+
+  const consumeBlock = (block: string) => {
+    for (const line of block.split(/\r?\n/u)) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      let chunk: {
+        choices?: { delta?: { content?: string } }[];
+        usage?: {
+          prompt_tokens?: number;
+          completion_tokens?: number;
+          prompt_tokens_details?: { cached_tokens?: number };
+          completion_tokens_details?: { reasoning_tokens?: number };
+        };
+        x_groq?: {
+          usage?: {
+            prompt_tokens?: number;
+            completion_tokens?: number;
+            prompt_tokens_details?: { cached_tokens?: number };
+            completion_tokens_details?: { reasoning_tokens?: number };
+          };
+        };
+      };
+      try {
+        chunk = JSON.parse(payload);
+      } catch {
+        continue;
+      }
+      const delta = chunk.choices?.[0]?.delta?.content;
+      if (typeof delta === "string" && delta.length > 0) {
+        rawContent += delta;
+        extractor?.push(delta);
+      }
+      const rawUsage = chunk.x_groq?.usage ?? chunk.usage;
+      if (rawUsage) {
+        usage = {
+          promptTokens: rawUsage.prompt_tokens ?? usage.promptTokens,
+          completionTokens: rawUsage.completion_tokens ?? usage.completionTokens,
+          cachedTokens:
+            rawUsage.prompt_tokens_details?.cached_tokens ?? usage.cachedTokens,
+          reasoningTokens:
+            rawUsage.completion_tokens_details?.reasoning_tokens ??
+            usage.reasoningTokens,
+        };
+      }
+    }
+  };
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      sseBuffer += decoder.decode(value, { stream: !done }).replace(/\r\n/gu, "\n");
+      let boundary = sseBuffer.indexOf("\n\n");
+      while (boundary >= 0) {
+        consumeBlock(sseBuffer.slice(0, boundary));
+        sseBuffer = sseBuffer.slice(boundary + 2);
+        boundary = sseBuffer.indexOf("\n\n");
+      }
+      if (done) break;
+    }
+    if (sseBuffer.trim()) consumeBlock(sseBuffer);
+  } catch (error) {
+    if (options.signal?.aborted) {
+      await reader.cancel().catch(() => undefined);
+      throw error;
+    }
+    await record({ ...usage, success: false, error: "stream failure" });
+    throw error;
+  }
+
+  if (!rawContent.trim()) {
+    await record({ ...usage, success: false, error: "empty completion" });
+    throw new ProcessingError(502, "AI returned an empty response.", true);
+  }
+  await record({ ...usage, success: true });
+  try {
+    return { data: JSON.parse(rawContent), usage };
+  } catch {
+    throw new ProcessingError(502, "AI returned an invalid response.", true);
+  }
+}
+
 /** Provider error code safe to log; response bodies are never logged (PHI). */
 async function groqErrorCode(response: Response) {
   const body = await response.clone().text().catch(() => "");
@@ -253,7 +538,10 @@ async function callGroq(
   input: unknown,
   maxTokens: number,
   attempts: number,
-  options: { reasoningEffort?: "low" | "medium" | "high" },
+  options: {
+    reasoningEffort?: "low" | "medium" | "high";
+    signal?: AbortSignal;
+  },
 ): Promise<Response> {
   let lastResponse: Response | null = null;
   let lastError: unknown;
@@ -286,12 +574,16 @@ async function callGroq(
               },
             ],
           }),
-          signal: AbortSignal.timeout(
-            Number(process.env.GROQ_TIMEOUT_MS || 60000),
-          ),
+          signal: options.signal
+            ? AbortSignal.any([
+                options.signal,
+                AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 60000)),
+              ])
+            : AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 60000)),
         },
       );
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       lastError = error;
       await new Promise((resolve) =>
         setTimeout(resolve, Math.min(20000, 2000 * 2 ** attempt)),

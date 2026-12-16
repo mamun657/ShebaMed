@@ -1,0 +1,225 @@
+import { z } from "zod";
+import { AppError } from "./security";
+
+export const MAX_TRANSCRIPTION_BYTES = 10 * 1024 * 1024;
+export const MAX_TTS_CHARS = 1500;
+const transcriptionSchema = z.object({ text: z.string().max(8000) });
+const supportedAudioTypes = new Map([
+  ["audio/webm", "webm"],
+  ["audio/ogg", "ogg"],
+  ["audio/mp4", "m4a"],
+  ["audio/mpeg", "mp3"],
+  ["audio/wav", "wav"],
+  ["audio/x-wav", "wav"],
+  ["audio/flac", "flac"],
+]);
+
+const silenceArtifacts = /^(?:\[?\s*(?:blank_audio|silence|no speech|inaudible)\s*\]?|[.\s,!?-]+)$/iu;
+
+export type TranscriptionLanguage = "Auto" | "English" | "Bangla";
+
+export function isGroqTranscriptionEnabled() {
+  return process.env.GROQ_STT_ENABLED === "true" && !!process.env.GROQ_API_KEY;
+}
+
+export function isGroqTtsEnabled() {
+  return (
+    (process.env.GROQ_TTS_ENABLED === "true" && !!process.env.GROQ_API_KEY) ||
+    (process.env.AZURE_SPEECH_ENABLED === "true" &&
+      !!process.env.AZURE_SPEECH_KEY &&
+      !!process.env.AZURE_SPEECH_REGION)
+  );
+}
+
+export async function transcribeAudio(
+  audio: ArrayBuffer,
+  mimeType: string,
+  signal?: AbortSignal,
+  options?: { language?: TranscriptionLanguage },
+) {
+  if (process.env.GROQ_STT_ENABLED !== "true")
+    throw new AppError(503, "Voice transcription is disabled until its privacy review is complete.");
+  if (!process.env.GROQ_API_KEY)
+    throw new AppError(503, "Voice transcription is not configured. Set GROQ_API_KEY on the server.");
+  if (!audio.byteLength || audio.byteLength > MAX_TRANSCRIPTION_BYTES)
+    throw new AppError(413, "Recording must be between 1 byte and 10 MB.");
+
+  const normalizedType = mimeType.split(";", 1)[0].trim().toLowerCase();
+  const extension = supportedAudioTypes.get(normalizedType);
+  if (!extension) throw new AppError(415, "This recording format is not supported.");
+
+  const preferredLanguage = options?.language ?? "Auto";
+  const model =
+    process.env.GROQ_STT_MODEL ||
+    (preferredLanguage === "English" ? "whisper-large-v3-turbo" : "whisper-large-v3");
+
+  const form = new FormData();
+  form.append("file", new Blob([audio], { type: normalizedType }), `recording.${extension}`);
+  form.append("model", model);
+  form.append("response_format", "json");
+  form.append("temperature", "0");
+  if (preferredLanguage === "English") form.append("language", "en");
+  else if (preferredLanguage === "Bangla") form.append("language", "bn");
+  form.append(
+    "prompt",
+    "Preserve the patient's language and meaning exactly. This may be conversational Bangla, Banglish, or English. Preserve Bengali Unicode script and standard Bangla spellings, including মাথা ব্যথা, মাথা ঘোরা, বুক ব্যথা, শ্বাসকষ্ট, রক্তচাপ, ডায়াবেটিস, জ্বর, বমি, ওষুধ, হচ্ছে, ঘুরছে. Preserve English medical terms such as HbA1c, CBC, MRI, ECG, BP, diabetes, hypertension, fever, nausea, and chest pain. Do not translate, summarize, infer symptoms, correct ambiguous words by guessing, or add facts.",
+  );
+
+  let response: Response;
+  try {
+    const timeout = AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 60000));
+    response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+      body: form,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new AppError(503, "Speech transcription is temporarily unavailable. Please try again or type your question.");
+  }
+
+  if (!response.ok)
+    throw new AppError(
+      response.status === 429 ? 429 : response.status === 400 ? 422 : 503,
+      response.status === 429
+        ? "The speech transcription usage limit was reached. Please try again later."
+        : response.status === 400
+          ? "The recording could not be transcribed. Try recording again or type your question."
+          : "Speech transcription is temporarily unavailable. Please try again or type your question.",
+    );
+
+  const result = transcriptionSchema.safeParse(await response.json().catch(() => null));
+  const raw = result.success ? result.data.text.trim() : "";
+  const text = silenceArtifacts.test(raw) ? "" : raw;
+  if (!text)
+    throw new AppError(422, "No speech was recognized. Try again in a quieter place or type your question.");
+  return text;
+}
+
+/**
+ * Optional server-side Groq TTS (Orpheus English) gated behind GROQ_TTS_ENABLED=true.
+ * Browser-local SpeechSynthesis remains the default so medical answers do not leave the device unnecessarily.
+ */
+export async function synthesizeGroqSpeech(
+  text: string,
+  signal?: AbortSignal,
+  voice = "tara",
+): Promise<ArrayBuffer> {
+  if (process.env.GROQ_TTS_ENABLED !== "true")
+    throw new AppError(503, "External speech synthesis is disabled.");
+  if (!process.env.GROQ_API_KEY)
+    throw new AppError(503, "Speech synthesis is not configured. Set GROQ_API_KEY on the server.");
+  const cleaned = text.trim().slice(0, MAX_TTS_CHARS);
+  if (!cleaned) throw new AppError(400, "Text is required for speech synthesis.");
+
+  let response: Response;
+  try {
+    const timeout = AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 30000));
+    response = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: process.env.GROQ_TTS_MODEL || "canopylabs/orpheus-v1-english",
+        voice,
+        input: cleaned,
+        response_format: "wav",
+      }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new AppError(503, "Speech synthesis is temporarily unavailable.");
+  }
+
+  if (!response.ok) {
+    throw new AppError(
+      response.status === 429 ? 429 : 503,
+      response.status === 429
+        ? "Speech synthesis usage limit reached. Falling back to local voice."
+        : "Speech synthesis is temporarily unavailable.",
+    );
+  }
+  return response.arrayBuffer();
+}
+
+const AZURE_BANGLA_VOICES = [
+  "bn-BD-NabanitaNeural",
+  "bn-BD-PradeepNeural",
+] as const;
+
+const AZURE_ENGLISH_VOICES = [
+  "en-US-JennyNeural",
+  "en-US-GuyNeural",
+] as const;
+
+export async function synthesizeAzureSpeech(
+  text: string,
+  language: "English" | "Bangla",
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> {
+  if (process.env.AZURE_SPEECH_ENABLED !== "true")
+    throw new AppError(503, "External speech synthesis is disabled.");
+  if (!process.env.AZURE_SPEECH_KEY || !process.env.AZURE_SPEECH_REGION)
+    throw new AppError(
+      503,
+      "Azure speech synthesis is not configured. Set AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.",
+    );
+
+  const cleaned = text.trim().slice(0, MAX_TTS_CHARS);
+  if (!cleaned) throw new AppError(400, "Text is required for speech synthesis.");
+
+  const configuredVoice = process.env.AZURE_SPEECH_VOICE?.trim();
+  const bangla = language === "Bangla";
+  const locale = bangla ? "bn-BD" : "en-US";
+  const availableVoices = bangla ? AZURE_BANGLA_VOICES : AZURE_ENGLISH_VOICES;
+  const voice = configuredVoice && (availableVoices as readonly string[]).includes(configuredVoice)
+    ? configuredVoice
+    : bangla
+      ? "bn-BD-NabanitaNeural"
+      : "en-US-JennyNeural";
+
+  const escapedText = cleaned
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  const ssml = [
+    `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${locale}">`,
+    `<voice xml:lang="${locale}" name="${voice}"><prosody rate="${process.env.AZURE_SPEECH_RATE || "0%"}">${escapedText}</prosody></voice>`,
+    "</speak>",
+  ].join("");
+
+  let response: Response;
+  try {
+    const timeout = AbortSignal.timeout(Number(process.env.GROQ_TIMEOUT_MS || 30000));
+    response = await fetch(
+      `https://${process.env.AZURE_SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`,
+      {
+        method: "POST",
+        headers: {
+          "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY,
+          "Content-Type": "application/ssml+xml",
+          "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm",
+        },
+        body: ssml,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      },
+    );
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    throw new AppError(503, "Speech synthesis is temporarily unavailable.");
+  }
+
+  if (!response.ok) {
+    throw new AppError(
+      response.status === 429 ? 429 : 503,
+      response.status === 429
+        ? "Speech synthesis usage limit reached. Falling back to local voice."
+        : "The configured Azure speech voice is unavailable. Check the regional speech configuration.",
+    );
+  }
+  return response.arrayBuffer();
+}

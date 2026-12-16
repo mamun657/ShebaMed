@@ -64,6 +64,7 @@ import { originalFileUrl } from "@/lib/original-file";
 import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
 import { GuestWorkspace } from "./guest-workspace";
 import { NotificationBell } from "./medications/notification-center";
+import { PatientDashboard } from "./patient-dashboard/patient-dashboard";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -762,7 +763,13 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
   const pageFailed = requiredResource && current?.errors[requiredResource];
   return (
     <Localize>
-    <div className={"app-layout" + (menu ? " drawer-open" : "")}>
+    <div
+      className={
+        "app-layout" +
+        (menu ? " drawer-open" : "") +
+        (role === "patient" && section === "dashboard" ? " patient-dashboard-layout" : "")
+      }
+    >
       <button
         type="button"
         className={"sidebar-backdrop " + (menu ? "visible" : "")}
@@ -878,6 +885,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                     </>
                   : title}
               </h1>
+              {!(role === "patient" && section === "dashboard") && (
               <p>
                 {role === "patient" && section === "medications"
                   ? "See today's medicines, add new ones, and get reminders."
@@ -903,11 +911,16 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                       ? "Support patients with safer, more informed care using only the access they approve."
                       : "Manage accounts and operations without accessing clinical records."}
               </p>
+              )}
             </div>
             <Button
               variant="outline"
               size="small"
-              onClick={() => void refresh()}
+              onClick={() => {
+                if (role === "patient" && section === "dashboard")
+                  window.dispatchEvent(new Event("patient-dashboard-refresh"));
+                void refresh();
+              }}
             >
               <RefreshCw size={15} /> Refresh
             </Button>
@@ -1209,6 +1222,14 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                         </span>
                       </section>
                     )}
+                    {role === "patient" && (
+                      <PatientDashboard
+                        key={user._id}
+                        patientId={user._id}
+                        patientName={user.name}
+                        shebamedId={user.shebamedId}
+                      />
+                    )}
                     <div className="stat-grid">
                       {(role === "patient"
                         ? [
@@ -1302,7 +1323,8 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                         );
                       })}
                     </div>
-                    <div className="dashboard-grid">
+                    {role !== "patient" && (
+                      <div className="dashboard-grid">
                       <section className="panel">
                         <div className="panel-heading">
                           <div>
@@ -1374,8 +1396,9 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                           </Link>
                         </div>
                       </aside>
-                    </div>
-                    <div className="quick-actions">
+                      </div>
+                    )}
+                    {role !== "patient" && <div className="quick-actions">
                       <Link
                         href={
                           "/" +
@@ -1414,7 +1437,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                         </span>
                         <ArrowUpRight />
                       </Link>
-                    </div>
+                    </div>}
                   </>
                 ) : (section === "records" && path[1] === "upload") ||
                   section === "upload" ? (
@@ -2187,10 +2210,12 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
             </section>
           </div>
         )}
-        <footer className="workspace-footer">
-          <ShieldCheck size={13} /> Patient-controlled medical memory{" "}
-          <span>Controlled MVP · Fictional records only</span>
-        </footer>
+        {role !== "patient" && (
+          <footer className="workspace-footer">
+            <ShieldCheck size={13} /> Patient-controlled medical memory{" "}
+            <span>Controlled MVP · Fictional records only</span>
+          </footer>
+        )}
       </div>
     </div>
     </Localize>

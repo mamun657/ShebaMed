@@ -37,6 +37,16 @@ import {
   reconcileReviewedMedicines,
 } from "@/lib/prescription";
 import { queryHistory } from "@/lib/rag";
+import { conversationTurnSchema } from "@/lib/ai-conversation";
+import {
+  isGroqTranscriptionEnabled,
+  isGroqTtsEnabled,
+  MAX_TRANSCRIPTION_BYTES,
+  MAX_TTS_CHARS,
+  synthesizeGroqSpeech,
+  synthesizeAzureSpeech,
+  transcribeAudio,
+} from "@/lib/voice";
 import {
   createSharingCode,
   requestAccess,
@@ -77,6 +87,16 @@ import {
   withPrescriptions,
 } from "@/lib/prescriptions";
 import { normalizeCategory } from "@/lib/medical";
+import {
+  createHealthMeasurement,
+  healthSummary,
+  updateHealthMeasurement,
+  type HealthMeasurement,
+} from "@/lib/health-measurements";
+import {
+  createHealthMeasurementSchema,
+  updateHealthMeasurementSchema,
+} from "@/lib/health-validation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>) =>
@@ -84,11 +104,111 @@ const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>
     status,
     headers: { "Cache-Control": "no-store", ...extraHeaders },
   });
+async function boundedFormData(req: Request, maxBytes: number) {
+  if (!req.body) throw new AppError(400, "A recording is required.");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new Response(body, { headers: req.headers }).formData();
+}
 function serverTiming(startedAt: number, timings: Record<string, number>) {
   return [
     ...Object.entries(timings).map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`),
     `total;dur=${(performance.now() - startedAt).toFixed(1)}`,
   ].join(", ");
+}
+function aiEventStream(
+  work: (
+    emit: {
+      onProgress: (stage: string) => void;
+      onDelta: (text: string) => void;
+      onSentence: (sentence: {
+        text: string;
+        language: "English" | "Bangla";
+        index: number;
+      }) => void;
+    },
+    signal: AbortSignal,
+  ) => Promise<unknown>,
+  requestSignal: AbortSignal,
+) {
+  const encoder = new TextEncoder();
+  const cancellation = new AbortController();
+  let closed = false;
+  const abort = () => cancellation.abort(requestSignal.reason);
+  requestSignal.addEventListener("abort", abort, { once: true });
+  if (requestSignal.aborted) abort();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (event: unknown) => {
+        if (!closed) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      };
+      const close = () => {
+        if (closed) return;
+        closed = true;
+        requestSignal.removeEventListener("abort", abort);
+        controller.close();
+      };
+      send({ type: "status", stage: "retrieving" });
+      void work(
+        {
+          onProgress: (stage) => send({ type: "status", stage }),
+          onDelta: (text) => send({ type: "delta", text }),
+          onSentence: (sentence) => send({ type: "sentence", ...sentence }),
+        },
+        cancellation.signal,
+      )
+        .then((answer) => {
+          send({ type: "answer", answer });
+          close();
+        })
+        .catch((error: unknown) => {
+          if (cancellation.signal.aborted) {
+            close();
+            return;
+          }
+          if (!(error instanceof AppError))
+            console.error("[ai] stream-failed", error);
+          send({
+            type: "error",
+            status: error instanceof AppError ? error.status : 503,
+            message: error instanceof AppError
+              ? error.message
+              : "The assistant could not complete this request. Please try again.",
+          });
+          close();
+        });
+    },
+    cancel() {
+      closed = true;
+      cancellation.abort();
+      requestSignal.removeEventListener("abort", abort);
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Cache-Control": "no-cache, no-store, no-transform",
+      "Content-Type": "text/event-stream; charset=utf-8",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  });
 }
 const pendingRecord = (record: Document) =>
   ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status);
@@ -200,6 +320,45 @@ async function handle(
         timings.medication_service = performance.now() - serviceStartedAt;
       }
       return json(result.data, result.status ?? 200, timingHeaders());
+    }
+    if (path[0] === "health") {
+      if (user.role !== "PATIENT")
+        throw new AppError(403, "Patient account required");
+      await ensureSchemaForRuntime();
+      if (route === "health/summary" && method === "GET")
+        return json(await healthSummary(d, uid));
+      if (route === "health/logs" && method === "POST") {
+        await rateLimit(`health-log:${uid}`, 30, 1);
+        const input = createHealthMeasurementSchema.parse(await read());
+        const result = await createHealthMeasurement(
+          d.collection<HealthMeasurement>("health_measurements"),
+          uid,
+          input,
+        );
+        await audit(uid, result.duplicate ? "HEALTH_MEASUREMENT_RETRY" : "HEALTH_MEASUREMENT_CREATED", uid);
+        return json(
+          {
+            id: String(result.measurement._id),
+            version: result.measurement.version,
+            duplicate: result.duplicate,
+          },
+          result.duplicate ? 200 : 201,
+        );
+      }
+      if (path.length === 3 && path[1] === "logs" && method === "PUT") {
+        await rateLimit(`health-log:${uid}`, 30, 1);
+        const id = oid(path[2]);
+        const input = updateHealthMeasurementSchema.parse(await read());
+        const updated = await updateHealthMeasurement(
+          d.collection<HealthMeasurement>("health_measurements"),
+          uid,
+          id,
+          input,
+        );
+        await audit(uid, "HEALTH_MEASUREMENT_CORRECTED", String(id));
+        return json({ id: String(updated?._id), version: updated?.version });
+      }
+      throw new AppError(404, "Health endpoint not found");
     }
     if (route === "auth/me")
       return json({
@@ -902,17 +1061,111 @@ async function handle(
         return json({ ok: true });
       }
     }
-    if (route === "ai" && method === "POST") {
-      await rateLimit(`ai:${uid}`, 12);
+    if (route === "ai/voice-status" && method === "GET") {
+      await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
+      return json({
+        available: isGroqTranscriptionEnabled(),
+        ttsAvailable: isGroqTtsEnabled(),
+        sttProvider: isGroqTranscriptionEnabled() ? "groq-whisper" : null,
+        streamingChat: true,
+      });
+    }
+    if (route === "ai/transcribe" && method === "POST") {
+      await rateLimit(`ai-transcription:${uid}`, 60);
+      await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
+      const maxRequestBytes = MAX_TRANSCRIPTION_BYTES + 65536;
+      const contentLength = req.headers.get("content-length");
+      if (
+        contentLength &&
+        /^\d+$/u.test(contentLength) &&
+        Number(contentLength) > maxRequestBytes
+      )
+        throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
+      const form = await boundedFormData(req, maxRequestBytes);
+      const audio = form.get("audio");
+      if (!(audio instanceof File)) throw new AppError(400, "Record a question before transcribing.");
+      if (form.get("consent") !== "true")
+        throw new AppError(400, "Confirm that you agree to send this recording for transcription.");
+      if (audio.size > MAX_TRANSCRIPTION_BYTES)
+        throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
+      const languageField = form.get("language");
+      const preferredLanguage = z
+        .enum(["Auto", "English", "Bangla"])
+        .catch("Auto")
+        .parse(typeof languageField === "string" ? languageField : "Auto");
+      return json({
+        text: await transcribeAudio(await audio.arrayBuffer(), audio.type, req.signal, {
+          language: preferredLanguage,
+        }),
+      });
+    }
+    if (route === "ai/speak" && method === "POST") {
+      await rateLimit(`ai-tts:${uid}`, 60);
+      await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
       const body = z
         .object({
-          question: z.string().min(3).max(1000),
+          text: z.string().trim().min(1).max(MAX_TTS_CHARS),
+          consent: z.literal(true),
           language: z.enum(["English", "Bangla"]).default("English"),
+          voice: z.string().max(40).optional(),
         })
         .parse(await read());
+      const audioBuffer =
+        process.env.AZURE_SPEECH_ENABLED === "true"
+          ? await synthesizeAzureSpeech(body.text, body.language, req.signal)
+          : body.language === "English"
+            ? await synthesizeGroqSpeech(body.text, req.signal, body.voice)
+            : (() => {
+                throw new AppError(
+                  503,
+                  "No Bengali neural voice is configured. Configure AZURE_SPEECH or use a device-local voice.",
+                );
+              })();
+      return new NextResponse(audioBuffer, {
+        status: 200,
+        headers: {
+          "Content-Type": "audio/wav",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+    if ((route === "ai" || route === "ai/stream") && method === "POST") {
+      await rateLimit(`ai:${uid}`, 60);
+      const body = z
+        .object({
+          question: z.string().max(1000),
+          language: z.enum(["Auto", "English", "Bangla"]).default("Auto"),
+          history: z.array(conversationTurnSchema).max(10).default([]),
+          mode: z.enum(["standard", "voice"]).default("standard"),
+          sessionStart: z.boolean().default(false),
+        })
+        .refine(
+          (val) => val.sessionStart || val.question.trim().length >= 1,
+          { message: "Enter a message or question." },
+        )
+        .parse(await read());
       await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
+      if (route === "ai/stream")
+        return aiEventStream(
+          (emit, signal) =>
+            queryHistory(user, patientId, body.question, body.language, {
+              history: body.history,
+              mode: body.mode,
+              sessionStart: body.sessionStart,
+              onProgress: emit.onProgress,
+              onDelta: emit.onDelta,
+              onSentence: emit.onSentence,
+              signal,
+            }),
+          req.signal,
+        );
       return json(
-        await queryHistory(user, patientId, body.question, body.language),
+        await queryHistory(user, patientId, body.question, body.language, {
+          history: body.history,
+          mode: body.mode,
+          sessionStart: body.sessionStart,
+          signal: req.signal,
+        }),
       );
     }
     if (route === "pharmacy/encounters" && method === "POST") {

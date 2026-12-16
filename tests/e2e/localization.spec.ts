@@ -141,6 +141,11 @@ test("patient, doctor and admin screens use the selected language", async ({
 test("records and AI controls localize while source content and answer overrides remain intact", async ({
   page,
 }) => {
+  const browserErrors: string[] = [];
+  page.on("pageerror", (error) => browserErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") browserErrors.push(message.text());
+  });
   const record = {
     _id: "synthetic-record",
     title: "Synthetic HbA1c Report",
@@ -197,15 +202,22 @@ test("records and AI controls localize while source content and answer overrides
       await route.fulfill({ json: { records: [record] } });
     } else if (url.pathname.endsWith("/api/records/" + record._id)) {
       await route.fulfill({ json: { record } });
-    } else if (url.pathname.endsWith("/api/ai")) {
+    } else if (url.pathname.endsWith("/api/ai/stream")) {
       const request = route.request().postDataJSON() as { language: string };
       aiLanguage = request.language;
+      const answer =
+        request.language === "Bangla" || request.language === "Auto"
+          ? "কৃত্রিম পরীক্ষার ফল 5.4%।"
+          : "The synthetic result is 5.4%.";
       await route.fulfill({
-        json: {
-          answer:
-            request.language === "Bangla"
-              ? "কৃত্রিম পরীক্ষার ফল 5.4%।"
-              : "The synthetic result is 5.4%.",
+        status: 200,
+        contentType: "text/event-stream",
+        body: [
+          `data: ${JSON.stringify({ type: "status", stage: "retrieving" })}\n\n`,
+          `data: ${JSON.stringify({
+            type: "answer",
+            answer: {
+              answer,
           sources: [
             {
               documentId: record._id,
@@ -221,7 +233,9 @@ test("records and AI controls localize while source content and answer overrides
           intent: "HISTORY",
           pendingDocuments: 0,
           usedModel: false,
-        },
+            },
+          })}\n\n`,
+        ].join(""),
       });
     } else {
       await route.fulfill({ json: {} });
@@ -254,8 +268,12 @@ test("records and AI controls localize while source content and answer overrides
   await expect(page.getByText("5.4", { exact: true })).toBeVisible();
 
   await page.goto("/patient/ai-assistant");
-  const language = page.getByLabel("উত্তরের ভাষা");
-  await expect(language).toHaveValue("Bangla");
+  await page.getByLabel("ভয়েস ও ভাষার সেটিংস").click();
+  const language = page.getByLabel("উত্তরের ভাষা", { exact: true });
+  await expect(language).toHaveValue("Auto");
+  await expect(
+    page.getByText("ভয়েস ইনপুট চালু নেই।", { exact: false }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "আমি কি আগে HbA1c পরীক্ষা করিয়েছি?" })
     .click();
@@ -264,20 +282,23 @@ test("records and AI controls localize while source content and answer overrides
   ).toBeVisible();
   await expect(page.getByText("কৃত্রিম পরীক্ষার ফল 5.4%।")).toBeVisible();
   await expect(page.getByText("HbA1c 5.4%", { exact: true })).toBeVisible();
-  expect(aiLanguage).toBe("Bangla");
+  expect(aiLanguage).toBe("Auto");
   await language.selectOption("English");
   await page
     .getByRole("button", { name: "ভাষা ইংরেজিতে পরিবর্তন করুন" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  const englishLanguage = page.getByLabel("Answer language");
+  const englishLanguage = page.getByLabel("Answer language", { exact: true });
   await expect(englishLanguage).toHaveValue("English");
   await englishLanguage.selectOption("Bangla");
   await page
     .getByRole("button", { name: "Switch language to Bangla" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(page.getByLabel("উত্তরের ভাষা")).toHaveValue("Bangla");
+  await expect(
+    page.getByLabel("উত্তরের ভাষা", { exact: true }),
+  ).toHaveValue("Bangla");
+  expect(browserErrors).toEqual([]);
 });
 
 test("public and role routes render their localized page titles", async ({

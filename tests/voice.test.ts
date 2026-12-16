@@ -1,0 +1,145 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  isGroqTranscriptionEnabled,
+  isGroqTtsEnabled,
+  MAX_TRANSCRIPTION_BYTES,
+  synthesizeAzureSpeech,
+  transcribeAudio,
+} from "../lib/voice";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe("Groq speech transcription", () => {
+  it("stays disabled by default and does not send audio", async () => {
+    vi.stubEnv("GROQ_STT_ENABLED", "false");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    expect(isGroqTranscriptionEnabled()).toBe(false);
+    await expect(transcribeAudio(new ArrayBuffer(8), "audio/webm")).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("sends a bounded in-memory audio clip to the transcription endpoint", async () => {
+    vi.stubEnv("GROQ_STT_ENABLED", "true");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "Amar HbA1c koto chilo?" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    const text = await transcribeAudio(new ArrayBuffer(32), "audio/webm;codecs=opus");
+    expect(text).toBe("Amar HbA1c koto chilo?");
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][0]).toBe(
+      "https://api.groq.com/openai/v1/audio/transcriptions",
+    );
+    const request = fetch.mock.calls[0][1] as RequestInit;
+    expect(new Headers(request.headers).get("Authorization")).toBe(
+      "Bearer synthetic-test-key",
+    );
+    expect(request.body).toBeInstanceOf(FormData);
+  });
+
+  it("rejects unsupported audio types and empty transcriptions", async () => {
+    vi.stubEnv("GROQ_STT_ENABLED", "true");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "   " }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(transcribeAudio(new ArrayBuffer(8), "application/octet-stream"))
+      .rejects.toMatchObject({ status: 415 });
+    await expect(transcribeAudio(new ArrayBuffer(8), "audio/webm"))
+      .rejects.toMatchObject({ status: 422 });
+  });
+
+  it("rejects recordings larger than the configured maximum before calling Groq", async () => {
+    vi.stubEnv("GROQ_STT_ENABLED", "true");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(
+      transcribeAudio(new ArrayBuffer(MAX_TRANSCRIPTION_BYTES + 1), "audio/webm"),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("sets bn for Bangla and en for English transcription", async () => {
+    vi.stubEnv("GROQ_STT_ENABLED", "true");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ text: "আমার মাথা ব্যথা করছে।" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await transcribeAudio(new ArrayBuffer(32), "audio/wav", undefined, {
+      language: "Bangla",
+    });
+    const banglaRequest = fetch.mock.calls[0][1] as RequestInit;
+    expect(banglaRequest.body).toBeInstanceOf(FormData);
+    expect((banglaRequest.body as FormData).get("language")).toBe("bn");
+    expect((banglaRequest.body as FormData).get("model")).toBe("whisper-large-v3");
+
+    fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ text: "I have a headache." }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    await transcribeAudio(new ArrayBuffer(32), "audio/wav", undefined, {
+      language: "English",
+    });
+    const englishRequest = fetch.mock.calls[1][1] as RequestInit;
+    expect((englishRequest.body as FormData).get("language")).toBe("en");
+    expect((englishRequest.body as FormData).get("model")).toBe(
+      "whisper-large-v3-turbo",
+    );
+  });
+});
+
+describe("Azure Bengali text-to-speech", () => {
+  it("is disabled unless Azure speech credentials are configured", () => {
+    vi.stubEnv("AZURE_SPEECH_ENABLED", "false");
+    vi.stubEnv("AZURE_SPEECH_KEY", "");
+    vi.stubEnv("AZURE_SPEECH_REGION", "");
+    expect(isGroqTtsEnabled()).toBe(false);
+  });
+
+  it("uses a verified Bangla Bangladesh neural voice", async () => {
+    vi.stubEnv("AZURE_SPEECH_ENABLED", "true");
+    vi.stubEnv("AZURE_SPEECH_KEY", "synthetic-key");
+    vi.stubEnv("AZURE_SPEECH_REGION", "eastus");
+    vi.stubEnv("AZURE_SPEECH_VOICE", "bn-BD-NabanitaNeural");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(new ArrayBuffer(16), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    await synthesizeAzureSpeech("আমার মাথা ব্যথা করছে।", "Bangla");
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, request] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      "https://eastus.tts.speech.microsoft.com/cognitiveservices/v1",
+    );
+    expect(new Headers(request.headers).get("Ocp-Apim-Subscription-Key")).toBe(
+      "synthetic-key",
+    );
+    expect(String(request.body)).toContain("bn-BD");
+    expect(String(request.body)).toContain("bn-BD-NabanitaNeural");
+  });
+});
