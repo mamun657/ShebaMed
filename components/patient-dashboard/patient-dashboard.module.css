@@ -252,7 +252,7 @@
   max-height: 358px;
   padding: 0;
   object-fit: contain;
-  transform: scale(1.22);
+  transform: none;
   transform-origin: center center;
 }
 
@@ -871,6 +871,7 @@
   .healthAvatar {
     height: 230px;
     max-height: 230px;
+    transform: scale(1.22);
   }
 
   .weightCard {
@@ -914,7 +915,7 @@
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 600px) {
   .dashboard {
     gap: 12px;
     margin-bottom: 18px;
@@ -984,13 +985,14 @@
   }
 
   .avatarFrame {
-    min-height: 280px;
+    height: 370px !important;
+    min-height: 370px !important;
   }
 
   .healthAvatar {
-    height: 280px;
-    max-height: 280px;
-    transform: scale(1.18);
+    height: 370px !important;
+    max-height: 370px !important;
+    transform: none !important;
   }
 
   .metricGrid {

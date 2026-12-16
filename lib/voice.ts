@@ -31,6 +31,14 @@ export function isGroqTtsEnabled() {
   );
 }
 
+export function isAzureTtsEnabled() {
+  return (
+    process.env.AZURE_SPEECH_ENABLED === "true" &&
+    !!process.env.AZURE_SPEECH_KEY &&
+    !!process.env.AZURE_SPEECH_REGION
+  );
+}
+
 export async function transcribeAudio(
   audio: ArrayBuffer,
   mimeType: string,

@@ -41,6 +41,7 @@ import { conversationTurnSchema } from "@/lib/ai-conversation";
 import {
   isGroqTranscriptionEnabled,
   isGroqTtsEnabled,
+  isAzureTtsEnabled,
   MAX_TRANSCRIPTION_BYTES,
   MAX_TTS_CHARS,
   synthesizeGroqSpeech,
@@ -1067,6 +1068,13 @@ async function handle(
         available: isGroqTranscriptionEnabled(),
         ttsAvailable: isGroqTtsEnabled(),
         sttProvider: isGroqTranscriptionEnabled() ? "groq-whisper" : null,
+        sttEnabled: process.env.GROQ_STT_ENABLED === "true",
+        groqApiKeyConfigured: !!process.env.GROQ_API_KEY,
+        ttsProvider: isAzureTtsEnabled()
+          ? "azure-speech"
+          : isGroqTtsEnabled()
+            ? "groq-tts"
+            : null,
         streamingChat: true,
       });
     }

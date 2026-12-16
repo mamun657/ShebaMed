@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isAzureTtsEnabled,
   isGroqTranscriptionEnabled,
   isGroqTtsEnabled,
   MAX_TRANSCRIPTION_BYTES,
@@ -118,6 +119,7 @@ describe("Azure Bengali text-to-speech", () => {
     vi.stubEnv("AZURE_SPEECH_KEY", "");
     vi.stubEnv("AZURE_SPEECH_REGION", "");
     expect(isGroqTtsEnabled()).toBe(false);
+    expect(isAzureTtsEnabled()).toBe(false);
   });
 
   it("uses a verified Bangla Bangladesh neural voice", async () => {

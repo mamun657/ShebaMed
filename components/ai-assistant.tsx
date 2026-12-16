@@ -280,6 +280,9 @@ export function AiAssistant({
       if (voiceSettleTimerRef.current) clearTimeout(voiceSettleTimerRef.current);
       voiceOutputActiveRef.current = true;
       vadRef.current?.setAiSpeaking(true);
+      voiceStreamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = false;
+      });
       voiceSettleTimerRef.current = setTimeout(() => {
         voiceSettleTimerRef.current = null;
         if (
@@ -290,6 +293,9 @@ export function AiAssistant({
           return;
         voiceOutputActiveRef.current = false;
         vadRef.current?.setAiSpeaking(false);
+        voiceStreamRef.current?.getAudioTracks().forEach((track) => {
+          track.enabled = true;
+        });
         if (
           voiceModeOpenRef.current &&
           !busyRef.current &&
@@ -370,6 +376,9 @@ export function AiAssistant({
       URL.revokeObjectURL(externalAudioUrlRef.current);
       externalAudioUrlRef.current = null;
     }
+    voiceStreamRef.current?.getAudioTracks().forEach((track) => {
+      track.enabled = true;
+    });
     setSpeechState("idle");
   }, [resumeVoiceInputAfterSpeech]);
 
@@ -442,7 +451,9 @@ export function AiAssistant({
       voiceOutputActiveRef.current = true;
       voiceOutputEpochRef.current += 1;
       vadRef.current?.setAiSpeaking(true);
-      setSpeechState("playing");
+      voiceStreamRef.current?.getAudioTracks().forEach((track) => {
+        track.enabled = false;
+      });
       void fetch("/api/ai/speak" + suffix, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
