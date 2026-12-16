@@ -14,6 +14,7 @@ import {
   isOngoingInterview,
   looksLikeSymptomReport,
   shouldRouteToMedicalInterview,
+  voiceGreetingText,
 } from "../lib/medical-interview";
 
 afterEach(() => {
@@ -243,5 +244,12 @@ describe("Emergency detection and medical interview routing", () => {
     ).toBe(false);
 
     expect(isOngoingInterview([{ role: "assistant", text: "How severe is it?" }])).toBe(true);
+  });
+});
+
+describe("Voice session greeting", () => {
+  it("uses the same concise greeting for English and Bangla sessions", () => {
+    expect(voiceGreetingText("English")).toBe("Hello!");
+    expect(voiceGreetingText("Bangla")).toBe("Hello!");
   });
 });

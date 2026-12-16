@@ -90,11 +90,8 @@ export function emergencyResponseText(language: "English" | "Bangla"): string {
   );
 }
 
-export function voiceGreetingText(language: "English" | "Bangla"): string {
-  if (language === "Bangla") {
-    return "হ্যালো! শেবামেডে স্বাগতম। আজ আপনার শরীর কেমন লাগছে? আপনার স্বাস্থ্য বা আগের মেডিকেল রিপোর্ট নিয়ে কি কোনো বিষয়ে কথা বলতে চান?";
-  }
-  return "Hello! Welcome to ShebaMed. How are you feeling today? Is there anything about your health that you would like to discuss?";
+export function voiceGreetingText(_language: "English" | "Bangla"): string {
+  return "Hello!";
 }
 
 const symptomIndicatorPattern =

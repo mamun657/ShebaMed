@@ -1681,7 +1681,9 @@ export function AiAssistant({
 
   return (
     <Localize>
-      <section className="panel ai-panel">
+      <section
+        className={`panel ai-panel${voiceModeOpen ? " ai-panel-voice-mode" : ""}`}
+      >
         <header className="ai-header">
           <div className="ai-title">
             <span className="ai-avatar" aria-hidden="true">

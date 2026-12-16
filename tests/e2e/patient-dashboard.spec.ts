@@ -180,7 +180,7 @@ test("patient dashboard loads measurements, logs health and updates a dose", asy
   });
   const mocks = await installDashboardMocks(page);
   const assetResponse = page.waitForResponse((response) =>
-    response.url().includes("/images/ShebaMed-Avatar.svg"),
+    response.url().includes("/images/ShebaMed.svg"),
   );
   await page.goto("/patient/dashboard");
   const asset = await assetResponse;
@@ -205,6 +205,19 @@ test("patient dashboard loads measurements, logs health and updates a dose", asy
   await expect(page.getByRole("group", { name: "ShebaMed ID" })).toContainText("SM-P-SYNTHETIC");
   await expect(page.getByText(patientId, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Health overview" })).toBeVisible();
+  const healthIllustration = page.getByRole("img", { name: "Human anatomy health illustration" });
+  await expect(healthIllustration).toBeVisible();
+  await expect
+    .poll(() =>
+      healthIllustration.evaluate(
+        (image) =>
+          image instanceof HTMLImageElement &&
+          image.complete &&
+          image.naturalWidth > 0 &&
+          image.naturalHeight > 0,
+      ),
+    )
+    .toBe(true);
   await expect(page.getByText("137/88", { exact: false })).toBeVisible();
   await expect(page.getByText("2 of 4 doses marked taken")).toBeVisible();
   await expect(page.locator('[aria-labelledby="weight-bmi-title"]').getByText("29.4", { exact: false })).toBeVisible();
@@ -285,6 +298,7 @@ test("patient dashboard fits target breakpoints without horizontal overflow", as
     { width: 1024, height: 768 },
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
+    { width: 360, height: 800 },
   ];
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);

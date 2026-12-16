@@ -592,10 +592,10 @@ export function PatientDashboard({
                   {!avatarFailed && (
                     <Image
                       className={styles.healthAvatar}
-                      src="/images/ShebaMed-Human-Walk.svg"
-                      alt={translate("Animated walking human illustration", locale)}
-                      width={480}
-                      height={960}
+                      src="/images/ShebaMed.svg"
+                      alt={translate("Human anatomy health illustration", locale)}
+                      width={666}
+                      height={810}
                       loading="eager"
                       unoptimized
                       onError={() => setAvatarFailed(true)}

@@ -64,10 +64,10 @@ timezone preference, falling back to Asia/Dhaka.
 
 ## Assets and responsive behavior
 
-The animated source asset remains at `images/ShebaMed-Avatar.svg`; the
-unchanged public copy is `public/images/ShebaMed-Avatar.svg`. It is rendered
-unoptimized so the browser retains SVG animations. It is decorative only and
-does not represent a sensor reading or diagnosis.
+The Health Overview uses `images/ShebaMed.svg`, served from its matching
+`public/images/ShebaMed.svg` copy. It is rendered unoptimized so the browser
+retains SVG animations. It is decorative only and does not represent a sensor
+reading or diagnosis.
 
 Dashboard-specific styles are in
 `components/patient-dashboard/patient-dashboard.module.css`. The compact

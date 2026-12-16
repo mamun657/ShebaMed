@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -13,9 +14,7 @@ import {
   Play,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Square,
-  Volume2,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import type { ChatSource } from "./ai-assistant";
@@ -198,9 +197,6 @@ export function VoiceConversationPanel({
   })();
 
   const recentMessages = messages.slice(-6);
-  const micActive =
-    phase === "listening" || phase === "hearing" || phase === "speaking";
-
   return (
     <section
       className="ai-voice-stage"
@@ -265,19 +261,17 @@ export function VoiceConversationPanel({
                   : 1
             })`,
           }}
-          aria-hidden="true"
         >
           <div className="ai-voice-orb-ring" />
           <div className="ai-voice-orb-core">
-            {phase === "speaking" ? (
-              <Volume2 size={28} />
-            ) : muted ? (
-              <MicOff size={28} />
-            ) : micActive ? (
-              <Mic size={28} />
-            ) : (
-              <Sparkles size={28} />
-            )}
+            <Image
+              className="ai-voice-mascot"
+              src="/images/shebamed-assistant.svg"
+              alt="ShebaMed voice assistant mascot"
+              width={400}
+              height={434}
+              unoptimized
+            />
           </div>
         </div>
 

@@ -16,6 +16,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     page,
   }) => {
     const errors: string[] = [];
+    let sessionStartCount = 0;
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
@@ -44,8 +45,9 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
           question: string;
           sessionStart?: boolean;
         };
+        if (body.sessionStart) sessionStartCount += 1;
         const answer = body.sessionStart
-          ? "Hello! Welcome to ShebaMed. How are you feeling today? Is there anything about your health that you would like to discuss?"
+          ? "Hello!"
           : "I understand you have had headaches for three days. Where exactly is the headache?";
         await route.fulfill({
           status: 200,
@@ -81,14 +83,35 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     await voiceBtn.click();
 
     await expect(page.getByRole("region", { name: "Real-time voice medical conversation" })).toBeVisible();
-    await expect(page.getByText(/Welcome to ShebaMed/i)).toBeVisible();
+    await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
+    expect(sessionStartCount).toBe(1);
     await expect(page.getByText(/Voice transcription is disabled on this server/i)).toBeVisible();
     await expect(page.getByText(/Voice input gated/i)).toBeVisible({ timeout: 20_000 });
+    const mascot = page.getByRole("img", { name: "ShebaMed voice assistant mascot" });
+    await expect(mascot).toBeVisible();
+    await expect
+      .poll(() =>
+        mascot.evaluate(
+          (image) =>
+            image instanceof HTMLImageElement &&
+            image.complete &&
+            image.naturalWidth > 0 &&
+            image.naturalHeight > 0,
+        ),
+      )
+      .toBe(true);
 
     // Switch back to text chat preserving greeting
     await page.getByRole("button", { name: "Switch to text chat" }).click();
     await expect(page.getByRole("textbox", { name: "Ask a question about your medical history" })).toBeVisible();
-    await expect(page.getByText(/Welcome to ShebaMed/i)).toBeVisible();
+    await expect(page.getByText("Hello!", { exact: true })).toHaveCount(1);
+    expect(sessionStartCount).toBe(1);
+
+    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await expect(page.getByRole("region", { name: "Real-time voice medical conversation" })).toBeVisible();
+    await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
+    expect(sessionStartCount).toBe(1);
+    await page.getByRole("button", { name: "Switch to text chat" }).click();
 
     // Send text follow-up and verify responsive viewports
     await page.getByRole("textbox", { name: "Ask a question about your medical history" }).fill("I have had headaches for three days.");
@@ -109,6 +132,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     page,
   }) => {
     const errors: string[] = [];
+    let sessionStartCount = 0;
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
@@ -119,6 +143,45 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
       const stoppedTracks: string[] = [];
       (window as unknown as Record<string, unknown>).__stoppedTracks = stoppedTracks;
       (window as unknown as Record<string, unknown>).__activeTracks = 0;
+      const spokenMessages: string[] = [];
+      (window as unknown as Record<string, unknown>).__spokenVoiceMessages =
+        spokenMessages;
+
+      class MockSpeechUtterance extends EventTarget {
+        constructor(readonly text: string) {
+          super();
+        }
+      }
+
+      Object.defineProperty(window, "SpeechSynthesisUtterance", {
+        configurable: true,
+        value: MockSpeechUtterance,
+      });
+      Object.defineProperty(window.speechSynthesis, "getVoices", {
+        configurable: true,
+        value: () => [
+          {
+            name: "Test English",
+            lang: "en-US",
+            localService: true,
+            default: true,
+            voiceURI: "Test English",
+          },
+          {
+            name: "Test Bengali",
+            lang: "bn-BD",
+            localService: true,
+            default: false,
+            voiceURI: "Test Bengali",
+          },
+        ],
+      });
+      Object.defineProperty(window.speechSynthesis, "speak", {
+        configurable: true,
+        value: (utterance: SpeechSynthesisUtterance) => {
+          spokenMessages.push(utterance.text);
+        },
+      });
 
       Object.defineProperty(navigator, "mediaDevices", {
         configurable: true,
@@ -166,22 +229,36 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
       }
       if (url.pathname.endsWith("/api/ai/stream")) {
         const body = route.request().postDataJSON() as { sessionStart?: boolean };
+        if (body.sessionStart) sessionStartCount += 1;
         const answer = body.sessionStart
-          ? "Hello! Welcome to ShebaMed. How are you feeling today?"
+          ? "Hello!"
           : "Thank you for sharing that.";
-        await route.fulfill({
-          status: 200,
-          contentType: "text/event-stream",
-          body: `data: ${JSON.stringify({
+        const events = [
+          ...(body.sessionStart
+            ? [
+                `data: ${JSON.stringify({
+                  type: "sentence",
+                  text: answer,
+                  language: "Bangla",
+                  index: 0,
+                })}\n\n`,
+              ]
+            : []),
+          `data: ${JSON.stringify({
             type: "answer",
             answer: {
               answer,
               sources: [],
-              intent: "GREETING",
+              intent: body.sessionStart ? "GREETING" : "HISTORY",
               pendingDocuments: 0,
               usedModel: false,
             },
           })}\n\n`,
+        ];
+        await route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: events.join(""),
         });
         return;
       }
@@ -193,12 +270,88 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
 
     // Consent card must gate microphone activation
     await expect(page.getByText("Microphone & transcription consent")).toBeVisible();
+    await page.getByRole("combobox", { name: "Voice conversation language" }).selectOption("Bangla");
+    expect(sessionStartCount).toBe(0);
+    const mascot = page.getByRole("img", { name: "ShebaMed voice assistant mascot" });
+    await expect(mascot).toBeVisible();
+    const mascotSvgResponse = await page.request.get("/images/shebamed-assistant.svg");
+    expect(mascotSvgResponse.ok()).toBe(true);
+    const mascotSvg = await mascotSvgResponse.text();
+    expect(mascotSvg).toContain('class="sba-svg"');
+    expect(mascotSvg).not.toContain('class="sba-svg sba-demo"');
+    const speakingAnimation = await mascot.evaluate((image) => {
+      const orb = image.closest(".ai-voice-orb");
+      orb?.classList.add("state-speaking");
+      const animation = getComputedStyle(image).animationName;
+      orb?.classList.remove("state-speaking");
+      return animation;
+    });
+    expect(speakingAnimation).toBe("ai-voice-mascot-speak");
     expect(
       await page.evaluate(() => (window as unknown as Record<string, number>).__activeTracks),
     ).toBe(0);
 
+    for (const viewport of [
+      { width: 1920, height: 1080 },
+      { width: 1600, height: 900 },
+      { width: 1366, height: 768 },
+      { width: 1280, height: 720 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              Math.max(
+                document.documentElement.scrollHeight,
+                document.body.scrollHeight,
+              ),
+          ),
+        )
+        .toBeLessThanOrEqual(viewport.height);
+      await expect(page.getByRole("button", { name: /Agree & start voice conversation/i })).toBeVisible();
+      const consentBounds = await page.locator(".ai-voice-consent-card").boundingBox();
+      const stageBounds = await page.locator(".ai-voice-stage").boundingBox();
+      expect(consentBounds).not.toBeNull();
+      expect(stageBounds).not.toBeNull();
+      expect(consentBounds!.y + consentBounds!.height).toBeLessThanOrEqual(viewport.height);
+      expect(consentBounds!.y).toBeGreaterThanOrEqual(stageBounds!.y);
+      expect(consentBounds!.y + consentBounds!.height).toBeLessThanOrEqual(
+        stageBounds!.y + stageBounds!.height,
+      );
+    }
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(1024);
+    await expect(page.getByRole("button", { name: /Agree & start voice conversation/i })).toBeVisible();
+    const tabletConsentBounds = await page.locator(".ai-voice-consent-card").boundingBox();
+    const tabletStageBounds = await page.locator(".ai-voice-stage").boundingBox();
+    expect(tabletConsentBounds).not.toBeNull();
+    expect(tabletStageBounds).not.toBeNull();
+    expect(tabletConsentBounds!.y + tabletConsentBounds!.height).toBeLessThanOrEqual(
+      tabletStageBounds!.y + tabletStageBounds!.height,
+    );
+
     await page.getByRole("button", { name: /Agree & start voice conversation/i }).click();
-    await expect(page.getByText(/Welcome to ShebaMed/i)).toBeVisible();
+    await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __spokenVoiceMessages: string[] })
+              .__spokenVoiceMessages.length,
+        ),
+      )
+      .toBe(1);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __spokenVoiceMessages: string[] })
+            .__spokenVoiceMessages,
+      ),
+    ).toEqual(["Hello!"]);
+    expect(sessionStartCount).toBe(1);
     const interruptBtn = page.getByRole("button", { name: "Interrupt AI and speak" });
     if (await interruptBtn.isVisible()) {
       await interruptBtn.click();
@@ -221,17 +374,124 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     await expect(page.getByText("Paused", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Resume conversation" }).click();
     await expect(page.getByText("Listening", { exact: true })).toBeVisible();
+    expect(sessionStartCount).toBe(1);
 
     // Restart conversation
     await page.getByRole("button", { name: "Restart voice conversation" }).click();
-    await expect(page.getByText(/Welcome to ShebaMed/i)).toBeVisible();
+    await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __spokenVoiceMessages: string[] })
+              .__spokenVoiceMessages.length,
+        ),
+      )
+      .toBe(2);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __spokenVoiceMessages: string[] })
+            .__spokenVoiceMessages,
+      ),
+    ).toEqual(["Hello!", "Hello!"]);
+    expect(sessionStartCount).toBe(2);
 
-    // Responsive check inside Voice Mode
-    for (const width of [320, 375, 768, 1366]) {
-      await page.setViewportSize({ width, height: 900 });
+    // Desktop targets must fit the whole voice interface without document scrolling.
+    const desktopViewports = [
+      { width: 1920, height: 1080, minOrb: 232 },
+      { width: 1600, height: 900, minOrb: 200 },
+      { width: 1366, height: 768, minOrb: 172 },
+      { width: 1280, height: 720, minOrb: 158 },
+    ];
+    for (const viewport of desktopViewports) {
+      await page.setViewportSize(viewport);
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              Math.max(
+                document.documentElement.scrollHeight,
+                document.body.scrollHeight,
+              ),
+          ),
+        )
+        .toBeLessThanOrEqual(viewport.height);
+      await expect(page.locator(".page-heading h1")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Mute microphone" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Pause conversation" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Restart voice conversation" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "End voice conversation" })).toBeVisible();
+      const toolbarBounds = await page.locator(".ai-voice-dock").boundingBox();
+      const stageBounds = await page.locator(".ai-voice-stage").boundingBox();
+      expect(toolbarBounds).not.toBeNull();
+      expect(stageBounds).not.toBeNull();
+      expect(toolbarBounds!.y + toolbarBounds!.height).toBeLessThanOrEqual(
+        stageBounds!.y + stageBounds!.height,
+      );
+      expect(toolbarBounds!.y + toolbarBounds!.height).toBeLessThanOrEqual(
+        viewport.height,
+      );
+
+      const orb = await page.locator(".ai-voice-orb").evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const parentBounds = element.parentElement!.getBoundingClientRect();
+        return {
+          width: bounds.width,
+          height: bounds.height,
+          centerOffset: Math.abs(
+            bounds.left + bounds.width / 2 -
+              (parentBounds.left + parentBounds.width / 2),
+          ),
+          insideViewport: bounds.left >= 0 && bounds.right <= window.innerWidth,
+        };
+      });
+      expect(orb.width, `orb too small at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(viewport.minOrb);
+      expect(Math.abs(orb.width - orb.height), `orb distorted at ${viewport.width}x${viewport.height}`).toBeLessThan(1);
+      expect(orb.centerOffset, `orb off-center at ${viewport.width}x${viewport.height}`).toBeLessThan(1);
+      expect(orb.insideViewport, `orb clipped at ${viewport.width}x${viewport.height}`).toBe(true);
+    }
+
+    // Tablet and mobile keep the mascot centered and avoid horizontal overflow.
+    for (const viewport of [
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
+      { width: 390, height: 844 },
+      { width: 360, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
-        .toBeLessThanOrEqual(width);
+        .toBeLessThanOrEqual(viewport.width);
+      const orb = await page.locator(".ai-voice-orb").evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const parentBounds = element.parentElement!.getBoundingClientRect();
+        return {
+          width: bounds.width,
+          height: bounds.height,
+          centerOffset: Math.abs(
+            bounds.left + bounds.width / 2 -
+              (parentBounds.left + parentBounds.width / 2),
+          ),
+          insideViewport: bounds.left >= 0 && bounds.right <= window.innerWidth,
+        };
+      });
+      expect(orb.width, `orb too small at ${viewport.width}px`).toBeGreaterThanOrEqual(172);
+      expect(Math.abs(orb.width - orb.height), `orb distorted at ${viewport.width}px`).toBeLessThan(1);
+      expect(orb.centerOffset, `orb off-center at ${viewport.width}px`).toBeLessThan(1);
+      expect(orb.insideViewport, `orb clipped at ${viewport.width}px`).toBe(true);
+      const toolbarBounds = await page.locator(".ai-voice-dock").boundingBox();
+      const stageBounds = await page.locator(".ai-voice-stage").boundingBox();
+      expect(toolbarBounds).not.toBeNull();
+      expect(stageBounds).not.toBeNull();
+      expect(toolbarBounds!.y + toolbarBounds!.height).toBeLessThanOrEqual(
+        stageBounds!.y + stageBounds!.height,
+      );
+      await page.locator(".ai-voice-dock").scrollIntoViewIfNeeded();
+      await expect(
+        page.getByRole("button", { name: "End voice conversation" }),
+      ).toBeInViewport();
+      await page.evaluate(() => window.scrollTo(0, 0));
     }
 
     // End conversation releases all microphone tracks
@@ -290,7 +550,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
             body: `data: ${JSON.stringify({
               type: "answer",
               answer: {
-                answer: "Hello! Welcome to ShebaMed.",
+                answer: "Hello!",
                 sources: [],
                 intent: "GREETING",
                 pendingDocuments: 0,
