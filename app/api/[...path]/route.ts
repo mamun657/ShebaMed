@@ -14,6 +14,7 @@ import {
   publicUser,
   recover,
   clearSession,
+  SESSION_COOKIE_NAME,
 } from "@/lib/auth";
 import {
   AppError,
@@ -73,7 +74,7 @@ import {
   recordSessionEvent,
   saveAvailability,
   slotsForDate,
-  telemedicineConfig,
+  telemedicineDiagnostics,
 } from "@/lib/telemedicine";
 import {
   amendPrescription,
@@ -295,7 +296,9 @@ async function handle(
       await rateLimit(`auth:${normalizePhone(body.phone)}`, 8);
       if (route === "auth/register") {
         const result = await register(body);
-        await createSession(result.id);
+        const keepSignedIn =
+          z.boolean().optional().parse(body.keepSignedIn) ?? true;
+        await createSession(result.id, keepSignedIn);
         return json(result, 201);
       }
       if (route === "auth/recover") {
@@ -304,6 +307,7 @@ async function handle(
           z.string().min(20).max(100).parse(body.code),
           body.password,
         );
+        await clearSession();
         return json({ ok: true });
       }
       const user = await d
@@ -312,8 +316,17 @@ async function handle(
       const password = z.string().max(128).parse(body.password);
       if (!user || !(await argon2.verify(user.passwordHash, password)))
         throw new AppError(401, "Invalid mobile number or password");
-      await createSession(String(user._id));
+      const keepSignedIn =
+        z.boolean().optional().parse(body.keepSignedIn) ?? true;
+      await createSession(String(user._id), keepSignedIn);
       return json({ user: publicUser(user) });
+    }
+    if (route === "auth/logout" && method === "POST") {
+      const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+      if (token)
+        await d.collection("sessions").deleteOne({ tokenHash: digest(token) });
+      await clearSession();
+      return json({ ok: true });
     }
     const authStartedAt = performance.now();
     const user = await currentUser().finally(() => {
@@ -400,13 +413,6 @@ async function handle(
           )
           .findOne({ userId: uid }),
       });
-    if (route === "auth/logout" && method === "POST") {
-      const token = (await cookies()).get("shebamed_session")?.value;
-      if (token)
-        await d.collection("sessions").deleteOne({ tokenHash: digest(token) });
-      await clearSession();
-      return json({ ok: true });
-    }
     if (route === "auth/password" && method === "POST") {
       const body = await read();
       passwordSchema.parse(body.password);
@@ -537,14 +543,17 @@ async function handle(
         ),
       );
     if (route === "appointments") {
-      if (method === "GET")
+      if (method === "GET") {
+        const diagnostics = await telemedicineDiagnostics();
         return json({
           appointments: await withPrescriptions(
             d,
-            await listAppointments(d, user),
+            await listAppointments(d, user, new Date(), diagnostics.enabled),
           ),
-          telemedicine: telemedicineConfig().enabled,
+          telemedicine: diagnostics.enabled,
+          telemedicineDiagnostics: diagnostics,
         });
+      }
       if (method === "POST") {
         if (user.role !== "PATIENT")
           throw new AppError(403, "Patient account required");

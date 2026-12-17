@@ -9902,9 +9902,9 @@ th.actions-cell {
   min-height: 38px;
 }
 .ai-panel.ai-panel-voice-mode .ai-voice-transcript {
-  min-height: 48px;
-  max-height: min(20dvh, 140px);
-  flex: 1 1 48px;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px;
@@ -9975,7 +9975,7 @@ th.actions-cell {
   .ai-panel.ai-panel-voice-mode .ai-voice-stage {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 0.7fr) minmax(0, 1.3fr) auto;
     align-items: stretch;
     gap: 8px;
   }
@@ -9985,7 +9985,7 @@ th.actions-cell {
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-orb-area {
     grid-column: 1;
-    grid-row: 2;
+    grid-row: 2 / 4;
     align-self: center;
     padding: 8px;
   }
@@ -10004,8 +10004,16 @@ th.actions-cell {
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-transcript {
     grid-column: 2;
+    grid-row: 2 / 4;
+    min-height: 0;
+    max-height: none;
+    align-self: stretch;
+  }
+  .ai-panel.ai-panel-voice-mode .ai-voice-stage.is-consent .ai-voice-transcript {
     grid-row: 3;
-    min-height: 48px;
+  }
+  .ai-panel.ai-panel-voice-mode .ai-voice-stage.is-consent {
+    grid-template-rows: auto minmax(min-content, 0.7fr) minmax(0, 1.3fr) auto;
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-dock {
     grid-column: 1 / -1;
@@ -10040,15 +10048,12 @@ th.actions-cell {
     margin-bottom: 6px;
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-stage {
-    gap: 5px;
-    padding: 8px;
+    gap: 2px;
+    padding: 5px;
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-orb {
     width: 172px;
     height: 172px;
-  }
-  .ai-panel.ai-panel-voice-mode .ai-voice-transcript {
-    max-height: min(18dvh, 116px);
   }
 }
 
@@ -10067,10 +10072,6 @@ th.actions-cell {
   .ai-panel.ai-panel-voice-mode .ai-voice-hint {
     font-size: 12px;
     line-height: 1.15;
-  }
-  .ai-panel.ai-panel-voice-mode .ai-voice-transcript {
-    min-height: 44px;
-    max-height: min(16dvh, 100px);
   }
   .ai-panel.ai-panel-voice-mode .ai-trust-note {
     margin-top: 4px;
@@ -10168,11 +10169,199 @@ th.actions-cell {
     width: 100%;
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-transcript {
-    min-height: 84px;
-    max-height: min(30dvh, 220px);
+    min-height: min(35dvh, 260px);
+    max-height: min(45dvh, 360px);
     flex: 0 1 auto;
   }
   .ai-panel.ai-panel-voice-mode .ai-voice-dock {
     width: 100%;
+  }
+}
+
+.auth-layout-login,
+.auth-layout-register {
+  position: relative;
+  grid-template-areas: "story main";
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
+  align-items: stretch;
+}
+.auth-story-login,
+.auth-story-register {
+  grid-area: story;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+.auth-main-login,
+.auth-main-register {
+  grid-area: main;
+  min-width: 0;
+}
+.auth-story-art {
+  width: min(100%, 560px, 60vh);
+  aspect-ratio: 4 / 3;
+  margin: clamp(12px, 2vh, 20px) auto 0;
+}
+.auth-story-illustration {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+.auth-session-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.4;
+}
+.auth-session-choice > input {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.auth-session-choice > span {
+  display: grid;
+  gap: 3px;
+}
+.auth-session-choice strong {
+  font-weight: 650;
+}
+.auth-session-choice small {
+  color: var(--muted-strong);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.auth-form-register > .auth-session-choice {
+  grid-column: 1 / -1;
+}
+.auth-main-login,
+.auth-main-register {
+  padding: clamp(18px, 3.8vh, 42px) clamp(20px, 4.2vw, 64px);
+}
+.auth-main-login .auth-topbar,
+.auth-main-register .auth-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-bottom: clamp(12px, 2vh, 20px);
+}
+.auth-main-login .back-link,
+.auth-main-register .back-link {
+  margin-bottom: 0;
+}
+.auth-box-login {
+  width: 100%;
+  max-width: 500px;
+  margin-inline: auto;
+}
+.auth-box-register {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+.auth-form-register {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .auth-layout-login,
+  .auth-layout-register {
+    grid-template-areas:
+      "main"
+      "story";
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  .auth-main-login,
+  .auth-main-register {
+    min-height: 0;
+    padding: 14px clamp(16px, 4vw, 28px) 20px;
+  }
+  .auth-main-login .auth-topbar,
+  .auth-main-register .auth-topbar {
+    margin-bottom: 12px;
+  }
+  .auth-box-login,
+  .auth-box-register {
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  .auth-story-login,
+  .auth-story-register {
+    min-height: 0;
+    padding: 20px clamp(16px, 4vw, 28px) 24px;
+    gap: 16px;
+  }
+  .auth-story-login > .auth-story-copy,
+  .auth-story-register > .auth-story-copy {
+    align-self: stretch;
+    margin: 0 auto;
+  }
+  .auth-story-login .auth-story-art,
+  .auth-story-register .auth-story-art {
+    width: min(100%, 420px, 48vh);
+    margin-top: 12px;
+  }
+  .auth-story-login > .auth-story-footer,
+  .auth-story-register > .auth-story-footer {
+    margin: 0 auto;
+  }
+  .auth-main-login {
+    display: block;
+  }
+  .auth-box-login {
+    display: block;
+    flex: none;
+  }
+}
+@media (max-width: 650px) {
+  .auth-main-login,
+  .auth-main-register {
+    padding: 10px 16px 16px;
+  }
+  .auth-main-login .auth-topbar,
+  .auth-main-register .auth-topbar {
+    margin-bottom: 8px;
+  }
+  .auth-box-login > p:not(.auth-switch) {
+    margin-bottom: 14px;
+  }
+  .auth-box-login form > label {
+    margin-bottom: 10px;
+  }
+  .auth-box-login .auth-switch {
+    margin-top: 14px !important;
+  }
+  .auth-box-login .auth-bottom {
+    margin-top: 14px;
+    padding-top: 12px;
+  }
+  .auth-form-register {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .auth-form-register > .auth-session-choice {
+    grid-column: 1;
+  }
+  .auth-story-login,
+  .auth-story-register {
+    padding: 18px 16px 20px;
+  }
+  .auth-story-login h1,
+  .auth-story-register h1 {
+    font-size: clamp(27px, 7vw, 34px);
+  }
+  .auth-story-login .auth-story-art,
+  .auth-story-register .auth-story-art {
+    position: absolute;
+    top: 8px;
+    right: clamp(76px, 20vw, 100px);
+    z-index: 2;
+    width: 48px;
+    margin: 0;
+  }
+  .auth-story-login .auth-quote {
+    padding-top: 10px;
   }
 }

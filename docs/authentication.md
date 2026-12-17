@@ -2,7 +2,7 @@
 
 Public roles are PATIENT, DOCTOR and PHARMACY. Bangladesh mobile numbers are parsed and normalized to E.164. A database unique index applies across all roles. Duplicate failures use a generic account-details error. IDs use 80 random bits with role prefixes and a unique database index; they never authorize access.
 
-Passwords require 12–128 characters and are hashed with Argon2id. Session tokens contain 256 random bits; only HMAC-SHA256 digests are stored. Cookies are HTTP-only, SameSite=Lax, eight-hour lifetime and Secure in production. Mutating routes require the configured exact Origin. Rate limits persist in MongoDB.
+Passwords require 12–128 characters and are hashed with Argon2id. Session tokens contain 256 random bits; only HMAC-SHA256 digests are stored. The default “Keep me signed in on this device” option issues an HTTP-only, SameSite=Lax cookie with a seven-day expiry, Secure in production, and a matching server-side expiry. Clearing the option uses a browser-session cookie and an eight-hour server-side expiry. Mutating routes require the configured exact Origin. Rate limits persist in MongoDB.
 
 Six random recovery codes are shown once after public registration. Only keyed hashes are stored. A recovery transaction consumes one unused code, replaces the password hash and deletes all sessions. Password changes require the existing password and revoke sessions. Keep AUTH_SECRET stable; rotating it invalidates all hashed tokens and recovery codes.
 
@@ -10,7 +10,7 @@ Doctor and pharmacy accounts remain pending until an administrator reviews their
 
 ## Session storage
 
-Sessions live in a MongoDB `sessions` collection rather than in memory, so they survive an application restart and can be revoked centrally. `users.phoneE164` and `users.shebamedId` carry unique indexes, so the one-number-one-account rule and the permanent ID rule are enforced by the database rather than by application checks. Concurrent registration attempts collide on the unique index and exactly one succeeds; the losing request receives the same generic message as any other duplicate, which does not disclose that an account exists.
+Sessions live in a MongoDB `sessions` collection rather than in memory, so they survive browser and application restarts and can be revoked centrally. The default session lasts beyond 72 hours of inactivity but never beyond seven days from its latest successful authentication; expiry is not slid forward by API activity. A successful login rotates the current browser's session token, while sessions on other devices remain valid. Logout, password change, password recovery, and account-security revocation invalidate server-side sessions. Avoid persistent sign-in on shared or public devices. `users.phoneE164` and `users.shebamedId` carry unique indexes, so the one-number-one-account rule and the permanent ID rule are enforced by the database rather than by application checks. Concurrent registration attempts collide on the unique index and exactly one succeeds; the losing request receives the same generic message as any other duplicate, which does not disclose that an account exists.
 
 ## Rate limiting
 

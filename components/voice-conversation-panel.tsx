@@ -106,10 +106,25 @@ export function VoiceConversationPanel({
   onLanguageChange: (language: "Auto" | "English" | "Bangla") => void;
 }) {
   const transcriptScrollRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const previousScrollTopRef = useRef(0);
+
+  function handleTranscriptScroll() {
+    const transcript = transcriptScrollRef.current;
+    if (!transcript) return;
+    const distanceFromBottom =
+      transcript.scrollHeight - transcript.clientHeight - transcript.scrollTop;
+    if (distanceFromBottom <= 32) shouldAutoScrollRef.current = true;
+    else if (transcript.scrollTop < previousScrollTopRef.current)
+      shouldAutoScrollRef.current = false;
+    previousScrollTopRef.current = transcript.scrollTop;
+  }
 
   useEffect(() => {
-    transcriptScrollRef.current?.scrollTo({
-      top: transcriptScrollRef.current.scrollHeight,
+    const transcript = transcriptScrollRef.current;
+    if (!transcript || !shouldAutoScrollRef.current) return;
+    transcript.scrollTo({
+      top: transcript.scrollHeight,
       behavior: "smooth",
     });
   }, [messages, streamingText, liveTranscript]);
@@ -196,10 +211,9 @@ export function VoiceConversationPanel({
     }
   })();
 
-  const recentMessages = messages.slice(-6);
   return (
     <section
-      className="ai-voice-stage"
+      className={`ai-voice-stage${phase === "consent" ? " is-consent" : ""}`}
       aria-label="Real-time voice medical conversation"
       role="region"
     >
@@ -376,11 +390,12 @@ export function VoiceConversationPanel({
       <div
         className="ai-voice-transcript"
         ref={transcriptScrollRef}
+        onScroll={handleTranscriptScroll}
         role="log"
         aria-live="polite"
         aria-label="Live voice conversation transcript"
       >
-        {recentMessages.map((msg) => (
+        {messages.map((msg) => (
           <div
             key={msg.id}
             className={`ai-voice-turn ${msg.role}${msg.error ? " is-error" : ""}`}

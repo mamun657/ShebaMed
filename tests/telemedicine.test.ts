@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { TokenVerifier } from "livekit-server-sdk";
 import {
   appointmentView,
@@ -12,6 +14,7 @@ import {
   livekitHttpUrl,
   roomNameFor,
   telemedicineConfig,
+  telemedicineDiagnostics,
   telemedicineConsentHash,
   telemedicineConsentVersion,
   tokenTtlSeconds,
@@ -142,6 +145,7 @@ describe("telemedicine configuration", () => {
     LIVEKIT_URL: "ws://127.0.0.1:7880",
     LIVEKIT_API_KEY: "key",
     LIVEKIT_API_SECRET: "secret",
+    NEXT_PUBLIC_APP_URL: "https://app.example.com",
   };
   it("is disabled without the flag or credentials", () => {
     expect(telemedicineConfig({ ...base }).enabled).toBe(false);
@@ -170,10 +174,96 @@ describe("telemedicine configuration", () => {
       }).enabled,
     ).toBe(true);
   });
+  it("accepts LiveKit Cloud WSS URLs and rejects malformed credentials", () => {
+    expect(
+      telemedicineConfig({
+        ...base,
+        LIVEKIT_URL: "wss://shebamed-example.livekit.cloud",
+        TELEMEDICINE_ENABLED: "true",
+        NODE_ENV: "production",
+      }).enabled,
+    ).toBe(true);
+    expect(
+      telemedicineConfig({
+        ...base,
+        TELEMEDICINE_ENABLED: "true",
+        LIVEKIT_API_SECRET: "secret with whitespace",
+      }).enabled,
+    ).toBe(false);
+    expect(
+      telemedicineConfig({
+        ...base,
+        LIVEKIT_URL: "wss://rtc.example.com",
+        TELEMEDICINE_ENABLED: "true",
+        NODE_ENV: "production",
+        NEXT_PUBLIC_APP_URL: "http://app.example.com",
+      }).enabled,
+    ).toBe(false);
+    expect(
+      telemedicineConfig({
+        ...base,
+        TELEMEDICINE_ENABLED: "true",
+        LIVEKIT_URL: "wss://rtc.example.com/livekit",
+      }).enabled,
+    ).toBe(false);
+  });
+  it("reports missing configuration names without returning credential values", async () => {
+    const diagnostics = await telemedicineDiagnostics(
+      {
+        TELEMEDICINE_ENABLED: "true",
+        LIVEKIT_URL: "wss://rtc.example.com",
+        LIVEKIT_API_KEY: "private-key-value",
+        LIVEKIT_API_SECRET: "",
+        NODE_ENV: "production",
+        NEXT_PUBLIC_APP_URL: "https://app.example.com",
+      },
+      new Date("2026-12-18T00:00:00.000Z"),
+    );
+    expect(diagnostics).toMatchObject({
+      enabled: false,
+      provider: "not_checked",
+      blockers: ["LIVEKIT_API_SECRET"],
+    });
+    expect(JSON.stringify(diagnostics)).not.toContain("private-key-value");
+  });
+  it("disables telemedicine when LiveKit rejects the configured credentials", async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(401).end();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Local test server did not bind.");
+    const apiKey = "diagnostic-api-key";
+    const apiSecret = "diagnostic-api-secret";
+    try {
+      const diagnostics = await telemedicineDiagnostics({
+        TELEMEDICINE_ENABLED: "true",
+        LIVEKIT_URL: `ws://127.0.0.1:${address.port}`,
+        LIVEKIT_API_KEY: apiKey,
+        LIVEKIT_API_SECRET: apiSecret,
+        NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+        NODE_ENV: "test",
+      });
+      expect(diagnostics).toMatchObject({
+        enabled: false,
+        provider: "unavailable",
+        blockers: ["LiveKit API connection or credentials could not be verified"],
+      });
+      expect(JSON.stringify(diagnostics)).not.toContain(apiKey);
+      expect(JSON.stringify(diagnostics)).not.toContain(apiSecret);
+    } finally {
+      server.close();
+      await once(server, "close");
+    }
+  });
   it("derives the http URL and room name", () => {
     expect(livekitHttpUrl("ws://127.0.0.1:7880")).toBe("http://127.0.0.1:7880");
     expect(livekitHttpUrl("wss://lk.example.com")).toBe(
       "https://lk.example.com",
+    );
+    expect(livekitHttpUrl("wss://shebamed-example.livekit.cloud")).toBe(
+      "https://shebamed-example.livekit.cloud",
     );
     expect(roomNameFor("a".repeat(24))).toBe(`shebamed-appt-${"a".repeat(24)}`);
   });

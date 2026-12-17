@@ -17,6 +17,11 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
   }) => {
     const errors: string[] = [];
     let sessionStartCount = 0;
+    const longAnswer = Array.from(
+      { length: 48 },
+      (_, index) =>
+        `Synthetic detail ${index + 1}: This long mock response verifies that voice history remains readable and scrollable.`,
+    ).join("\n");
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(msg.text());
@@ -48,7 +53,9 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
         if (body.sessionStart) sessionStartCount += 1;
         const answer = body.sessionStart
           ? "Hello!"
-          : "I understand you have had headaches for three days. Where exactly is the headache?";
+          : body.question === "Request detailed response"
+            ? longAnswer
+            : "I understand you have had headaches for three days. Where exactly is the headache?";
         await route.fulfill({
           status: 200,
           contentType: "text/event-stream",
@@ -117,6 +124,44 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     await page.getByRole("textbox", { name: "Ask a question about your medical history" }).fill("I have had headaches for three days.");
     await page.getByRole("button", { name: "Send question" }).click();
     await expect(page.getByText(/Where exactly is the headache\?/i)).toBeVisible();
+    await expect(page.locator(".chat-thread .chat-message.assistant")).toHaveCount(2);
+    for (const [index, question] of [
+      "Request detailed response",
+      "Another synthetic question",
+      "One more synthetic question",
+      "A final synthetic question",
+    ].entries()) {
+      await page.getByRole("textbox", { name: "Ask a question about your medical history" }).fill(question);
+      await page.getByRole("button", { name: "Send question" }).click();
+      await expect(page.locator(".chat-thread .chat-message.assistant")).toHaveCount(
+        index + 3,
+      );
+    }
+
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await expect(
+      page.getByRole("region", { name: "Real-time voice medical conversation" }),
+    ).toBeVisible();
+    const transcript = page.locator(".ai-voice-transcript");
+    await expect(transcript.locator(".ai-voice-turn")).toHaveCount(11);
+    const longAnswerParagraph = transcript
+      .locator(".ai-voice-turn.assistant p")
+      .filter({ hasText: "Synthetic detail 1:" });
+    await expect(longAnswerParagraph).toHaveCount(1);
+    expect(await longAnswerParagraph.textContent()).toBe(longAnswer);
+    const desktopTranscriptHeight = await transcript.evaluate(
+      (element) => element.getBoundingClientRect().height,
+    );
+    expect(desktopTranscriptHeight).toBeGreaterThan(180);
+    await expect
+      .poll(() =>
+        transcript.evaluate(
+          (element) =>
+            element.scrollHeight - element.clientHeight - element.scrollTop,
+        ),
+      )
+      .toBeLessThan(32);
 
     for (const width of [320, 375, 768, 1366]) {
       await page.setViewportSize({ width, height: 900 });
@@ -124,6 +169,12 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(width);
     }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(() =>
+        transcript.evaluate((element) => element.getBoundingClientRect().height),
+      )
+      .toBeGreaterThanOrEqual(260);
 
     expect(errors).toEqual([]);
   });
@@ -406,6 +457,12 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     ];
     for (const viewport of desktopViewports) {
       await page.setViewportSize(viewport);
+      if (viewport.width === 1366) {
+        await page.locator(".ai-voice-hint").evaluate((element) => {
+          element.textContent =
+            "Microphone audio is ignored while the assistant speaks to prevent audio feedback.";
+        });
+      }
       await expect
         .poll(() =>
           page.evaluate(
@@ -422,6 +479,16 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
       await expect(page.getByRole("button", { name: "Pause conversation" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Restart voice conversation" })).toBeVisible();
       await expect(page.getByRole("button", { name: "End voice conversation" })).toBeVisible();
+      if (viewport.width === 1366) {
+        for (const name of [
+          "Mute microphone",
+          "Pause conversation",
+          "Restart voice conversation",
+          "End voice conversation",
+        ]) {
+          await expect(page.getByRole("button", { name })).toBeInViewport();
+        }
+      }
       const toolbarBounds = await page.locator(".ai-voice-dock").boundingBox();
       const stageBounds = await page.locator(".ai-voice-stage").boundingBox();
       expect(toolbarBounds).not.toBeNull();

@@ -1,10 +1,45 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { db, setup, connection } from "../lib/db";
-import { register, recover } from "../lib/auth";
+import {
+  db,
+  ensureDoctorRegistrationNormalizedIndex,
+  setup,
+  connection,
+} from "../lib/db";
+import {
+  createSession,
+  currentUser,
+  register,
+  recover,
+  SESSION_COOKIE_NAME,
+} from "../lib/auth";
 import { createSharingCode, requestAccess, decideAccess } from "../lib/access";
-import { allowedRecords, authorize, listRecords } from "../lib/security";
+import {
+  allowedRecords,
+  authorize,
+  digest,
+  listRecords,
+} from "../lib/security";
+const { cookieJar } = vi.hoisted(() => ({
+  cookieJar: new Map<
+    string,
+    { value: string; options: Record<string, unknown> }
+  >(),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const cookie = cookieJar.get(name);
+      return cookie ? { value: cookie.value } : undefined;
+    },
+    set: (
+      name: string,
+      value: string,
+      options: Record<string, unknown>,
+    ) => cookieJar.set(name, { value, options }),
+  }),
+}));
 const enabled = !!process.env.TEST_MONGODB_URI;
 describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
   beforeAll(async () => {
@@ -28,6 +63,67 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
     role: "PATIENT",
     consent: true,
   };
+  it("migrates a legacy non-unique doctor registration index without losing data", async () => {
+    const d = await db();
+    const doctorProfiles = d.collection("doctor_profiles");
+    const legacy = d.collection("doctor_profiles_index_migration");
+    const duplicates = d.collection("doctor_profiles_duplicate_index_migration");
+    try {
+      const currentIndex = (await doctorProfiles.listIndexes().toArray()).find(
+        (index) =>
+          index.key.registrationNumberNormalized === 1 &&
+          index.unique === true,
+      );
+      if (!currentIndex) throw new Error("Unique doctor registration index is missing");
+      await doctorProfiles.dropIndex(currentIndex.name);
+      await doctorProfiles.createIndex({ registrationNumberNormalized: 1 });
+      await setup();
+      expect(
+        (await doctorProfiles.listIndexes().toArray()).some(
+          (index) =>
+            index.key.registrationNumberNormalized === 1 &&
+            index.unique === true &&
+            index.partialFilterExpression?.registrationNumberNormalized?.$type ===
+              "string",
+        ),
+      ).toBe(true);
+
+      await legacy.createIndex({ registrationNumberNormalized: 1 });
+      await legacy.insertOne({ registrationNumberNormalized: "BMDC-MIGRATION-1" });
+      await ensureDoctorRegistrationNormalizedIndex(legacy);
+
+      const migratedIndexes = await legacy.listIndexes().toArray();
+      expect(
+        migratedIndexes.some(
+          (index) =>
+            index.key.registrationNumberNormalized === 1 &&
+            index.unique === true &&
+            index.partialFilterExpression?.registrationNumberNormalized?.$type ===
+              "string",
+        ),
+      ).toBe(true);
+      expect(await legacy.countDocuments()).toBe(1);
+
+      await duplicates.createIndex({ registrationNumberNormalized: 1 });
+      await duplicates.insertMany([
+        { registrationNumberNormalized: "BMDC-DUPLICATE" },
+        { registrationNumberNormalized: "BMDC-DUPLICATE" },
+      ]);
+      await expect(
+        ensureDoctorRegistrationNormalizedIndex(duplicates),
+      ).rejects.toThrow("duplicate registration numbers");
+      expect(await duplicates.countDocuments()).toBe(2);
+      expect(
+        (await duplicates.listIndexes().toArray()).some(
+          (index) =>
+            index.key.registrationNumberNormalized === 1 &&
+            index.unique !== true,
+        ),
+      ).toBe(true);
+    } finally {
+      await Promise.all([legacy.drop(), duplicates.drop()]);
+    }
+  });
   it("enforces duplicate phone uniqueness under concurrent registration", async () => {
     const results = await Promise.allSettled([
       register(input),
@@ -37,7 +133,9 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
     expect(await (await db()).collection("users").countDocuments()).toBe(1);
   });
   it("consumes recovery codes once and invalidates all sessions", async () => {
+    cookieJar.clear();
     const r = await register({ ...input, phone: "01712345679" });
+    await createSession(r.id);
     const d = await db();
     await d
       .collection("sessions")
@@ -54,9 +152,85 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
     expect(
       await d.collection("sessions").countDocuments({ userId: r.id }),
     ).toBe(0);
+    await expect(currentUser()).rejects.toThrow("Your session has expired");
     await expect(
       recover("01712345679", r.recoveryCodes[0], "ChangedAgainSynthetic!"),
     ).rejects.toThrow();
+    cookieJar.clear();
+  });
+  it("hashes and rotates one device session while permitting another device", async () => {
+    cookieJar.clear();
+    const r = await register({ ...input, phone: "01712345682" });
+    const d = await db();
+
+    await createSession(r.id);
+    const firstCookie = cookieJar.get(SESSION_COOKIE_NAME)!;
+    const firstHash = digest(firstCookie.value);
+    const firstSession = await d
+      .collection("sessions")
+      .findOne({ tokenHash: firstHash });
+
+    if (!firstSession) throw new Error("Session was not persisted");
+    expect(firstSession.userId).toBe(r.id);
+    expect(firstSession.tokenHash).toBe(firstHash);
+    expect(
+      firstSession.expiresAt.getTime() - firstSession.createdAt.getTime(),
+    ).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(firstCookie.options).toMatchObject({
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      expires: firstSession.expiresAt,
+    });
+    await expect(currentUser()).resolves.toMatchObject({
+      _id: new ObjectId(r.id),
+      role: "PATIENT",
+    });
+    for (const hours of [24, 48, 72]) {
+      await expect(
+        currentUser(
+          new Date(firstSession.createdAt.getTime() + hours * 60 * 60 * 1000),
+        ),
+      ).resolves.toMatchObject({ _id: new ObjectId(r.id) });
+    }
+    await expect(currentUser(firstSession.expiresAt)).rejects.toThrow(
+      "Your session has expired",
+    );
+
+    await createSession(r.id);
+    const rotatedCookie = cookieJar.get(SESSION_COOKIE_NAME)!;
+    expect(rotatedCookie.value).not.toBe(firstCookie.value);
+    expect(
+      await d.collection("sessions").findOne({ tokenHash: firstHash }),
+    ).toBeNull();
+    await expect(currentUser()).resolves.toMatchObject({
+      _id: new ObjectId(r.id),
+    });
+
+    cookieJar.delete(SESSION_COOKIE_NAME);
+    await createSession(r.id);
+    expect(
+      await d.collection("sessions").countDocuments({ userId: r.id }),
+    ).toBe(2);
+    const otherDevice = cookieJar.get(SESSION_COOKIE_NAME)!;
+    await d.collection("sessions").updateOne(
+      { tokenHash: digest(otherDevice.value) },
+      { $set: { expiresAt: new Date(0) } },
+    );
+    await expect(currentUser()).rejects.toThrow("Your session has expired");
+    cookieJar.clear();
+  });
+  it("rejects an otherwise valid session after the account is suspended", async () => {
+    cookieJar.clear();
+    const r = await register({ ...input, phone: "01712345683" });
+    await createSession(r.id);
+    await (await db())
+      .collection("users")
+      .updateOne({ _id: new ObjectId(r.id) }, { $set: { status: "SUSPENDED" } });
+
+    await expect(currentUser()).rejects.toThrow("Account is unavailable");
+    cookieJar.clear();
   });
   it("requires approval, applies selected scope, then rejects revoked and expired grants", async () => {
     const p = await register({ ...input, phone: "01712345680" }),

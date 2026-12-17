@@ -162,9 +162,10 @@ export function freeSlots(
 export function telemedicineConfig(
   env: Record<string, string | undefined> = process.env,
 ) {
-  const url = env.LIVEKIT_URL ?? "";
-  const apiKey = env.LIVEKIT_API_KEY ?? "";
-  const apiSecret = env.LIVEKIT_API_SECRET ?? "";
+  const url = env.LIVEKIT_URL?.trim() ?? "";
+  const apiKey = env.LIVEKIT_API_KEY?.trim() ?? "";
+  const apiSecret = env.LIVEKIT_API_SECRET?.trim() ?? "";
+  const appUrl = env.NEXT_PUBLIC_APP_URL?.trim() ?? "";
   let validWebSocketUrl = false;
   let secureWebSocketUrl = false;
   try {
@@ -175,7 +176,8 @@ export function telemedicineConfig(
       !parsedUrl.username &&
       !parsedUrl.password &&
       !parsedUrl.search &&
-      !parsedUrl.hash;
+      !parsedUrl.hash &&
+      (parsedUrl.pathname === "/" || parsedUrl.pathname === "");
     secureWebSocketUrl =
       validWebSocketUrl && parsedUrl.protocol === "wss:";
   } catch {
@@ -183,16 +185,134 @@ export function telemedicineConfig(
   }
   const secureProductionUrl =
     env.NODE_ENV !== "production" || secureWebSocketUrl;
+  let validAppUrl = false;
+  try {
+    const parsedAppUrl = new URL(appUrl);
+    validAppUrl =
+      !!parsedAppUrl.hostname &&
+      !parsedAppUrl.username &&
+      !parsedAppUrl.password &&
+      !parsedAppUrl.search &&
+      !parsedAppUrl.hash &&
+      (parsedAppUrl.pathname === "/" || parsedAppUrl.pathname === "") &&
+      (env.NODE_ENV !== "production" || parsedAppUrl.protocol === "https:");
+  } catch {
+    validAppUrl = false;
+  }
+  const appUrlReady = env.NODE_ENV !== "production" || validAppUrl;
+  const validCredential = (value: string) => !!value && !/\s/.test(value);
+  const enabled =
+    env.TELEMEDICINE_ENABLED === "true" &&
+    !!url &&
+    validCredential(apiKey) &&
+    validCredential(apiSecret) &&
+    validWebSocketUrl &&
+    secureProductionUrl &&
+    appUrlReady;
   return {
-    enabled:
-      env.TELEMEDICINE_ENABLED === "true" &&
-      !!(url && apiKey && apiSecret) &&
-      validWebSocketUrl &&
-      secureProductionUrl,
+    enabled,
     url,
     apiKey,
     apiSecret,
     webhookSecret: env.LIVEKIT_WEBHOOK_SECRET || apiSecret,
+    checks: {
+      featureFlag: env.TELEMEDICINE_ENABLED === "true",
+      urlConfigured: !!url,
+      urlValid: validWebSocketUrl,
+      secureProductionUrl,
+      appUrlConfigured: !!appUrl,
+      appUrlValid: validAppUrl,
+      appUrlReady,
+      apiKeyConfigured: !!apiKey,
+      apiKeyValid: validCredential(apiKey),
+      apiSecretConfigured: !!apiSecret,
+      apiSecretValid: validCredential(apiSecret),
+    },
+  };
+}
+
+export interface TelemedicineDiagnostics {
+  enabled: boolean;
+  provider: "not_checked" | "available" | "unavailable";
+  blockers: string[];
+  checkedAt: string;
+}
+
+type LiveKitProbe = { key: string; available: boolean; expiresAt: number };
+let liveKitProbe: LiveKitProbe | null = null;
+let liveKitProbeInFlight: { key: string; promise: Promise<boolean> } | null = null;
+const liveKitProbeCacheMs = 30_000;
+
+export async function telemedicineDiagnostics(
+  env: Record<string, string | undefined> = process.env,
+  now = new Date(),
+): Promise<TelemedicineDiagnostics> {
+  const config = telemedicineConfig(env);
+  const blockers: string[] = [];
+  const probeKey = createHash("sha256")
+    .update(JSON.stringify([config.url, config.apiKey, config.apiSecret]))
+    .digest("hex");
+  if (!config.checks.featureFlag) blockers.push("TELEMEDICINE_ENABLED");
+  if (!config.checks.urlConfigured) blockers.push("LIVEKIT_URL");
+  else if (!config.checks.urlValid || !config.checks.secureProductionUrl)
+    blockers.push("LIVEKIT_URL must be a valid WebSocket URL and use wss:// in production");
+  if (!config.checks.apiKeyConfigured || !config.checks.apiKeyValid)
+    blockers.push("LIVEKIT_API_KEY");
+  if (!config.checks.apiSecretConfigured || !config.checks.apiSecretValid)
+    blockers.push("LIVEKIT_API_SECRET");
+  if (!config.checks.appUrlReady)
+    blockers.push("NEXT_PUBLIC_APP_URL must be the production HTTPS origin");
+
+  if (blockers.length)
+    return { enabled: false, provider: "not_checked", blockers, checkedAt: now.toISOString() };
+
+  let available: boolean;
+  if (
+    liveKitProbe?.key === probeKey &&
+    liveKitProbe.expiresAt > now.getTime()
+  ) {
+    available = liveKitProbe.available;
+  } else {
+    if (liveKitProbeInFlight?.key !== probeKey) {
+      const request = (async () => {
+        try {
+          const client = new RoomServiceClient(
+            livekitHttpUrl(config.url),
+            config.apiKey,
+            config.apiSecret,
+            { requestTimeout: 5 },
+          );
+          await client.listRooms(["shebamed-configuration-probe"]);
+          liveKitProbe = {
+            key: probeKey,
+            available: true,
+            expiresAt: Date.now() + liveKitProbeCacheMs,
+          };
+          return true;
+        } catch {
+          liveKitProbe = {
+            key: probeKey,
+            available: false,
+            expiresAt: Date.now() + liveKitProbeCacheMs,
+          };
+          return false;
+        }
+      })();
+      const promise = request.finally(() => {
+        if (liveKitProbeInFlight?.promise === promise)
+          liveKitProbeInFlight = null;
+      });
+      liveKitProbeInFlight = { key: probeKey, promise };
+    }
+    available = await liveKitProbeInFlight.promise;
+  }
+  if (!available)
+    blockers.push("LiveKit API connection or credentials could not be verified");
+  return {
+    enabled: config.enabled && available,
+    provider: available ? "available" : "unavailable",
+    blockers,
+    checkedAt: now.toISOString(),
   };
 }
 
@@ -206,7 +326,10 @@ export function requireTelemedicine(
 }
 
 export function livekitHttpUrl(url: string) {
-  return url.replace(/^ws(s?):/, "http$1:");
+  const parsed = new URL(url);
+  if (parsed.protocol === "wss:") parsed.protocol = "https:";
+  else if (parsed.protocol === "ws:") parsed.protocol = "http:";
+  return parsed.toString().replace(/\/$/, "");
 }
 
 export function roomNameFor(appointmentId: string) {
@@ -660,7 +783,12 @@ export function appointmentView(
   };
 }
 
-export async function listAppointments(d: Db, user: Document, now = new Date()) {
+export async function listAppointments(
+  d: Db,
+  user: Document,
+  now = new Date(),
+  configured = telemedicineConfig().enabled,
+) {
   const uid = String(user._id);
   const filter =
     user.role === "PATIENT"
@@ -674,7 +802,9 @@ export async function listAppointments(d: Db, user: Document, now = new Date()) 
     .find(filter)
     .sort({ startAt: 1 })
     .toArray();
-  return appointments.map((appointment) => appointmentView(appointment, now));
+  return appointments.map((appointment) =>
+    appointmentView(appointment, now, configured),
+  );
 }
 
 const appointmentNotifications: Record<string, [string, string]> = {
@@ -1159,6 +1289,8 @@ export async function issueConsultationToken(
         "Telemedicine consent is required before joining.",
       );
   }
+  if (!suppliedRoomAdmin && !(await telemedicineDiagnostics()).enabled)
+    throw new AppError(503, "Video consultations are not available yet.");
   const roomAdmin = suppliedRoomAdmin ?? roomAdminFor(config);
   const denyAfterRoomSetup = async (
     status: number,

@@ -38,7 +38,12 @@ export function AuthForm({
       const result = await api(
         "auth/" + (mode === "recover" ? "recover" : mode),
         "POST",
-        { ...data, role, consent: data.consent === "on" },
+        {
+          ...data,
+          role,
+          consent: data.consent === "on",
+          keepSignedIn: data.keepSignedIn === "on",
+        },
       );
       if (mode === "register") setCodes(result.recoveryCodes);
       else if (mode === "recover") setDone(true);
@@ -49,11 +54,7 @@ export function AuthForm({
       setBusy(false);
     }
   }
-  return (
-    <Localize>
-    <div
-      className={`auth-layout${mode === "register" ? " auth-layout-register" : mode === "login" ? " auth-layout-login" : ""}`}
-    >
+  const story = (
       <aside
         className={`auth-story${mode === "register" ? " auth-story-register" : mode === "login" ? " auth-story-login" : ""}`}
       >
@@ -70,8 +71,8 @@ export function AuthForm({
               <div className="auth-story-art">
                 <Image
                   className="auth-story-illustration"
-                  src="/images/register.png"
-                  alt="A patient and clinician sharing health information at a pharmacy"
+                  src="/images/shebamed-auth.svg"
+                  alt="ShebaMed healthcare illustration"
                   width={1448}
                   height={1086}
                   sizes="(max-width: 650px) 85vw, (max-width: 900px) 56vh, 31vw"
@@ -104,8 +105,8 @@ export function AuthForm({
               <div className="auth-story-art">
                 <Image
                   className="auth-story-illustration"
-                  src="/images/register.png"
-                  alt="A patient and clinician sharing health information at a pharmacy"
+                  src="/images/shebamed-auth.svg"
+                  alt="ShebaMed healthcare illustration"
                   width={1448}
                   height={1086}
                   sizes="(max-width: 650px) 85vw, (max-width: 900px) 36vw, 31vw"
@@ -155,6 +156,8 @@ export function AuthForm({
           </>
         )}
       </aside>
+    );
+    const main = (
       <main
         className={`auth-main${mode === "register" ? " auth-main-register" : mode === "login" ? " auth-main-login" : ""}`}
       >
@@ -425,6 +428,22 @@ export function AuthForm({
                     </label>
                   </>
                 )}
+                {mode !== "recover" && (
+                  <label className="checkbox auth-session-choice">
+                    <input
+                      name="keepSignedIn"
+                      type="checkbox"
+                      defaultChecked
+                    />
+                    <span>
+                      <strong>Keep me signed in on this device</strong>
+                      <small>
+                        Stay signed in for up to 7 days. Avoid on shared or
+                        public devices.
+                      </small>
+                    </span>
+                  </label>
+                )}
                 {error && (
                   <div role="alert" className="error">
                     {error}
@@ -465,7 +484,24 @@ export function AuthForm({
           )}
         </div>
       </main>
-    </div>
-    </Localize>
-  );
+    );
+    return (
+      <Localize>
+        <div
+          className={`auth-layout${mode === "register" ? " auth-layout-register" : mode === "login" ? " auth-layout-login" : ""}`}
+        >
+          {mode === "recover" ? (
+            <>
+              {story}
+              {main}
+            </>
+          ) : (
+            <>
+              {main}
+              {story}
+            </>
+          )}
+        </div>
+      </Localize>
+    );
 }

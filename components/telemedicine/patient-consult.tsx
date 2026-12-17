@@ -29,10 +29,18 @@ type Doctor = {
   hasAvailability: boolean;
 };
 
+type TelemedicineDiagnostics = {
+  enabled: boolean;
+  provider: "not_checked" | "available" | "unavailable";
+  blockers: string[];
+  checkedAt: string;
+};
+
 export function PatientConsult() {
   const [doctors, setDoctors] = useState<Doctor[] | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [telemedicineOn, setTelemedicineOn] = useState(true);
+  const [telemedicineDiagnostics, setTelemedicineDiagnostics] = useState<TelemedicineDiagnostics | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -49,7 +57,8 @@ export function PatientConsult() {
     try {
       const result = await api("appointments");
       setAppointments(result.appointments ?? []);
-      setTelemedicineOn(result.telemedicine !== false);
+      setTelemedicineOn(result.telemedicine === true);
+      setTelemedicineDiagnostics(result.telemedicineDiagnostics ?? null);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -153,7 +162,19 @@ export function PatientConsult() {
         {error && <div role="alert" className="error">{error}</div>}
         {notice && <div role="status" className="notice">{notice}</div>}
         {!telemedicineOn && (
-          <div className="notice">Video consultations are not available yet.</div>
+          <div className="notice">
+            <p>Video consultations are not available yet.</p>
+            {telemedicineDiagnostics?.blockers.length ? (
+              <p>
+                Configuration check: {telemedicineDiagnostics.blockers.join("; ")}. Check the production Vercel environment variables and
+                LiveKit service, then redeploy.
+              </p>
+            ) : telemedicineDiagnostics ? (
+              <p>Configuration check passed at {new Date(telemedicineDiagnostics.checkedAt).toLocaleString()}, but the video service is not ready.</p>
+            ) : (
+              <p>Configuration status could not be verified. Reload and check again.</p>
+            )}
+          </div>
         )}
 
         <section className="panel">

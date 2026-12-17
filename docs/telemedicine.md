@@ -29,11 +29,31 @@ Patient browser ─┐                                 ┌─ Doctor browser
 
 | Variable | Purpose |
 |---|---|
-| `TELEMEDICINE_ENABLED` | `true` only after the LiveKit server, HTTPS and TURN are in place. Keep `false` otherwise. |
+| `TELEMEDICINE_ENABLED` | Must be exactly `true` (lowercase) in the Vercel **Production** environment, after LiveKit, HTTPS and TURN are ready. Keep unset or `false` otherwise. |
 | `LIVEKIT_URL` | `wss://rtc.example.com` in production (`ws://127.0.0.1:7880` locally). Sent to the browser. |
 | `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | Used only on the server to sign tokens and manage rooms. Never in `NEXT_PUBLIC_*`, HTML, logs or responses. |
 | `LIVEKIT_WEBHOOK_SECRET` | Optional. LiveKit signs webhooks with the secret of the key named in `webhook.api_key`; defaults to `LIVEKIT_API_SECRET`. |
 | `NEXT_PUBLIC_APP_URL` | Exact HTTPS origin of the app (CSRF origin check). |
+
+For LiveKit Cloud, use the project's exact WSS endpoint, typically `wss://<project-id>.livekit.cloud`, together with that same project's API key and secret. Do not add a room path or put credentials in the URL. The server converts `wss://` to `https://` for authenticated RoomService API calls; the original WSS URL is sent to browsers for media signalling.
+
+The authenticated `GET /api/appointments` response contains `telemedicine` and a safe `telemedicineDiagnostics` object. It returns only requirement names, status, and a check timestamp—never API key/secret values. The response is `Cache-Control: no-store`. In production, `NEXT_PUBLIC_APP_URL` must be the exact HTTPS origin; the application rejects mutating requests if this does not match the deployed site. When static configuration is complete, the server also makes a cached (30-second), read-only LiveKit `listRooms` request to verify service reachability and credentials. If that check fails, the UI keeps calling disabled and identifies that the LiveKit API connection or credentials could not be verified. A green check confirms API authentication/reachability, not that cameras, microphones, UDP/TURN paths, or another participant work.
+
+### Vercel production setup and diagnosis
+
+Set these exact server-side variables in the Vercel project's **Production** environment:
+
+```text
+TELEMEDICINE_ENABLED=true
+LIVEKIT_URL=wss://<project-id>.livekit.cloud
+LIVEKIT_API_KEY=<LiveKit Cloud API key>
+LIVEKIT_API_SECRET=<LiveKit Cloud API secret>
+NEXT_PUBLIC_APP_URL=https://<your-production-app-domain>
+```
+
+`LIVEKIT_WEBHOOK_SECRET` is optional (defaults to `LIVEKIT_API_SECRET`). Do not prefix LiveKit credentials with `NEXT_PUBLIC_`. Environment-variable changes apply to new deployments; redeploy after adding or editing them. Confirm the deployment assigned to the production domain was built after the variables were set, not just a Preview deployment marked Ready.
+
+While signed in as a patient, reload `/api/appointments` in browser Network tools. Check `telemedicine: true` and inspect `telemedicineDiagnostics.blockers` if false. The endpoint must be served from the production deployment and its response must not contain LiveKit credentials. `TELEMEDICINE_ENABLED`, all three required LiveKit values, a valid WSS URL and provider API authentication must pass. If the production browser shows a different result than the current deployment, verify the production domain's assigned deployment and Vercel environment scope; the endpoint is marked no-store, so browser caching should not preserve the old response.
 
 ## Local development
 

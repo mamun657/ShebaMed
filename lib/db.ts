@@ -1,5 +1,5 @@
 import dns from "node:dns";
-import { MongoClient, GridFSBucket } from "mongodb";
+import { MongoClient, GridFSBucket, type Collection } from "mongodb";
 
 export class ConfigurationError extends Error {
   constructor(
@@ -98,6 +98,48 @@ export async function bucket() {
   return new GridFSBucket(await db(), { bucketName: "medical_files" });
 }
 
+export async function ensureDoctorRegistrationNormalizedIndex(
+  doctorProfiles: Collection,
+) {
+  const field = "registrationNumberNormalized";
+  const indexes = await doctorProfiles.listIndexes().toArray();
+  const registrationIndexes = indexes.filter(
+    (index) =>
+      Object.keys(index.key).length === 1 && index.key[field] === 1,
+  );
+  const desiredIndex = registrationIndexes.find(
+    (index) =>
+      index.unique === true &&
+      Object.keys(index.partialFilterExpression ?? {}).length === 1 &&
+      index.partialFilterExpression?.[field]?.$type === "string",
+  );
+  if (desiredIndex) return;
+
+  const duplicate = await doctorProfiles
+    .aggregate([
+      { $match: { [field]: { $type: "string" } } },
+      { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+      { $limit: 1 },
+    ])
+    .next();
+  if (duplicate)
+    throw new ConfigurationError(
+      "Doctor profiles contain duplicate registration numbers.",
+      "Resolve duplicate registrationNumberNormalized values without deleting patient data, then rerun npm run db:setup.",
+    );
+
+  for (const index of registrationIndexes)
+    await doctorProfiles.dropIndex(index.name);
+  await doctorProfiles.createIndex(
+    { [field]: 1 },
+    {
+      unique: true,
+      partialFilterExpression: { [field]: { $type: "string" } },
+    },
+  );
+}
+
 const collections = [
   "users",
   "patient_profiles",
@@ -160,19 +202,9 @@ export async function setup() {
   await d
     .collection("pharmacy_profiles")
     .createIndex({ registrationNumber: 1 }, { unique: true });
-  // Non-unique on purpose: legacy data may already contain duplicates; the
-  // uniqueness check for BMDC numbers is done in application code.
-  await d
-    .collection("doctor_profiles")
-    .createIndex(
-      { registrationNumberNormalized: 1 },
-      {
-        unique: true,
-        partialFilterExpression: {
-          registrationNumberNormalized: { $type: "string" },
-        },
-      },
-    );
+  await ensureDoctorRegistrationNormalizedIndex(
+    d.collection("doctor_profiles"),
+  );
   await d
     .collection("doctor_profiles")
     .createIndex(

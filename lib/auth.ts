@@ -17,6 +17,28 @@ import {
   normalizeBmdcNumber,
   unverifiedBmdc,
 } from "./doctor-verification";
+export const SESSION_COOKIE_NAME = "shebamed_session";
+const PERSISTENT_SESSION_SECONDS = 7 * 24 * 60 * 60;
+const SESSION_ONLY_SECONDS = 8 * 60 * 60;
+export function sessionExpiry(now = new Date(), keepSignedIn = true) {
+  const duration = keepSignedIn
+    ? PERSISTENT_SESSION_SECONDS
+    : SESSION_ONLY_SECONDS;
+  return new Date(now.getTime() + duration * 1000);
+}
+export function sessionCookieOptions(
+  keepSignedIn: boolean,
+  expiresAt: Date,
+  secure = process.env.NODE_ENV === "production",
+) {
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: "lax" as const,
+    path: "/",
+    ...(keepSignedIn ? { expires: expiresAt } : {}),
+  };
+}
 export const registrationSchema = z
   .object({
     name: z.string().trim().min(2).max(100),
@@ -176,28 +198,56 @@ export async function register(input: unknown) {
   await audit(id, "ACCOUNT_CREATED", id);
   return { id, recoveryCodes: codes };
 }
-export async function createSession(userId: string) {
+export async function createSession(
+  userId: string,
+  keepSignedIn = true,
+) {
   const token = randomToken();
-  await (
-    await db()
-  )
-    .collection("sessions")
-    .insertOne({
-      userId,
-      tokenHash: digest(token),
-      createdAt: new Date(),
-      expiresAt: new Date(Date.now() + 8 * 3600000),
+  const now = new Date();
+  const expiresAt = sessionExpiry(now, keepSignedIn);
+  const tokenHash = digest(token);
+  const previousToken = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
+  const previousTokenHash = previousToken ? digest(previousToken) : null;
+  const sessions = (await db()).collection("sessions");
+  const transaction = connection().startSession();
+  try {
+    await transaction.withTransaction(async () => {
+      const rotated =
+        previousTokenHash &&
+        (await sessions.updateOne(
+          {
+            userId,
+            tokenHash: previousTokenHash,
+            expiresAt: { $gt: now },
+          },
+          {
+            $set: { tokenHash, createdAt: now, expiresAt },
+          },
+          { session: transaction },
+        )).modifiedCount === 1;
+      if (!rotated) {
+        await sessions.insertOne(
+          { userId, tokenHash, createdAt: now, expiresAt },
+          { session: transaction },
+        );
+        if (previousTokenHash)
+          await sessions.deleteOne(
+            { tokenHash: previousTokenHash },
+            { session: transaction },
+          );
+      }
     });
-  (await cookies()).set("shebamed_session", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 8 * 3600,
-  });
+  } finally {
+    await transaction.endSession();
+  }
+  (await cookies()).set(
+    SESSION_COOKIE_NAME,
+    token,
+    sessionCookieOptions(keepSignedIn, expiresAt),
+  );
 }
 export async function clearSession() {
-  (await cookies()).set("shebamed_session", "", {
+  (await cookies()).set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
@@ -205,13 +255,13 @@ export async function clearSession() {
     maxAge: 0,
   });
 }
-export async function currentUser() {
-  const token = (await cookies()).get("shebamed_session")?.value;
+export async function currentUser(now = new Date()) {
+  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) throw new AppError(401, "Please sign in");
   const d = await db();
   const session = await d
     .collection("sessions")
-    .findOne({ tokenHash: digest(token), expiresAt: { $gt: new Date() } });
+    .findOne({ tokenHash: digest(token), expiresAt: { $gt: now } });
   if (!session) throw new AppError(401, "Your session has expired");
   const { ObjectId } = await import("mongodb");
   const user = await d
