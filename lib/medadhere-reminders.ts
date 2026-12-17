@@ -1,7 +1,7 @@
 import { ObjectId, type Db, type Document } from "mongodb";
 import { AppError } from "./security";
 import { addDays, missedAfterMinutes, notificationUrl, todayIn, type NotificationKind, type StoredMedicine } from "./medadhere";
-import { ensureDoseEvents, getPreferences } from "./medadhere-service";
+import { endpointHash, ensureDoseEvents, getPreferences } from "./medadhere-service";
 import { sendWebPush, vapidConfig, type VapidConfig } from "./web-push";
 
 const minute = 60 * 1000;
@@ -10,7 +10,7 @@ export const pushSnoozeMinutes = 10;
 
 export interface DispatchResult {
   created: number;
-  pushSent: number;
+  pushAccepted: number;
   pushFailed: number;
   retried: number;
 }
@@ -18,6 +18,7 @@ export interface DispatchResult {
 export interface PushDeliveryOptions {
   config?: VapidConfig | null;
   fetcher?: typeof fetch;
+  targetEndpoint?: string;
 }
 
 type PushLocale = "en" | "bn";
@@ -150,7 +151,7 @@ async function deliverPush(
 
 function webPushChannels(outcome: { sent: string[]; failed: string[]; expired: string[] }) {
   return [
-    ...outcome.sent.map(() => ({ channel: "WEB_PUSH", status: "SENT" })),
+    ...outcome.sent.map(() => ({ channel: "WEB_PUSH", status: "PUSH_SERVICE_ACCEPTED" })),
     ...outcome.failed.map(() => ({ channel: "WEB_PUSH", status: "FAILED" })),
     ...outcome.expired.map(() => ({ channel: "WEB_PUSH", status: "EXPIRED" })),
   ];
@@ -163,9 +164,29 @@ export async function pushNotification(
   now = new Date(),
 ) {
   const config = options.config === undefined ? vapidConfig() : options.config;
-  if (!config) return { sent: 0, failed: 0, expired: 0, devices: 0, channels: [{ channel: "WEB_PUSH", status: "NOT_CONFIGURED" }] };
-  const subscriptions = await d.collection("medication_push_subscriptions").find({ patientId: notification.patientId }).toArray();
-  if (!subscriptions.length) return { sent: 0, failed: 0, expired: 0, devices: 0, channels: [{ channel: "WEB_PUSH", status: "NO_DEVICE" }] };
+  if (!config)
+    return {
+      acceptedByPushService: 0,
+      failed: 0,
+      expired: 0,
+      devices: 0,
+      channels: [{ channel: "WEB_PUSH", status: "NOT_CONFIGURED" }],
+    };
+  const subscriptions = await d
+    .collection("medication_push_subscriptions")
+    .find({
+      patientId: notification.patientId,
+      ...(options.targetEndpoint ? { endpointHash: endpointHash(options.targetEndpoint) } : {}),
+    })
+    .toArray();
+  if (!subscriptions.length)
+    return {
+      acceptedByPushService: 0,
+      failed: 0,
+      expired: 0,
+      devices: 0,
+      channels: [{ channel: "WEB_PUSH", status: "NO_DEVICE" }],
+    };
   const outcome = await deliverPush(d, notification, subscriptions, config, options.fetcher);
   const retryAt = outcome.failed.length ? nextRetryAt(1, now) : null;
   await d.collection("medication_notifications").updateOne(
@@ -178,7 +199,7 @@ export async function pushNotification(
     },
   );
   return {
-    sent: outcome.sent.length,
+    acceptedByPushService: outcome.sent.length,
     failed: outcome.failed.length,
     expired: outcome.expired.length,
     devices: subscriptions.length,
@@ -243,7 +264,7 @@ async function retryFailedPushes(d: Db, now: Date, config: VapidConfig, fetcher:
     const attempts = (claimed.push?.attempts ?? 1) + 1;
     const retryAt = outcome.failed.length ? nextRetryAt(attempts, now) : null;
     result.retried += 1;
-    result.pushSent += outcome.sent.length;
+    result.pushAccepted += outcome.sent.length;
     result.pushFailed += outcome.failed.length + outcome.expired.length;
     await d.collection("medication_notifications").updateOne(
       { _id: claimed._id },
@@ -261,7 +282,7 @@ async function retryFailedPushes(d: Db, now: Date, config: VapidConfig, fetcher:
 
 export async function dispatchDueReminders(d: Db, now = new Date(), options: PushDeliveryOptions = {}): Promise<DispatchResult> {
   const config = options.config === undefined ? vapidConfig() : options.config;
-  const result: DispatchResult = { created: 0, pushSent: 0, pushFailed: 0, retried: 0 };
+  const result: DispatchResult = { created: 0, pushAccepted: 0, pushFailed: 0, retried: 0 };
   const patientIds = (await d.collection("medication_plans").distinct("patientId", { status: "ACTIVE" })) as string[];
   for (const patientId of patientIds) {
     const preferences = await getPreferences(d, patientId);
@@ -348,8 +369,18 @@ export async function dispatchDueReminders(d: Db, now = new Date(), options: Pus
 export async function sendTestNotification(d: Db, patientId: string, now = new Date(), options: PushDeliveryOptions = {}) {
   const config = options.config === undefined ? vapidConfig() : options.config;
   if (!config) throw new AppError(409, "Web push reminders are not configured on this server.");
-  const devices = await d.collection("medication_push_subscriptions").countDocuments({ patientId });
-  if (!devices) throw new AppError(409, "Turn on push notifications on this device first.");
+  const deviceFilter = {
+    patientId,
+    ...(options.targetEndpoint ? { endpointHash: endpointHash(options.targetEndpoint) } : {}),
+  };
+  const devices = await d.collection("medication_push_subscriptions").countDocuments(deviceFilter);
+  if (!devices)
+    throw new AppError(
+      409,
+      options.targetEndpoint
+        ? "This browser is not registered for push. Turn on reminders on this device first."
+        : "Turn on push notifications on this device first.",
+    );
   const notification: Document = {
     key: `test:${patientId}:${Math.floor(now.getTime() / (30 * 1000))}`,
     kind: "TEST",
@@ -368,10 +399,10 @@ export async function sendTestNotification(d: Db, patientId: string, now = new D
     scheduledTime: null,
     url: "/patient/medications?tab=today",
     createdAt: now,
-    readAt: null,
-    clearedAt: null,
+    readAt: now,
+    clearedAt: now,
     pushRetryAt: null,
-    channels: [{ channel: "IN_APP", status: "DELIVERED" }],
+    channels: [],
   };
   try {
     notification._id = (await d.collection("medication_notifications").insertOne(notification)).insertedId;
@@ -379,7 +410,12 @@ export async function sendTestNotification(d: Db, patientId: string, now = new D
     if ((error as { code?: number }).code === 11000) throw new AppError(429, "A test notification was just sent. Wait a moment and try again.");
     throw error;
   }
-  const outcome = await pushNotification(d, notification, { config, fetcher: options.fetcher }, now);
+  const outcome = await pushNotification(d, notification, options, now);
   await d.collection("medication_notifications").updateOne({ _id: notification._id }, { $push: { channels: { $each: outcome.channels } } } as Document);
-  return { sent: outcome.sent, failed: outcome.failed, expired: outcome.expired, devices: outcome.devices };
+  return {
+    acceptedByPushService: outcome.acceptedByPushService,
+    failed: outcome.failed,
+    expired: outcome.expired,
+    devices: outcome.devices,
+  };
 }

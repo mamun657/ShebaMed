@@ -8067,6 +8067,29 @@ th.actions-cell {
   gap: 0.75rem;
 }
 
+.med-push-diagnostics {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: var(--muted-strong);
+  background: #fff;
+  font-size: 0.9rem;
+}
+
+.med-push-diagnostics summary {
+  color: var(--charcoal);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.med-push-diagnostics ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.65rem 0 0;
+  padding-left: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
 .med-med-card {
   display: grid;
   gap: 0.5rem;

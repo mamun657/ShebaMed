@@ -906,6 +906,12 @@ export async function addPushSubscription(d: Db, patientId: string, body: unknow
   return { ok: true };
 }
 
+export async function hasPushSubscription(d: Db, patientId: string, endpoint: string) {
+  if (!isAllowedPushEndpoint(endpoint)) throw new AppError(400, "This push service is not supported.");
+  const hash = endpointHash(endpoint);
+  return !!(await d.collection("medication_push_subscriptions").findOne({ patientId, endpointHash: hash }, { projection: { _id: 1 } }));
+}
+
 export async function removePushSubscription(d: Db, patientId: string, body: unknown) {
   const input = (body && typeof body === "object" ? body : {}) as { endpoint?: unknown; id?: unknown };
   const filter: Document = { patientId };

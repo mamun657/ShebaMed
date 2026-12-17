@@ -11,6 +11,7 @@ import {
   doseHistory,
   eligiblePrescriptions,
   getSchedule,
+  hasPushSubscription,
   listNotifications,
   listPlans,
   markNotificationsRead,
@@ -159,10 +160,15 @@ export async function handleMedAdhere(
       return { data: result };
     }
   }
+  if (resource === "push-subscriptions" && id === "check" && !action && method === "POST") {
+    const body = z.object({ endpoint: z.string().url().max(2048) }).strict().parse(await request.read());
+    return { data: { registered: await hasPushSubscription(d, patientId, body.endpoint) } };
+  }
   if (resource === "push-subscriptions" && id === "test" && !action && method === "POST") {
     await rateLimit(`medadhere-push-test:${patientId}`, 6, 10);
-    const result = await sendTestNotification(d, patientId);
-    await audit(patientId, "MEDICATION_PUSH_TEST_SENT", patientId);
+    const body = z.object({ endpoint: z.string().url().max(2048) }).strict().parse(await request.read());
+    const result = await sendTestNotification(d, patientId, new Date(), { targetEndpoint: body.endpoint });
+    await audit(patientId, "MEDICATION_PUSH_TEST_REQUESTED", patientId);
     return { data: result };
   }
   if (resource === "notifications" && !id && method === "GET") return { data: await listNotifications(d, patientId) };

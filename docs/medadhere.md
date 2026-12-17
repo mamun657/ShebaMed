@@ -120,13 +120,15 @@ The web server and worker must use the same values. Without all three values, We
 
 ## Installation and permissions
 
-Push permission is requested only after the patient selects **Turn on push for this device** in Reminder settings. The browser needs a secure context (`https://` in production; `http://localhost` is allowed for local development), the service worker, and notification permission.
+Push permission is requested only after the patient selects **Turn on push for this device** in Reminder settings. The browser needs a secure context (`https://` in production; `http://localhost` is allowed for local development), the service worker, and notification permission. Android Chrome can receive Web Push from a normal browser tab; installing the PWA is optional, though browser/site notification permission and Android lock-screen notification settings must allow it.
 
-- Android: install ShebaMed from Chrome's **Install app** or **Add to Home screen** menu, then enable push in Reminder settings.
+- Android: allow notifications for ShebaMed in Chrome and allow Chrome notifications in Android system settings, then enable push in Reminder settings. PWA installation is optional. Verify Android lock-screen notification visibility separately; the OS may hide or silence notifications.
 - Windows and supported desktop browsers: use the browser's install control where available and allow notifications for the ShebaMed origin.
 - iPhone and iPad: on iOS/iPadOS 16.4 or later, open ShebaMed in Safari, use **Share → Add to Home Screen**, launch the installed web app, then enable push in Reminder settings. Push is not offered from an ordinary Safari tab.
 
-System notification behavior, action buttons, background delivery, and delivery after closing a browser are controlled by each browser and operating system. Verify them on the target device; a successful server response alone does not prove that a notification was displayed.
+System notification behavior, action buttons, background delivery, lock-screen visibility, and delivery after closing a browser are controlled by each browser and operating system. Verify them on the target device. A `201` from a push service means only that the service accepted the request; it does not prove the phone displayed the notification. The test push targets the current browser subscription and is not added as an in-app notification.
+
+Vercel hosts the web/API application but does not run the required persistent worker. Run `npm run worker` on a separate supervised Node host with the same production MongoDB configuration and VAPID key pair. If the worker heartbeat is offline, reminders will not be generated or dispatched even when in-app history contains earlier reminders.
 
 ## Testing
 

@@ -45,6 +45,16 @@ export function devicePushDisabled() {
   }
 }
 
+export function serviceWorkerState() {
+  return registerReminderWorker().then(async (registration) => {
+    await navigator.serviceWorker.ready;
+    return {
+    registered: true,
+    active: registration?.active?.state === "activated",
+    };
+  });
+}
+
 export async function registerReminderWorker() {
   return navigator.serviceWorker.register("/medadhere-sw.js", { scope: "/", updateViaCache: "none" });
 }

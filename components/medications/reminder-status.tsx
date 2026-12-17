@@ -8,9 +8,31 @@ import { api } from "@/lib/client-api";
 import { Localize, translate, useI18n } from "@/lib/i18n";
 import type { ReminderPreferences, ReminderSettingsView } from "@/lib/medadhere";
 import { timezoneOptions, type LoadFailure } from "./medadhere-format";
-import { currentSubscription, disableDevicePush, enableDevicePush, isIos, isStandalone, pushSupported, sameKey } from "./push-client";
+import {
+  currentSubscription,
+  devicePushDisabled,
+  disableDevicePush,
+  enableDevicePush,
+  isIos,
+  isStandalone,
+  pushSupported,
+  sameKey,
+  serviceWorkerState,
+} from "./push-client";
 
-type PushState = "checking" | "unsupported" | "insecure" | "ios-install" | "unconfigured" | "blocked" | "off" | "on";
+type PushState =
+  | "checking"
+  | "unsupported"
+  | "insecure"
+  | "ios-install"
+  | "unconfigured"
+  | "blocked"
+  | "off"
+  | "preference-off"
+  | "not-registered"
+  | "worker-inactive"
+  | "server-unavailable"
+  | "on";
 
 export function ReminderStatus({
   settings,
@@ -34,6 +56,12 @@ export function ReminderStatus({
   const preferences = edited ?? settings?.preferences ?? null;
   const setPreferences = (next: ReminderPreferences) => setEdited(next);
   const [pushState, setPushState] = useState<PushState>("checking");
+  const [deviceDiagnostics, setDeviceDiagnostics] = useState<{
+    permission: string;
+    browserSubscription: boolean;
+    serverSubscription: boolean | null;
+    serviceWorkerActive: boolean;
+  }>({ permission: "unknown", browserSubscription: false, serverSubscription: null, serviceWorkerActive: false });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -44,13 +72,30 @@ export function ReminderStatus({
       if (isIos() && !isStandalone()) return "ios-install" as const;
       if (!pushSupported()) return "unsupported" as const;
       if (!settings?.channels.webPush || !settings.vapidPublicKey) return "unconfigured" as const;
+      setDeviceDiagnostics((previous) => ({ ...previous, permission: Notification.permission }));
       if (Notification.permission === "denied") return "blocked" as const;
+      if (devicePushDisabled()) return "off" as const;
       const subscription = await currentSubscription().catch(() => null);
+      const worker = await serviceWorkerState().catch(() => ({ registered: false, active: false }));
+      setDeviceDiagnostics((previous) => ({
+        ...previous,
+        browserSubscription: !!subscription,
+        serviceWorkerActive: worker.active,
+      }));
+      if (!worker.active) return "worker-inactive" as const;
       if (!subscription || Notification.permission !== "granted" || !sameKey(subscription, settings.vapidPublicKey))
         return "off" as const;
+      if (!settings.preferences.webPush) return "preference-off" as const;
+      const registration = (await api("medadhere/push-subscriptions/check", "POST", { endpoint: subscription.endpoint })) as {
+        registered: boolean;
+      };
+      setDeviceDiagnostics((previous) => ({ ...previous, serverSubscription: registration.registered }));
+      if (!registration.registered) return "not-registered" as const;
       return "on" as const;
     }
-    check().then((state) => active && setPushState(state));
+    check()
+      .then((state) => active && setPushState(state))
+      .catch(() => active && setPushState("server-unavailable"));
     return () => {
       active = false;
     };
@@ -64,7 +109,11 @@ export function ReminderStatus({
     unconfigured: "Push delivery is not configured on this server yet.",
     blocked: "Notifications are blocked for this site in your browser settings.",
     off: "Reminders are off on this device.",
-    on: "Reminders are on for this device",
+    "preference-off": "This browser has a push subscription, but medication push reminders are turned off in your account settings.",
+    "not-registered": "Chrome has a subscription, but ShebaMed has not registered this device. Turn reminders off and on again to reconnect it.",
+    "worker-inactive": "ShebaMed's notification service worker is not active in this browser. Reload this page and check again.",
+    "server-unavailable": "Could not verify this device's push registration with ShebaMed. Check your connection and retry.",
+    on: "Push is configured for this browser. A push-service acceptance does not confirm Android displayed the notification.",
   };
   const statusMessage = loading
     ? "Loading reminder settings…"
@@ -96,12 +145,20 @@ export function ReminderStatus({
 
   async function sendTest() {
     setTesting(true);
-    await run(async () => {
-      const result = (await api("medadhere/push-subscriptions/test", "POST", {})) as { sent: number };
-      if (!result.sent)
-        throw new Error(translate("The test notification could not be delivered. Turn push off and on again on this device.", locale));
-    }, translate("Test notification sent. It should appear on your device in a few seconds.", locale), "none");
-    setTesting(false);
+    try {
+      await run(async () => {
+        const subscription = await currentSubscription();
+        if (!subscription)
+          throw new Error(translate("This browser does not have a push subscription. Turn on reminders on this device first.", locale));
+        const result = (await api("medadhere/push-subscriptions/test", "POST", {
+          endpoint: subscription.endpoint,
+        })) as { acceptedByPushService: number };
+        if (!result.acceptedByPushService)
+          throw new Error(translate("The push service did not accept the test request. Check the device registration and try again.", locale));
+      }, translate("Push service accepted the test request. Check Android's notification shade; delivery to the phone is not confirmed by the server.", locale), "none");
+    } finally {
+      setTesting(false);
+    }
   }
 
   async function save() {
@@ -132,10 +189,26 @@ export function ReminderStatus({
         {loading && !settings && <p role="status">{translate("Loading reminder settings…", locale)}</p>}
         {settings && !settings.channels.workerOnline && (
           <div className="notice" role="status">
-            Reminders may be delayed right now.
+            The ShebaMed reminder worker is offline. Push reminders may not be created or sent until it is running.
           </div>
         )}
-        {pushState === "off" && (
+        {settings && (
+          <details className="med-push-diagnostics">
+            <summary>Device notification diagnostics</summary>
+            <ul>
+              <li>Android/browser permission: {deviceDiagnostics.permission}</li>
+              <li>Browser push subscription: {deviceDiagnostics.browserSubscription ? "present" : "missing"}</li>
+              <li>Service worker active: {deviceDiagnostics.serviceWorkerActive ? "yes" : "no"}</li>
+              <li>
+                Server has this device:{" "}
+                {deviceDiagnostics.serverSubscription === null ? "not checked" : deviceDiagnostics.serverSubscription ? "yes" : "no"}
+              </li>
+              <li>Account push preference: {settings.preferences.webPush ? "on" : "off"}</li>
+              <li>Reminder worker: {settings.channels.workerOnline ? "online" : "offline"}</li>
+            </ul>
+          </details>
+        )}
+        {["off", "preference-off", "not-registered"].includes(pushState) && (
           <Button type="button" onClick={enable}>
             <Bell size={17} /> Turn on reminders on this device
           </Button>
@@ -220,7 +293,11 @@ export function ReminderStatus({
                 <ol className="med-install-steps">
                   <li>
                     <strong>Android (Chrome)</strong>
-                    <span>Open the browser menu and choose Install app or Add to Home screen.</span>
+                    <span>
+                      Push notifications can work in this Chrome tab; installing ShebaMed is optional. Allow notifications for this site in
+                      Chrome and allow Chrome notifications on Android. Check Android Settings → Apps → Chrome → Notifications and the lock
+                      screen notification setting.
+                    </span>
                   </li>
                   <li>
                     <strong>iPhone and iPad (Safari, iOS 16.4 or later)</strong>

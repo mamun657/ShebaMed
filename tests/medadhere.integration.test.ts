@@ -4,7 +4,7 @@ import { ObjectId, type Db, type Document } from "mongodb";
 import { assertSchemaReady, ConfigurationError, connection, db, setup } from "../lib/db";
 import { handleMedAdhere } from "../lib/medadhere-api";
 import { endpointHash, ensureDoseEvents, getSchedule, recordDose, snoozeDose } from "../lib/medadhere-service";
-import { dispatchDueReminders, type PushDeliveryOptions } from "../lib/medadhere-reminders";
+import { dispatchDueReminders, sendTestNotification, type PushDeliveryOptions } from "../lib/medadhere-reminders";
 import { todayIn, addDays, timeSlotOf } from "../lib/medadhere";
 import { base64UrlEncode, generateVapidKeys } from "../lib/web-push";
 
@@ -348,6 +348,8 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
           endpointHash: endpointHash(subscription.endpoint),
         }),
       ).toMatchObject({ patientId: String(patient._id) });
+      expect(((await call(patient, "POST", "medadhere/push-subscriptions/check", { endpoint: subscription.endpoint })).data as Document).registered).toBe(true);
+      expect(((await call(other, "POST", "medadhere/push-subscriptions/check", { endpoint: subscription.endpoint })).data as Document).registered).toBe(false);
       expect(await status(call(patient, "POST", "medadhere/push-subscriptions", { ...subscription, endpoint: "https://evil.example/push" }))).toBe(400);
       const settings = (await call(patient, "GET", "medadhere/reminders")).data as Document;
       expect(settings.channels.webPush).toBe(true);
@@ -355,6 +357,50 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       await call(patient, "DELETE", "medadhere/push-subscriptions", { endpoint: subscription.endpoint });
       expect(await d.collection("medication_push_subscriptions").countDocuments({ patientId: String(patient._id) })).toBe(0);
     } finally {
+      delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
+      delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
+      delete process.env.WEB_PUSH_SUBJECT;
+    }
+  });
+
+  it("sends a test push only to the selected device and keeps it out of the in-app feed", async () => {
+    const keys = generateVapidKeys();
+    process.env.WEB_PUSH_VAPID_PUBLIC_KEY = keys.publicKey;
+    process.env.WEB_PUSH_VAPID_PRIVATE_KEY = keys.privateKey;
+    process.env.WEB_PUSH_SUBJECT = "mailto:test@example.com";
+    const patientId = String(patient._id);
+    const ecdh = createECDH("prime256v1");
+    ecdh.generateKeys();
+    const endpoints = [
+      "https://fcm.googleapis.com/fcm/send/test-current-" + randomBytes(8).toString("hex"),
+      "https://fcm.googleapis.com/fcm/send/test-other-" + randomBytes(8).toString("hex"),
+    ];
+    await d.collection("medication_push_subscriptions").insertMany(
+      endpoints.map((endpoint) => ({
+        patientId,
+        endpoint,
+        endpointHash: endpointHash(endpoint),
+        keys: { p256dh: base64UrlEncode(ecdh.getPublicKey()), auth: base64UrlEncode(randomBytes(16)) },
+        createdAt: new Date(),
+      })),
+    );
+    const before = (await call(patient, "GET", "medadhere/notifications")).data as Document;
+    const delivered: string[] = [];
+    try {
+      const result = await sendTestNotification(d, patientId, new Date(), {
+        targetEndpoint: endpoints[0],
+        fetcher: async (input) => {
+          delivered.push(String(input));
+          return new Response(null, { status: 201 });
+        },
+      });
+      expect(result).toMatchObject({ acceptedByPushService: 1, devices: 1, failed: 0 });
+      expect(delivered).toEqual([endpoints[0]]);
+      const after = (await call(patient, "GET", "medadhere/notifications")).data as Document;
+      expect(after.notifications).toHaveLength(before.notifications.length);
+    } finally {
+      await d.collection("medication_push_subscriptions").deleteMany({ patientId });
+      await d.collection("medication_notifications").deleteMany({ patientId, kind: "TEST" });
       delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
       delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
       delete process.env.WEB_PUSH_SUBJECT;
@@ -457,7 +503,7 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     await d.collection("medication_reminder_preferences").insertOne({ patientId: disabledPatientId, webPush: false });
     try {
       const results = await Promise.all([dispatchDueReminders(d, now, options), dispatchDueReminders(d, now, options)]);
-      expect(results.reduce((sum, result) => sum + result.pushSent, 0)).toBe(1);
+      expect(results.reduce((sum, result) => sum + result.pushAccepted, 0)).toBe(1);
       expect(results.reduce((sum, result) => sum + result.pushFailed, 0)).toBe(1);
       expect(deliveries).toBe(2);
       const stored = await d.collection("medication_notifications").findOne({ _id: notification.insertedId });
@@ -596,7 +642,9 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     expect(await d.collection("medication_notifications").countDocuments({ patientId: pid })).toBe(1);
     expect(payloads).toHaveLength(1);
     const notification = await d.collection("medication_notifications").findOne({ patientId: pid });
-    expect(notification?.channels).toEqual(expect.arrayContaining([expect.objectContaining({ channel: "WEB_PUSH", status: "SENT" })]));
+    expect(notification?.channels).toEqual(
+      expect.arrayContaining([expect.objectContaining({ channel: "WEB_PUSH", status: "PUSH_SERVICE_ACCEPTED" })]),
+    );
 
     const dose = await d.collection("medication_dose_events").findOne({ _id: seeded._id });
     expect(dose?.status).toBe("PENDING");
@@ -686,7 +734,7 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       fetcher: async () => new Response(null, { status: 201 }),
     };
     let result = await dispatchDueReminders(d, now, options);
-    expect(result.pushSent).toBeGreaterThanOrEqual(1);
+    expect(result.pushAccepted).toBeGreaterThanOrEqual(1);
     expect(attempts).toBe(3);
     expect(await d.collection("medication_push_subscriptions").countDocuments({ patientId: pid })).toBe(2);
     const notification = await d.collection("medication_notifications").findOne({ patientId: pid });
@@ -696,11 +744,11 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
     expect(attempts).toBe(3);
     result = await dispatchDueReminders(d, new Date(now.getTime() + 125 * 1000), optionsOk);
     expect(result.retried).toBe(1);
-    expect(result.pushSent).toBe(1);
+    expect(result.pushAccepted).toBe(1);
     const done = await d.collection("medication_notifications").findOne({ patientId: pid });
     expect(done?.push.pending).toEqual([]);
     await dispatchDueReminders(d, new Date(now.getTime() + 300 * 1000), options);
-    expect(done?.channels?.filter((c: Document) => c.status === "SENT").length).toBeGreaterThanOrEqual(1);
+    expect(done?.channels?.filter((c: Document) => c.status === "PUSH_SERVICE_ACCEPTED").length).toBeGreaterThanOrEqual(1);
   });
 
   it("records as-needed doses idempotently", async () => {
