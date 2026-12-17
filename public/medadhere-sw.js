@@ -182,6 +182,7 @@ self.addEventListener("push", (event) => {
         requireInteraction: snoozable,
         icon: "/pwa-icon/192",
         badge: "/pwa-icon/badge",
+        vibrate: [200, 100, 200],
         timestamp: Date.now(),
         actions,
         data: {
@@ -216,39 +217,57 @@ function subscriptionEndpoint(subscription) {
   return subscription && typeof subscription.endpoint === "string" ? subscription.endpoint : null;
 }
 
+function vapidKeyBytes(value) {
+  const base64 = (value + "=".repeat((4 - (value.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+function subscriptionUsesKey(subscription, key) {
+  const current = subscription && subscription.options && subscription.options.applicationServerKey;
+  if (!current) return false;
+  const actual = typeof current === "string" ? vapidKeyBytes(current) : new Uint8Array(current);
+  const expected = vapidKeyBytes(key);
+  return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
+}
+
 self.addEventListener("pushsubscriptionchange", (event) => {
   event.waitUntil(
     (async () => {
       try {
-        let key = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
-        if (!key) {
-          const response = await request("/api/medadhere/reminders", "GET");
-          if (!response.ok) return;
-          const settings = await response.json();
-          if (!settings.vapidPublicKey) return;
-          key = settings.vapidPublicKey;
-        }
+        const response = await request("/api/medadhere/reminders", "GET");
+        if (!response.ok) throw new Error("Could not load push configuration.");
+        const settings = await response.json();
+        if (!settings.vapidPublicKey) throw new Error("Push is not configured.");
+        const key = settings.vapidPublicKey;
         let subscription = event.newSubscription || null;
-        if (!subscription) {
-          const raw = typeof key === "string" ? key : null;
-          let applicationServerKey = key;
-          if (raw) {
-            const base64 = (raw + "=".repeat((4 - (raw.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
-            const binary = atob(base64);
-            applicationServerKey = new Uint8Array(binary.length);
-            for (let index = 0; index < binary.length; index++) applicationServerKey[index] = binary.charCodeAt(index);
-          }
+        if (subscription && !subscriptionUsesKey(subscription, key)) {
+          if (!(await subscription.unsubscribe())) throw new Error("The outdated browser subscription could not be removed.");
+          subscription = null;
+        }
+        if (!subscription)
           subscription = await self.registration.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey,
+            applicationServerKey: vapidKeyBytes(key),
           });
-        }
         const oldEndpoint = subscriptionEndpoint(event.oldSubscription);
-        const posted = await request("/api/medadhere/push-subscriptions", "POST", subscription.toJSON());
-        if (posted.ok && oldEndpoint && oldEndpoint !== subscription.endpoint)
-          await request("/api/medadhere/push-subscriptions", "DELETE", { endpoint: oldEndpoint }).catch(() => undefined);
-      } catch {
-        return;
+        const posted = await request("/api/medadhere/push-subscriptions", "POST", {
+          ...subscription.toJSON(),
+          locale: self.navigator && self.navigator.language && self.navigator.language.toLowerCase().startsWith("bn") ? "bn" : "en",
+        });
+        if (!posted.ok) throw new Error("The new browser subscription could not be registered.");
+        if (oldEndpoint && oldEndpoint !== subscription.endpoint) {
+          const removed = await request("/api/medadhere/push-subscriptions", "DELETE", { endpoint: oldEndpoint });
+          if (!removed.ok) throw new Error("The previous browser subscription could not be removed.");
+        }
+      } catch (error) {
+        await broadcast({
+          type: "medadhere-push-subscription-error",
+          message: "This device could not refresh its push registration. Open ShebaMed and re-enable reminders.",
+        });
+        throw error;
       }
     })(),
   );

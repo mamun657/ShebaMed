@@ -385,6 +385,7 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       })),
     );
     const before = (await call(patient, "GET", "medadhere/notifications")).data as Document;
+    const dosesBefore = await d.collection("medication_dose_events").countDocuments({ patientId });
     const delivered: string[] = [];
     try {
       const result = await sendTestNotification(d, patientId, new Date(), {
@@ -394,10 +395,19 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
           return new Response(null, { status: 201 });
         },
       });
-      expect(result).toMatchObject({ acceptedByPushService: 1, devices: 1, failed: 0 });
+      expect(result).toMatchObject({ acceptedByPushService: 1, devices: 1, failed: 0, providerStatus: 201 });
       expect(delivered).toEqual([endpoints[0]]);
       const after = (await call(patient, "GET", "medadhere/notifications")).data as Document;
       expect(after.notifications).toHaveLength(before.notifications.length);
+      expect(await d.collection("medication_notifications").countDocuments({ patientId, kind: "TEST" })).toBe(0);
+      expect((await d.collection("medication_push_subscriptions").findOne({ patientId, endpoint: endpoints[0] }))?.lastPushServiceAcceptedAt).toBeInstanceOf(Date);
+      const rejected = await sendTestNotification(d, patientId, new Date(), {
+        targetEndpoint: endpoints[0],
+        fetcher: async () => new Response(null, { status: 503 }),
+      });
+      expect(rejected).toMatchObject({ acceptedByPushService: 0, failed: 1, providerStatus: 503 });
+      expect(await d.collection("medication_notifications").countDocuments({ patientId, kind: "TEST" })).toBe(0);
+      expect(await d.collection("medication_dose_events").countDocuments({ patientId })).toBe(dosesBefore);
     } finally {
       await d.collection("medication_push_subscriptions").deleteMany({ patientId });
       await d.collection("medication_notifications").deleteMany({ patientId, kind: "TEST" });

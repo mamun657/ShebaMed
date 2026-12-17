@@ -835,32 +835,50 @@ export async function eligiblePrescriptions(d: Db, patientId: string): Promise<P
     });
 }
 
-export async function workerOnline(d: Db, now = new Date()) {
+export async function workerStatus(d: Db, now = new Date()) {
   const beat = await d
     .collection("worker_heartbeats")
     .find({ status: { $ne: "STOPPED" }, lastSeenAt: { $gte: new Date(now.getTime() - workerOfflineAfterMs) } })
+    .sort({ lastSeenAt: -1 })
     .limit(1)
-    .toArray();
-  return beat.length > 0;
+    .next();
+  return {
+    online: !!beat,
+    lastSeenAt: beat?.lastSeenAt ? iso(beat.lastSeenAt) : null,
+    lastReminderCheckAt: beat?.lastMedicationReminderAt ? iso(beat.lastMedicationReminderAt) : null,
+    lastReminderErrorAt: beat?.lastMedicationReminderErrorAt ? iso(beat.lastMedicationReminderErrorAt) : null,
+  };
 }
 
 export async function reminderSettings(d: Db, patientId: string, now = new Date()): Promise<ReminderSettingsView> {
   const config = vapidConfig();
-  const subscriptions = await d
-    .collection("medication_push_subscriptions")
-    .find({ patientId })
-    .project({ createdAt: 1, userAgent: 1 })
-    .sort({ createdAt: -1 })
-    .limit(20)
-    .toArray();
+  const [subscriptions, worker] = await Promise.all([
+    d
+      .collection("medication_push_subscriptions")
+      .find({ patientId })
+      .project({ createdAt: 1, userAgent: 1, lastPushServiceAcceptedAt: 1, lastDeliveredAt: 1 })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .toArray(),
+    workerStatus(d, now),
+  ]);
   return {
     preferences: await getPreferences(d, patientId),
-    channels: { inApp: true, webPush: !!config, email: false, workerOnline: await workerOnline(d, now) },
+    channels: {
+      inApp: true,
+      webPush: !!config,
+      email: false,
+      workerOnline: worker.online,
+      workerLastSeenAt: worker.lastSeenAt,
+      workerLastReminderCheckAt: worker.lastReminderCheckAt,
+      workerLastReminderErrorAt: worker.lastReminderErrorAt,
+    },
     vapidPublicKey: config?.publicKey ?? null,
     subscriptions: subscriptions.map((item) => ({
       id: String(item._id),
       createdAt: iso(item.createdAt)!,
       userAgent: item.userAgent ?? "",
+      lastPushServiceAcceptedAt: iso(item.lastPushServiceAcceptedAt ?? item.lastDeliveredAt),
     })),
   };
 }
@@ -910,6 +928,19 @@ export async function hasPushSubscription(d: Db, patientId: string, endpoint: st
   if (!isAllowedPushEndpoint(endpoint)) throw new AppError(400, "This push service is not supported.");
   const hash = endpointHash(endpoint);
   return !!(await d.collection("medication_push_subscriptions").findOne({ patientId, endpointHash: hash }, { projection: { _id: 1 } }));
+}
+
+export async function pushSubscriptionStatus(d: Db, patientId: string, endpoint: string) {
+  if (!isAllowedPushEndpoint(endpoint)) throw new AppError(400, "This push service is not supported.");
+  const subscription = await d.collection("medication_push_subscriptions").findOne(
+    { patientId, endpointHash: endpointHash(endpoint) },
+    { projection: { lastPushServiceAcceptedAt: 1, lastDeliveredAt: 1, updatedAt: 1 } },
+  );
+  return {
+    registered: !!subscription,
+    lastPushServiceAcceptedAt: iso(subscription?.lastPushServiceAcceptedAt ?? subscription?.lastDeliveredAt),
+    updatedAt: iso(subscription?.updatedAt),
+  };
 }
 
 export async function removePushSubscription(d: Db, patientId: string, body: unknown) {

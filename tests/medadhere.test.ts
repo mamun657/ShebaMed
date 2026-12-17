@@ -331,7 +331,7 @@ describe("next upcoming dose", () => {
 describe("reminder content and timing", () => {
   it("hides medicine names unless the patient opts in", () => {
     expect(reminderContent(medicine(), "08:00", false).body).not.toContain("Amlodipine");
-    expect(reminderContent(medicine(), "08:00", true).body).toContain("Amlodipine 5 mg");
+    expect(reminderContent(medicine(), "08:00", true).body).toBe("Time to take Amlodipine 5 mg at 8:00 AM.");
   });
   it("uses privacy-default content in English and Bangla", () => {
     const due = reminderContent(medicine(), "21:00", false, "DOSE_DUE", "en");
@@ -400,8 +400,16 @@ describe("web push", () => {
   });
   it("reads VAPID configuration only when complete", () => {
     const keys = generateVapidKeys();
+    const unrelated = generateVapidKeys();
     expect(vapidConfig({})).toBeNull();
     expect(vapidConfig({ WEB_PUSH_VAPID_PUBLIC_KEY: keys.publicKey, WEB_PUSH_VAPID_PRIVATE_KEY: keys.privateKey })).toBeNull();
+    expect(
+      vapidConfig({
+        WEB_PUSH_VAPID_PUBLIC_KEY: keys.publicKey,
+        WEB_PUSH_VAPID_PRIVATE_KEY: unrelated.privateKey,
+        WEB_PUSH_SUBJECT: "mailto:ops@example.com",
+      }),
+    ).toBeNull();
     expect(
       vapidConfig({ WEB_PUSH_VAPID_PUBLIC_KEY: keys.publicKey, WEB_PUSH_VAPID_PRIVATE_KEY: keys.privateKey, WEB_PUSH_SUBJECT: "mailto:ops@example.com" }),
     ).not.toBeNull();

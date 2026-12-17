@@ -53,7 +53,29 @@ OCR rasterization, Groq extraction, retry recovery, expiration-event logging, an
 
 The worker needs native canvas support for PDF rasterization. `@napi-rs/canvas` 1.x and `pdfjs-dist` v6 must stay on the pinned versions together: `pdfjs-dist` v6 calls `standardFontDataUrl` and `cleanup()` and rasterizes images through the native canvas bindings, and an older `@napi-rs/canvas` segfaults inside that path.
 
-Do not deploy the worker on a serverless platform that cannot keep a long-running Node process alive.
+Do not deploy the worker on Vercel functions or another serverless platform that cannot keep a long-running Node process alive. The repository does not provision a production host or start a worker automatically. Deploy the web app and this worker as separate services, and point both at the same production `MONGODB_URI`, `MONGODB_DB_NAME`, and VAPID configuration.
+
+### Persistent worker on a Linux VPS
+
+The provided unit file is [shebamed-worker.service](../deploy/systemd/shebamed-worker.service). On a VPS:
+
+1. Install the supported Node.js version and deploy the application source/build plus production `node_modules` to `/opt/shebamed/current`. The service runs `npm run worker`; this command also works with injected environment variables when `.env.local` is absent.
+2. Create a restricted `shebamed` system account and `/etc/shebamed/worker.env` owned by root and readable by the service account only. Supply the same `MONGODB_URI`, `MONGODB_DB_NAME`, and all three `WEB_PUSH_*` settings used by the web application. Do not copy `.env.local` into the repository or print the private key in logs.
+3. Review the unit's `WorkingDirectory`, `User`, `Group`, and `ExecStart` paths for the host, then install and start it:
+
+   ```sh
+   sudo install -m 0644 deploy/systemd/shebamed-worker.service /etc/systemd/system/shebamed-worker.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now shebamed-worker
+   sudo systemctl status shebamed-worker
+   sudo journalctl -u shebamed-worker -f
+   ```
+
+   `Restart=always` restarts a crashed process after five seconds. SIGTERM performs a graceful stop; worker exceptions and push failures are emitted as structured JSON without subscription endpoints or medicine details.
+4. Run `npm run db:check` from a controlled deployment environment against the worker's exact database. Confirm a fresh `worker_heartbeats.lastSeenAt`, `status: RUNNING`, and the medication reminder heartbeat fields. The medication settings page also reports worker heartbeat, last reminder check, and latest device-specific push-service acceptance.
+5. Monitor both `systemctl is-active shebamed-worker` and MongoDB worker heartbeat age. Alert if the heartbeat is older than 60 seconds, or on `medication_reminder_dispatch_failed`, `heartbeat_failed`, or repeated `pushFailed` events. Connect the host's monitoring/alerting system (for example, an alert manager or systemd `OnFailure` notification target); no email/SMS alert provider is configured by this repository. A healthy heartbeat proves only that the process is running, not that Android displayed a notification.
+
+For managed Node hosting, choose a persistent background-worker service (not a scheduled function), set its restart policy to always, configure the same environment variables and MongoDB database as the web service, and send its logs/health metrics to an alerting system.
 
 ## Hosting
 

@@ -26,8 +26,8 @@ Only accounts with the `PATIENT` role can use MedAdhere, and only for their own 
 | `medication_plans` | Plans with embedded medicines, status, version, source prescription reference | `{patientId, status, updatedAt}`, unique partial `{patientId, requestId}`, `{status, patientId}` |
 | `medication_dose_events` | One document per scheduled or PRN dose | unique `{key}` (patient, plan, medicine, date, time), unique partial `{patientId, requestId}`, `{patientId, scheduledDate, scheduledAt}`, `{patientId, status, scheduledAt}`, `{planId, status, scheduledAt}` |
 | `medication_reminder_preferences` | Per-patient channel and timing preferences | unique `{patientId}` |
-| `medication_push_subscriptions` | Per-device Web Push endpoints (max 10 per patient) | unique `{endpointHash}`, `{patientId, createdAt}` |
-| `medication_notifications` | In-app reminders and per-channel delivery status | unique `{key}`, `{patientId, createdAt}` |
+| `medication_push_subscriptions` | Per-device Web Push endpoints (max 10 per patient), last push-service acceptance time | unique `{endpointHash}`, `{patientId, createdAt}` |
+| `medication_notifications` | In-app dose reminders and per-channel push acceptance/failure status | unique `{key}`, `{patientId, createdAt}` |
 
 Indexes are created by `ensureSchema()` in `lib/db.ts`.
 
@@ -91,12 +91,12 @@ All routes require a patient session. Non-GET routes require the application ori
 
 For each eligible dose it creates one notification record using a unique dose-and-attempt key. Web Push deliveries are stored as a MongoDB outbox on that record. Atomic leases allow another worker run to recover a delivery after a process restart; concurrent workers cannot claim the same active lease. Failed deliveries retry after 1, 5, and 15 minutes. HTTP 404/410 endpoints are removed. A patient's disabled push preference cancels queued retries. If the worker was offline for over 120 minutes after a dose became due, the stale reminder is discarded rather than delivered late.
 
-The UI shows the reminder service as unavailable when no worker heartbeat has been seen recently.
+The UI shows the reminder service as unavailable when no worker heartbeat has been seen recently. The worker runs an initial reminder sweep at startup and then checks every 30 seconds; heartbeat data distinguishes worker liveness from its most recent reminder check/error. A push-service HTTP success is recorded as **accepted by push service**, not delivered to the phone. The per-device timestamp has the same limited meaning.
 
 | Channel | Status |
 |---|---|
 | In-app | Implemented; requires the worker |
-| Web Push | Implemented; requires the worker, VAPID keys, HTTPS (or `localhost`), and browser permission |
+| Web Push | Implemented; requires a separately deployed persistent worker, matching VAPID keys, HTTPS (or `localhost`), and browser/OS permission |
 | Email | Not implemented; no email provider is configured |
 | SMS | Not implemented; no SMS provider is configured |
 
@@ -122,13 +122,32 @@ The web server and worker must use the same values. Without all three values, We
 
 Push permission is requested only after the patient selects **Turn on push for this device** in Reminder settings. The browser needs a secure context (`https://` in production; `http://localhost` is allowed for local development), the service worker, and notification permission. Android Chrome can receive Web Push from a normal browser tab; installing the PWA is optional, though browser/site notification permission and Android lock-screen notification settings must allow it.
 
-- Android: allow notifications for ShebaMed in Chrome and allow Chrome notifications in Android system settings, then enable push in Reminder settings. PWA installation is optional. Verify Android lock-screen notification visibility separately; the OS may hide or silence notifications.
+- Android: allow notifications for ShebaMed in Chrome and allow Chrome notifications in Android system settings, then enable push in Reminder settings. PWA installation is optional. Verify Android lock-screen notification visibility separately; the OS may hide or silence notifications. Sound and vibration are requested where supported but remain subject to browser, channel, Do Not Disturb, battery, and OS settings.
 - Windows and supported desktop browsers: use the browser's install control where available and allow notifications for the ShebaMed origin.
-- iPhone and iPad: on iOS/iPadOS 16.4 or later, open ShebaMed in Safari, use **Share → Add to Home Screen**, launch the installed web app, then enable push in Reminder settings. Push is not offered from an ordinary Safari tab.
+- iPhone and iPad: on iOS/iPadOS 16.4 or later, open ShebaMed in Safari, use **Share → Add to Home Screen**, launch the installed web app, then allow notifications and enable push in Reminder settings. Push is not offered from an ordinary Safari tab. Other embedded browsers/environments are reported unsupported. Web Push does not provide native exact-alarm behavior.
 
-System notification behavior, action buttons, background delivery, lock-screen visibility, and delivery after closing a browser are controlled by each browser and operating system. Verify them on the target device. A `201` from a push service means only that the service accepted the request; it does not prove the phone displayed the notification. The test push targets the current browser subscription and is not added as an in-app notification.
+System notification behavior, action buttons, background delivery, lock-screen visibility, and delivery after closing a browser are controlled by each browser and operating system. Verify them on the target device. A `201` from a push service means only that the service accepted the request; it does not prove the phone displayed the notification. The test push sends directly to the currently selected subscription, returns provider acceptance/failure information, and creates neither a dose nor a medication-feed record. The notification center is the in-app record channel, not proof of OS delivery.
 
-Vercel hosts the web/API application but does not run the required persistent worker. Run `npm run worker` on a separate supervised Node host with the same production MongoDB configuration and VAPID key pair. If the worker heartbeat is offline, reminders will not be generated or dispatched even when in-app history contains earlier reminders.
+Vercel hosts the web/API application but does not run the required persistent worker. Run `npm run worker` on a separate supervised Node host with the same production MongoDB configuration and VAPID key pair. The repository includes a systemd unit and setup/monitoring instructions in [deployment.md](./deployment.md). The worker is not deployed or running merely because that unit exists. If its heartbeat is offline, reminders will not be generated or dispatched even when in-app history contains earlier reminders.
+
+### Real-device verification (required before production sign-off)
+
+Use an HTTPS deployment with the persistent worker and test account/device. First send the explicit test notification and verify the actual OS notification—not only the API response or database. Then schedule a synthetic reminder at a near-future time and repeat each case:
+
+1. Android Chrome with the ShebaMed tab visible, then with another application in the foreground.
+2. Install ShebaMed from Chrome, open the installed PWA, and repeat with the PWA backgrounded.
+3. Lock the screen before the scheduled reminder; inspect the lock screen and notification shade.
+4. Close the browser/PWA and test whether the Android/browser version receives background Web Push. Record browser/Android versions and battery-optimization settings.
+5. Repeat over Wi-Fi and mobile data, then reboot the phone and repeat after it reconnects.
+6. Tap Open and Snooze actions; verify snooze changes the server dose schedule and does not create duplicates.
+
+Record timestamps, permission settings, worker heartbeat/logs, push-service result, and a screenshot or video of each actual OS notification. If no physical Android/iOS device is available, this verification is **BLOCKED**; provider acceptance is not a substitute.
+
+### Offline synchronization and native alarm boundary
+
+IndexedDB is only an offline data/operation queue. Web Push is a server-to-push-service notification channel. Neither is a native exact alarm. Do not use page timers or service-worker intervals for guaranteed medication alarms, and do not promise exact delivery when a browser is closed, Android suspends it, the phone is offline, or the device reboots.
+
+For future exact Android alarms, add a signed native Android application (for example, a Capacitor shell), request the appropriate exact-alarm access under current Play policy, schedule alarms using Android AlarmManager/notification channels, persist schedule state, and reschedule after `BOOT_COMPLETED` and time/time-zone changes. Add migration, permission-revocation, battery-optimization, and reboot tests on physical devices. No native exact-alarm implementation is present today.
 
 ## Testing
 

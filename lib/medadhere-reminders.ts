@@ -1,6 +1,14 @@
 import { ObjectId, type Db, type Document } from "mongodb";
 import { AppError } from "./security";
-import { addDays, missedAfterMinutes, notificationUrl, todayIn, type NotificationKind, type StoredMedicine } from "./medadhere";
+import {
+  addDays,
+  missedAfterMinutes,
+  notificationUrl,
+  pushSubscriptionSchema,
+  todayIn,
+  type NotificationKind,
+  type StoredMedicine,
+} from "./medadhere";
 import { endpointHash, ensureDoseEvents, getPreferences } from "./medadhere-service";
 import { sendWebPush, vapidConfig, type VapidConfig } from "./web-push";
 
@@ -53,7 +61,7 @@ export function reminderContent(
   const title = locale === "bn" ? "ShebaMed - ওষুধের রিমাইন্ডার" : "ShebaMed - Medication Reminder";
   const name = medicine ? `${medicine.name} ${medicine.strength}`.trim() : "";
   if (showNames && name)
-    return { title, body: locale === "bn" ? `${name} খাওয়ার সময় হয়েছে (${clock})।` : `Time to take ${name} (${clock}).` };
+    return { title, body: locale === "bn" ? `${name} খাওয়ার সময় হয়েছে ${clock}-এ।` : `Time to take ${name} at ${clock}.` };
   if (kind === "DOSE_UPCOMING")
     return {
       title,
@@ -145,7 +153,10 @@ async function deliverPush(
   if (sent.length)
     await d
       .collection("medication_push_subscriptions")
-      .updateMany({ _id: { $in: sent.map((id) => new ObjectId(id)) } }, { $set: { lastDeliveredAt: new Date() } });
+      .updateMany(
+        { _id: { $in: sent.map((id) => new ObjectId(id)) } },
+        { $set: { lastPushServiceAcceptedAt: new Date() } },
+      );
   return { sent, failed, expired };
 }
 
@@ -369,53 +380,76 @@ export async function dispatchDueReminders(d: Db, now = new Date(), options: Pus
 export async function sendTestNotification(d: Db, patientId: string, now = new Date(), options: PushDeliveryOptions = {}) {
   const config = options.config === undefined ? vapidConfig() : options.config;
   if (!config) throw new AppError(409, "Web push reminders are not configured on this server.");
-  const deviceFilter = {
+  if (!options.targetEndpoint) throw new AppError(400, "Select a device subscription before sending a test notification.");
+  const subscription = await d.collection("medication_push_subscriptions").findOne({
     patientId,
-    ...(options.targetEndpoint ? { endpointHash: endpointHash(options.targetEndpoint) } : {}),
-  };
-  const devices = await d.collection("medication_push_subscriptions").countDocuments(deviceFilter);
-  if (!devices)
-    throw new AppError(
-      409,
-      options.targetEndpoint
-        ? "This browser is not registered for push. Turn on reminders on this device first."
-        : "Turn on push notifications on this device first.",
-    );
-  const notification: Document = {
-    key: `test:${patientId}:${Math.floor(now.getTime() / (30 * 1000))}`,
-    kind: "TEST",
-    patientId,
-    doseEventId: null,
-    planId: null,
-    attempt: 0,
-    title: "ShebaMed - Medication Reminder",
-    body: "Notifications are working on this device.",
-    medicineLabel: null,
-    medicineName: null,
-    medicineStrength: null,
-    showNames: false,
-    scheduledAt: null,
-    scheduledDate: null,
-    scheduledTime: null,
+    endpointHash: endpointHash(options.targetEndpoint),
+  });
+  if (!subscription)
+    throw new AppError(409, "This browser is not registered for push. Turn on reminders on this device first.");
+  const target = pushSubscriptionSchema.safeParse(subscription);
+  if (!target.success) throw new AppError(409, "This device's stored push registration is invalid. Turn reminders off and on again.");
+  const locale: PushLocale = subscription.locale === "bn" ? "bn" : "en";
+  const payload = JSON.stringify({
+    title: locale === "bn" ? "ShebaMed - ওষুধের রিমাইন্ডার" : "ShebaMed - Medication Reminder",
+    body: locale === "bn" ? "এই ডিভাইসে নোটিফিকেশন চালু আছে।" : "Notifications are working on this device.",
+    tag: "shebamed-test",
+    renotify: false,
     url: "/patient/medications?tab=today",
-    createdAt: now,
-    readAt: now,
-    clearedAt: now,
-    pushRetryAt: null,
-    channels: [],
-  };
+    doseId: null,
+    snoozable: false,
+    locale,
+  });
+  let outcome;
   try {
-    notification._id = (await d.collection("medication_notifications").insertOne(notification)).insertedId;
+    outcome = await sendWebPush(target.data, payload, config, options.fetcher);
   } catch (error) {
-    if ((error as { code?: number }).code === 11000) throw new AppError(429, "A test notification was just sent. Wait a moment and try again.");
-    throw error;
+    return {
+      acceptedByPushService: 0,
+      failed: 1,
+      expired: 0,
+      devices: 1,
+      providerError: error instanceof Error ? error.name : "UnknownError",
+    };
   }
-  const outcome = await pushNotification(d, notification, options, now);
-  await d.collection("medication_notifications").updateOne({ _id: notification._id }, { $push: { channels: { $each: outcome.channels } } } as Document);
+  const expired = !outcome.ok && outcome.expired;
+  if (outcome.ok) {
+    try {
+      await d.collection("medication_push_subscriptions").updateOne(
+        { _id: subscription._id, patientId },
+        { $set: { lastPushServiceAcceptedAt: now } },
+      );
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "push_acceptance_timestamp_update_failed",
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      }));
+      return {
+        acceptedByPushService: 1,
+        failed: 0,
+        expired: 0,
+        devices: 1,
+        providerStatus: outcome.status,
+        acceptedAt: now.toISOString(),
+        acceptanceTimestampPersisted: false,
+      };
+    }
+  } else if (expired) {
+    try {
+      await d.collection("medication_push_subscriptions").deleteOne({ _id: subscription._id, patientId });
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "expired_push_subscription_removal_failed",
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      }));
+    }
+  }
   return {
-    acceptedByPushService: outcome.acceptedByPushService,
-    failed: outcome.failed,
-    expired: outcome.expired,
-    devices: outcome.devices,
+    acceptedByPushService: outcome.ok ? 1 : 0,
+    failed: outcome.ok || expired ? 0 : 1,
+    expired: expired ? 1 : 0,
+    devices: 1,
+    providerStatus: outcome.status,
+    acceptedAt: outcome.ok ? now.toISOString() : null,
   };
 }

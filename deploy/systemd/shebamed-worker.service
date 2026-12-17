@@ -1,0 +1,23 @@
+[Unit]
+Description=ShebaMed background processing and medication reminder worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=shebamed
+Group=shebamed
+WorkingDirectory=/opt/shebamed/current
+EnvironmentFile=/etc/shebamed/worker.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run worker
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=shebamed-worker
+
+[Install]
+WantedBy=multi-user.target

@@ -11,7 +11,7 @@ import {
   doseHistory,
   eligiblePrescriptions,
   getSchedule,
-  hasPushSubscription,
+  pushSubscriptionStatus,
   listNotifications,
   listPlans,
   markNotificationsRead,
@@ -162,7 +162,7 @@ export async function handleMedAdhere(
   }
   if (resource === "push-subscriptions" && id === "check" && !action && method === "POST") {
     const body = z.object({ endpoint: z.string().url().max(2048) }).strict().parse(await request.read());
-    return { data: { registered: await hasPushSubscription(d, patientId, body.endpoint) } };
+    return { data: await pushSubscriptionStatus(d, patientId, body.endpoint) };
   }
   if (resource === "push-subscriptions" && id === "test" && !action && method === "POST") {
     await rateLimit(`medadhere-push-test:${patientId}`, 6, 10);

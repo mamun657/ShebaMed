@@ -17,7 +17,7 @@
     "db:setup": "node --env-file-if-exists=.env.local --import tsx scripts/database.ts setup",
     "seed:demo": "node --env-file=.env.local --import tsx scripts/database.ts seed",
     "admin:create": "node --env-file=.env.local --import tsx scripts/database.ts admin",
-    "worker": "node --env-file=.env.local --import tsx scripts/worker.ts",
+    "worker": "node --env-file-if-exists=.env.local --import tsx scripts/worker.ts",
     "reconcile": "node --env-file=.env.local --import tsx scripts/reconcile.ts",
     "push:vapid": "node --env-file=.env.local --import tsx scripts/generate-vapid-keys.ts",
     "test:e2e:telemedicine": "node --env-file=.env.local --import tsx scripts/telemedicine-e2e.mjs"

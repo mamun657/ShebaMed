@@ -18,6 +18,7 @@ import {
   pushSupported,
   sameKey,
   serviceWorkerState,
+  syncDevicePush,
 } from "./push-client";
 
 type PushState =
@@ -56,12 +57,14 @@ export function ReminderStatus({
   const preferences = edited ?? settings?.preferences ?? null;
   const setPreferences = (next: ReminderPreferences) => setEdited(next);
   const [pushState, setPushState] = useState<PushState>("checking");
+  const [diagnosticError, setDiagnosticError] = useState<string | null>(null);
   const [deviceDiagnostics, setDeviceDiagnostics] = useState<{
     permission: string;
     browserSubscription: boolean;
     serverSubscription: boolean | null;
     serviceWorkerActive: boolean;
-  }>({ permission: "unknown", browserSubscription: false, serverSubscription: null, serviceWorkerActive: false });
+    lastPushServiceAcceptedAt: string | null;
+  }>({ permission: "unknown", browserSubscription: false, serverSubscription: null, serviceWorkerActive: false, lastPushServiceAcceptedAt: null });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
 
@@ -75,8 +78,9 @@ export function ReminderStatus({
       setDeviceDiagnostics((previous) => ({ ...previous, permission: Notification.permission }));
       if (Notification.permission === "denied") return "blocked" as const;
       if (devicePushDisabled()) return "off" as const;
-      const subscription = await currentSubscription().catch(() => null);
-      const worker = await serviceWorkerState().catch(() => ({ registered: false, active: false }));
+      if (settings.preferences.webPush && Notification.permission === "granted") await syncDevicePush(locale);
+      const subscription = await currentSubscription();
+      const worker = await serviceWorkerState();
       setDeviceDiagnostics((previous) => ({
         ...previous,
         browserSubscription: !!subscription,
@@ -88,18 +92,33 @@ export function ReminderStatus({
       if (!settings.preferences.webPush) return "preference-off" as const;
       const registration = (await api("medadhere/push-subscriptions/check", "POST", { endpoint: subscription.endpoint })) as {
         registered: boolean;
+        lastPushServiceAcceptedAt: string | null;
       };
-      setDeviceDiagnostics((previous) => ({ ...previous, serverSubscription: registration.registered }));
+      setDeviceDiagnostics((previous) => ({
+        ...previous,
+        serverSubscription: registration.registered,
+        lastPushServiceAcceptedAt: registration.lastPushServiceAcceptedAt,
+      }));
       if (!registration.registered) return "not-registered" as const;
       return "on" as const;
     }
     check()
-      .then((state) => active && setPushState(state))
-      .catch(() => active && setPushState("server-unavailable"));
+      .then((state) => {
+        if (active) {
+          setDiagnosticError(null);
+          setPushState(state);
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setDiagnosticError(error instanceof Error ? error.message : "Push status check failed. Retry to see current device status.");
+          setPushState("server-unavailable");
+        }
+      });
     return () => {
       active = false;
     };
-  }, [settings]);
+  }, [locale, settings]);
 
   const pushMessage: Record<PushState, string> = {
     checking: "Checking this device…",
@@ -113,12 +132,14 @@ export function ReminderStatus({
     "not-registered": "Chrome has a subscription, but ShebaMed has not registered this device. Turn reminders off and on again to reconnect it.",
     "worker-inactive": "ShebaMed's notification service worker is not active in this browser. Reload this page and check again.",
     "server-unavailable": "Could not verify this device's push registration with ShebaMed. Check your connection and retry.",
-    on: "Push is configured for this browser. A push-service acceptance does not confirm Android displayed the notification.",
+    on: "This browser is subscribed. Push-service acceptance does not confirm Android displayed a notification.",
   };
   const statusMessage = loading
     ? "Loading reminder settings…"
     : failure
       ? "Reminder settings are unavailable."
+    : pushState === "server-unavailable" && diagnosticError
+      ? diagnosticError
       : pushMessage[pushState];
 
   async function enable() {
@@ -152,9 +173,23 @@ export function ReminderStatus({
           throw new Error(translate("This browser does not have a push subscription. Turn on reminders on this device first.", locale));
         const result = (await api("medadhere/push-subscriptions/test", "POST", {
           endpoint: subscription.endpoint,
-        })) as { acceptedByPushService: number };
+        })) as {
+          acceptedByPushService: number;
+          providerStatus?: number;
+          providerError?: string;
+          acceptedAt?: string | null;
+          expired?: number;
+        };
         if (!result.acceptedByPushService)
-          throw new Error(translate("The push service did not accept the test request. Check the device registration and try again.", locale));
+          throw new Error(
+            result.expired
+              ? "This device's push subscription expired. Turn reminders off and on again to reconnect it."
+              : result.providerStatus
+              ? `The push service rejected the test request (HTTP ${result.providerStatus}).`
+              : `The push request failed (${result.providerError ?? "provider error"}).`,
+          );
+        if (result.acceptedAt)
+          setDeviceDiagnostics((previous) => ({ ...previous, lastPushServiceAcceptedAt: result.acceptedAt ?? null }));
       }, translate("Push service accepted the test request. Check Android's notification shade; delivery to the phone is not confirmed by the server.", locale), "none");
     } finally {
       setTesting(false);
@@ -205,6 +240,15 @@ export function ReminderStatus({
               </li>
               <li>Account push preference: {settings.preferences.webPush ? "on" : "off"}</li>
               <li>Reminder worker: {settings.channels.workerOnline ? "online" : "offline"}</li>
+              <li>Worker heartbeat: {settings.channels.workerLastSeenAt ?? "not available"}</li>
+              <li>Last reminder check: {settings.channels.workerLastReminderCheckAt ?? "not available"}</li>
+              {settings.channels.workerLastReminderErrorAt && (
+                <li>Last reminder dispatch error: {settings.channels.workerLastReminderErrorAt} (check worker logs)</li>
+              )}
+              <li>
+                Last push-service acceptance for this device:{" "}
+                {deviceDiagnostics.lastPushServiceAcceptedAt ?? "none recorded"}
+              </li>
             </ul>
           </details>
         )}

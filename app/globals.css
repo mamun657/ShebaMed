@@ -7791,6 +7791,14 @@ th.actions-cell {
   font-size: var(--text-meta);
 }
 
+.notif-delivery-note {
+  margin: 0;
+  padding: 2px 18px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-strong);
+  font-size: var(--text-meta);
+}
+
 .notif-icon-button {
   display: inline-flex;
   align-items: center;

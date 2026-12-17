@@ -558,13 +558,16 @@ export interface ReminderChannelState {
   webPush: boolean;
   email: boolean;
   workerOnline: boolean;
+  workerLastSeenAt: string | null;
+  workerLastReminderCheckAt: string | null;
+  workerLastReminderErrorAt: string | null;
 }
 
 export interface ReminderSettingsView {
   preferences: ReminderPreferences;
   channels: ReminderChannelState;
   vapidPublicKey: string | null;
-  subscriptions: { id: string; createdAt: string; userAgent: string }[];
+  subscriptions: { id: string; createdAt: string; userAgent: string; lastPushServiceAcceptedAt: string | null }[];
 }
 
 export const notificationKinds = ["DOSE_DUE", "DOSE_UPCOMING", "DOSE_SNOOZED", "TEST", "APPOINTMENT_UPDATE", "PRESCRIPTION_ISSUED"] as const;

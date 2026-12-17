@@ -8,6 +8,7 @@ import {
 } from "../lib/processing";
 import { db, connection } from "../lib/db";
 import { dispatchDueReminders } from "../lib/medadhere-reminders";
+import { vapidConfig } from "../lib/web-push";
 import { retryPendingRoomTerminations } from "../lib/telemedicine";
 
 const medicationReminderIntervalMs = 30 * 1000;
@@ -15,18 +16,28 @@ const roomTerminationIntervalMs = 15 * 1000;
 
 const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
 let running = true;
+let lastMedicationReminderAt: Date | null = null;
+let lastMedicationReminderErrorAt: Date | null = null;
+
+function log(level: "info" | "warn" | "error", event: string, fields: Record<string, unknown> = {}) {
+  console.log(JSON.stringify({ timestamp: new Date().toISOString(), level, event, workerId, ...fields }));
+}
 
 const stop = (signal: string) => {
-  console.log(`[worker] ${signal} received, finishing current job then exiting`);
+  log("info", "shutdown_requested", { signal });
   running = false;
 };
 process.on("SIGINT", () => stop("SIGINT"));
 process.on("SIGTERM", () => stop("SIGTERM"));
 process.on("unhandledRejection", (reason) => {
-  console.error("[worker] unhandled rejection:", reason);
+  log("error", "unhandled_rejection", { errorName: reason instanceof Error ? reason.name : "UnknownError" });
+  process.exitCode = 1;
+  running = false;
 });
 process.on("uncaughtException", (error) => {
-  console.error("[worker] uncaught exception:", error);
+  log("error", "uncaught_exception", { errorName: error.name });
+  process.exitCode = 1;
+  running = false;
 });
 
 const sleep = (ms: number) =>
@@ -42,53 +53,63 @@ async function heartbeat() {
           workerId,
           lastSeenAt: new Date(),
           status: "RUNNING",
+          lastMedicationReminderAt,
+          lastMedicationReminderErrorAt,
         },
         $setOnInsert: { startedAt: new Date() },
       },
       { upsert: true },
     );
   } catch (error) {
-    console.error(
-      "[worker] heartbeat failed:",
-      error instanceof Error ? error.message : error,
-    );
+    log("error", "heartbeat_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
   }
 }
 
 async function main() {
-  console.log(`[worker] started ${workerId}`);
+  log("info", "worker_started", {
+    mongodbUriConfigured: !!process.env.MONGODB_URI,
+    mongodbDatabaseConfigured: !!process.env.MONGODB_DB_NAME,
+    vapidConfigured: !!vapidConfig(),
+  });
+  if (!vapidConfig()) log("warn", "web_push_not_configured");
   await heartbeat();
   const beat = setInterval(() => void heartbeat(), workerHeartbeatMs);
   beat.unref();
-  const requeued = await reconcileOrphanDocuments().catch(() => 0);
-  if (requeued)
-    console.log(`[worker] requeued ${requeued} document(s) without a live job`);
-  const repaired = await backfillChunkMetadata().catch(() => 0);
-  if (repaired)
-    console.log(`[worker] repaired metadata on ${repaired} chunk(s)`);
   let remindersRunning = false;
-  const reminders = setInterval(() => {
+  const runReminderSweep = async () => {
     if (remindersRunning) return;
     remindersRunning = true;
-    void db()
-      .then((d) => dispatchDueReminders(d))
-      .then((result) => {
-        if (result.created || result.pushAccepted || result.pushFailed || result.retried)
-          console.log(
-            `[worker] medication reminders: created=${result.created} pushAccepted=${result.pushAccepted} pushFailed=${result.pushFailed} retried=${result.retried}`,
-          );
-      })
-      .catch((error) =>
-        console.error(
-          "[worker] medication reminders failed:",
-          error instanceof Error ? error.message : error,
-        ),
-      )
-      .finally(() => {
-        remindersRunning = false;
+    try {
+      const result = await dispatchDueReminders(await db());
+      lastMedicationReminderAt = new Date();
+      if (result.created || result.pushAccepted || result.pushFailed || result.retried)
+        log("info", "medication_reminders_dispatched", { ...result });
+    } catch (error) {
+      lastMedicationReminderAt = new Date();
+      lastMedicationReminderErrorAt = new Date();
+      log("error", "medication_reminder_dispatch_failed", {
+        errorName: error instanceof Error ? error.name : "UnknownError",
       });
-  }, medicationReminderIntervalMs);
+    } finally {
+      remindersRunning = false;
+      await heartbeat();
+    }
+  };
+  void runReminderSweep();
+  const reminders = setInterval(() => void runReminderSweep(), medicationReminderIntervalMs);
   reminders.unref();
+  const requeued = await reconcileOrphanDocuments().catch((error) => {
+    log("error", "orphan_reconciliation_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    return 0;
+  });
+  if (requeued)
+    log("info", "orphan_documents_requeued", { count: requeued });
+  const repaired = await backfillChunkMetadata().catch((error) => {
+    log("error", "chunk_metadata_backfill_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    return 0;
+  });
+  if (repaired)
+    log("info", "chunk_metadata_repaired", { count: repaired });
   let roomTerminationsRunning = false;
   const roomTerminations = setInterval(() => {
     if (roomTerminationsRunning) return;
@@ -97,16 +118,9 @@ async function main() {
       .then((d) => retryPendingRoomTerminations(d))
       .then((result) => {
         if (result.terminated || result.failed)
-          console.log(
-            `[worker] room terminations: attempted=${result.attempted} terminated=${result.terminated} failed=${result.failed}`,
-          );
+          log("info", "room_terminations_processed", result);
       })
-      .catch((error) =>
-        console.error(
-          "[worker] room termination retry failed:",
-          error instanceof Error ? error.message : error,
-        ),
-      )
+      .catch((error) => log("error", "room_termination_retry_failed", { errorName: error instanceof Error ? error.name : "UnknownError" }))
       .finally(() => {
         roomTerminationsRunning = false;
       });
@@ -130,10 +144,7 @@ async function main() {
       await sleep(2000);
     } catch (error) {
       consecutiveErrors += 1;
-      console.error(
-        "[worker] loop error:",
-        error instanceof Error ? error.message : error,
-      );
+      log("error", "worker_loop_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
       const backoff = Math.min(30000, 1000 * 2 ** Math.min(consecutiveErrors, 5));
       await sleep(backoff);
     }
@@ -141,17 +152,23 @@ async function main() {
   clearInterval(beat);
   clearInterval(reminders);
   clearInterval(roomTerminations);
-  const d = await db();
-  await d
-    .collection("worker_heartbeats")
-    .updateOne(
+  try {
+    const d = await db();
+    await d.collection("worker_heartbeats").updateOne(
       { workerId },
       { $set: { status: "STOPPED", lastSeenAt: new Date() } },
-    )
-    .catch(() => {});
-  console.log("[worker] stopped");
-  await connection().close();
-  process.exit(0);
+    );
+  } catch (error) {
+    log("error", "shutdown_heartbeat_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+  }
+  log("info", "worker_stopped", { exitCode: process.exitCode ?? 0 });
+  try {
+    await connection().close();
+  } catch (error) {
+    log("error", "database_disconnect_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
 }
 
 void main();

@@ -40,7 +40,12 @@ export function vapidConfig(env: Record<string, string | undefined> = process.en
   if (!publicKey || !privateKey || !subject) return null;
   if (!/^(mailto:|https:\/\/)/.test(subject)) return null;
   try {
-    if (base64UrlDecode(publicKey).length !== 65 || base64UrlDecode(privateKey).length !== 32) return null;
+    const publicBytes = base64UrlDecode(publicKey);
+    const privateBytes = base64UrlDecode(privateKey);
+    if (publicBytes.length !== 65 || publicBytes[0] !== 4 || privateBytes.length !== 32) return null;
+    const derived = createECDH("prime256v1");
+    derived.setPrivateKey(privateBytes);
+    if (!derived.getPublicKey().equals(publicBytes)) return null;
   } catch {
     return null;
   }

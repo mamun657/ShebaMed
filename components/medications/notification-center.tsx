@@ -7,7 +7,6 @@ import { api } from "@/lib/client-api";
 import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import type { NotificationFeed, ReminderNotificationView } from "@/lib/medadhere";
 import { formatDateTime } from "./medadhere-format";
-import { syncDevicePush } from "./push-client";
 import { queueMedAdhereOperation } from "@/lib/medadhere-offline";
 
 export const notificationsChangedEvent = "medadhere-notifications-changed";
@@ -54,10 +53,6 @@ export function NotificationBell() {
       if (!signal?.aborted) setFailed(true);
     }
   }, []);
-
-  useEffect(() => {
-    void syncDevicePush(locale);
-  }, [locale]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -188,6 +183,9 @@ export function NotificationBell() {
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
+            <p className="notif-delivery-note">
+              {translate("In-app reminders only. Device push is separate and may not be delivered.", locale)}
+            </p>
             <div className="notif-toolbar">
               <button
                 type="button"
