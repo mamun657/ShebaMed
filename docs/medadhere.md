@@ -15,6 +15,7 @@ Dose entries are patient self-reports. MedAdhere does not verify that a medicine
 | Reminders | `lib/medadhere-reminders.ts`, `scripts/worker.ts` | Worker loop every 30 seconds that creates in-app notifications and sends Web Push |
 | Web Push | `lib/web-push.ts`, `public/medadhere-sw.js` | VAPID signing, RFC 8291 payload encryption, push-service allowlist, service worker notification display |
 | UI | `components/medications/*` | API-backed dashboard, plan form, schedule, prescription review, reminders, adherence |
+| Offline | `lib/medadhere-offline.ts`, `public/medadhere-sw.js` | IndexedDB schedule cache and idempotent operation queue for reconnection synchronization |
 
 Only accounts with the `PATIENT` role can use MedAdhere, and only for their own data. Doctors, pharmacies, and administrators receive `403`. Existing record-sharing grants do not grant medication access.
 
@@ -68,6 +69,21 @@ All routes require a patient session. Non-GET routes require the application ori
 - Future dates cannot be recorded. Corrections are kept in a `corrections` array and audited.
 - Snoozing is allowed for unrecorded doses that are not missed, up to 3 times.
 - Adherence is `taken / (taken + skipped + missed)` for scheduled doses. Unrecorded doses that are not yet missed are excluded. PRN doses are excluded from adherence.
+  Cancelled and completed plans exclude dose occurrences scheduled after the terminal status timestamp. Future and PRN doses are excluded, and historical records are retained.
+
+## Offline behavior
+
+- Authorized schedule responses are cached locally in IndexedDB for offline viewing.
+- Taken, skipped, cleared, snoozed, and notification-read operations can be queued with a UUID operation ID.
+- The UI and service worker synchronize queued operations using `Idempotency-Key` when connectivity returns.
+- MongoDB stores the operation ID on dose events, making retried writes idempotent.
+- Offline PWA alarms are not exact OS alarms. A PWA cannot guarantee closed-browser delivery or reboot recovery.
+
+## Native application status
+
+- Android and iOS native alarm projects are not present in this repository, and Android/iOS SDK and device infrastructure are not available in this environment.
+- Native exact alarms, reboot rescheduling, notification-channel testing, and physical iPhone/Android delivery remain BLOCKED.
+- Production should use a Capacitor native shell only after a native project, signing configuration, Android exact-alarm/reboot implementation, iOS notification implementation, and physical-device test evidence are added.
 
 ## Reminder architecture
 

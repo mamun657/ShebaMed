@@ -18,6 +18,7 @@ turn:
   cert_file: /etc/letsencrypt/live/turn.example.com/fullchain.pem
   key_file: /etc/letsencrypt/live/turn.example.com/privkey.pem
 room:
+  auto_create: false   # joins must use a room pre-created by the app's server
   empty_timeout: 300
   max_participants: 2    # one patient + one doctor; the app also enforces this per room
 webhook:

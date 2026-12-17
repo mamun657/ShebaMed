@@ -14,6 +14,7 @@ import {
   telemedicineConfig,
   telemedicineConsentHash,
   telemedicineConsentVersion,
+  tokenTtlSeconds,
 } from "../lib/telemedicine";
 
 describe("appointment state machine", () => {
@@ -118,6 +119,22 @@ describe("join window and expiry", () => {
     expect(view.expired).toBe(false);
     expect(view.canJoin).toBe(true);
   });
+  it("does not expose room-termination worker internals in appointment responses", () => {
+    const view = appointmentView(
+      {
+        ...confirmed(),
+        _id: "appointment",
+        roomTerminationStatus: "RETRYING",
+        roomTerminationLeaseId: "internal-lease",
+        roomTerminationNextAttemptAt: new Date(),
+      },
+      new Date("2026-12-13T04:00:00.000Z"),
+      true,
+    );
+    expect(view).not.toHaveProperty("roomTerminationStatus");
+    expect(view).not.toHaveProperty("roomTerminationLeaseId");
+    expect(view).not.toHaveProperty("roomTerminationNextAttemptAt");
+  });
 });
 
 describe("telemedicine configuration", () => {
@@ -135,6 +152,23 @@ describe("telemedicine configuration", () => {
       telemedicineConfig({ TELEMEDICINE_ENABLED: "true", LIVEKIT_URL: "ws://x" })
         .enabled,
     ).toBe(false);
+  });
+  it("requires secure WebSocket signalling in production", () => {
+    expect(
+      telemedicineConfig({
+        ...base,
+        TELEMEDICINE_ENABLED: "true",
+        NODE_ENV: "production",
+      }).enabled,
+    ).toBe(false);
+    expect(
+      telemedicineConfig({
+        ...base,
+        LIVEKIT_URL: "wss://rtc.example.com",
+        TELEMEDICINE_ENABLED: "true",
+        NODE_ENV: "production",
+      }).enabled,
+    ).toBe(true);
   });
   it("derives the http URL and room name", () => {
     expect(livekitHttpUrl("ws://127.0.0.1:7880")).toBe("http://127.0.0.1:7880");
@@ -164,10 +198,11 @@ describe("consultation token", () => {
     const payload = JSON.parse(
       Buffer.from(jwt.split(".")[1], "base64url").toString(),
     );
-    expect(payload.exp - payload.nbf).toBeLessThanOrEqual(600);
+    expect(payload.exp - payload.nbf).toBe(tokenTtlSeconds);
     const video = claims.video!;
     expect(video.room).toBe("shebamed-appt-test");
     expect(video.roomJoin).toBe(true);
+    expect(video.roomCreate).toBe(false);
     expect(video.canPublish).toBe(true);
     expect(video.canSubscribe).toBe(true);
     expect(video.canPublishData).toBe(false);

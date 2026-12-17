@@ -69,9 +69,12 @@ export async function rateLimit(key: string, limit: number, minutes = 15) {
 }
 export function checkOrigin(request: Request) {
   if (["GET", "HEAD"].includes(request.method)) return;
-  const expected = new URL(
+  const appUrl = new URL(
     process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-  ).origin;
+  );
+  if (process.env.NODE_ENV === "production" && appUrl.protocol !== "https:")
+    throw new AppError(503, "The application must be configured to use HTTPS.");
+  const expected = appUrl.origin;
   if (request.headers.get("origin") !== expected)
     throw new AppError(403, "Request origin is not allowed");
 }

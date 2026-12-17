@@ -382,6 +382,20 @@ test("live call: media, controls, network drop, doctor ends", async () => {
     await expect(patientPage.locator(".call-status")).toHaveText(/Connected/, { timeout: 60000 });
     record("patient_after_recovery", await remoteVideoStats(patientPage));
 
+    const previouslyIssuedToken = await patientPage.evaluate(
+      async (appointmentId) => {
+        const response = await fetch("/api/telemedicine/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appointmentId }),
+        });
+        if (!response.ok) throw new Error("Could not obtain a pre-termination token");
+        const { url, token } = await response.json();
+        return { url, token };
+      },
+      seed.appointmentId,
+    );
+
     // Termination: doctor completes → room deleted → patient sees the message.
     await doctorPage.getByRole("button", { name: "Complete consultation" }).click();
     await doctorPage.getByRole("button", { name: "Complete consultation" }).click(); // confirm step
@@ -432,7 +446,56 @@ test("live call: media, controls, network drop, doctor ends", async () => {
     const participants = await rsc
       .listParticipants(`shebamed-appt-${seed.appointmentId}`)
       .catch(() => []);
+    const activeRooms = await rsc.listRooms([
+      `shebamed-appt-${seed.appointmentId}`,
+    ]);
     record("participants_after_end", participants.length);
+    record("rooms_after_end", activeRooms.length);
+    expect(participants).toHaveLength(0);
+    expect(activeRooms).toHaveLength(0);
+    const staleTokenRejoined = await patientPage.evaluate(
+      async ({ url, token }) => {
+        const originalRoom = (
+          window as unknown as {
+            __shebamedRoom?: {
+              constructor: new () => {
+                state: string;
+                connect(url: string, token: string): Promise<void>;
+                disconnect(): Promise<void>;
+              };
+            };
+          }
+        ).__shebamedRoom;
+        if (!originalRoom) throw new Error("LiveKit room is unavailable in E2E context");
+        const retryRoom = new originalRoom.constructor();
+        try {
+          await retryRoom.connect(url, token);
+          return retryRoom.state === "connected";
+        } catch {
+          return false;
+        } finally {
+          await retryRoom.disconnect().catch(() => {});
+        }
+      },
+      previouslyIssuedToken,
+    );
+    record("previous_token_rejoined_after_termination", staleTokenRejoined);
+    if (staleTokenRejoined)
+      await rsc.deleteRoom(`shebamed-appt-${seed.appointmentId}`).catch(() => {});
+    expect(staleTokenRejoined).toBe(false);
+    const tokenAfterCompletion = await patientPage.evaluate(
+      async (appointmentId) => {
+        const response = await fetch("/api/telemedicine/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appointmentId }),
+        });
+        return response.status;
+      },
+      seed.appointmentId,
+    );
+    record("token_status_after_completion", tokenAfterCompletion);
+    expect(tokenAfterCompletion).toBe(409);
 
     expect((measurements.patient_hears as { freq: number }).freq).toBeGreaterThan(800);
     expect((measurements.patient_hears as { freq: number }).freq).toBeLessThan(960);
@@ -490,6 +553,22 @@ test("authorization: unrelated patient and unverified doctor get an error, no ro
       await browser.close();
     }
   }
+});
+
+test("webhook rejects an oversized streamed payload", async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new Uint8Array(64 * 1024));
+      controller.enqueue(new Uint8Array(1));
+      controller.close();
+    },
+  });
+  const response = await fetch("http://localhost:3100/api/telemedicine/webhook", {
+    method: "POST",
+    body,
+    duplex: "half",
+  } as RequestInit & { duplex: "half" });
+  expect(response.status).toBe(413);
 });
 
 test("prescription: doctor issues after the call, patient views/prints, reminders prefill, amend", async () => {

@@ -63,6 +63,25 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
       .findOne({ userId: first.id });
     expect(profile?.registrationNumberNormalized).toBe("BMDC-9001");
     expect(bmdcStatus(profile)).toBe("UNVERIFIED");
+    const verifiedProfile = (userId: string) => ({
+      userId,
+      registrationNumber: "BMDC-DB-UNIQUE",
+      registrationNumberNormalized: "BMDC-DB-UNIQUE",
+      bmdcVerification: {
+        status: "VERIFIED",
+        registrationNumber: "BMDC-DB-UNIQUE",
+        method: "MANUAL_BMDC_ONLINE_REGISTER",
+        reference: "synthetic database uniqueness test",
+        reason: null,
+        decidedAt: new Date(),
+        decidedBy: "synthetic-admin",
+        automated: false,
+      },
+    });
+    await d.collection("doctor_profiles").insertOne(verifiedProfile(String(new ObjectId())));
+    await expect(
+      d.collection("doctor_profiles").insertOne(verifiedProfile(String(new ObjectId()))),
+    ).rejects.toMatchObject({ code: 11000 });
     await d.collection("doctor_profiles").deleteMany({});
     await d.collection("users").deleteMany({ role: "DOCTOR" });
   });
@@ -173,7 +192,7 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
     await d.collection("doctor_profiles").insertOne({
       userId: otherId,
       registrationNumber: "BMDC-7001",
-      registrationNumberNormalized: "BMDC-7001",
+      // Deliberately omit registrationNumberNormalized to model a legacy profile.
       bmdcVerification: {
         status: "UNVERIFIED",
         registrationNumber: "BMDC-7001",

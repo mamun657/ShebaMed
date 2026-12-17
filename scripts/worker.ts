@@ -8,8 +8,10 @@ import {
 } from "../lib/processing";
 import { db, connection } from "../lib/db";
 import { dispatchDueReminders } from "../lib/medadhere-reminders";
+import { retryPendingRoomTerminations } from "../lib/telemedicine";
 
 const medicationReminderIntervalMs = 30 * 1000;
+const roomTerminationIntervalMs = 15 * 1000;
 
 const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
 let running = true;
@@ -87,6 +89,29 @@ async function main() {
       });
   }, medicationReminderIntervalMs);
   reminders.unref();
+  let roomTerminationsRunning = false;
+  const roomTerminations = setInterval(() => {
+    if (roomTerminationsRunning) return;
+    roomTerminationsRunning = true;
+    void db()
+      .then((d) => retryPendingRoomTerminations(d))
+      .then((result) => {
+        if (result.terminated || result.failed)
+          console.log(
+            `[worker] room terminations: attempted=${result.attempted} terminated=${result.terminated} failed=${result.failed}`,
+          );
+      })
+      .catch((error) =>
+        console.error(
+          "[worker] room termination retry failed:",
+          error instanceof Error ? error.message : error,
+        ),
+      )
+      .finally(() => {
+        roomTerminationsRunning = false;
+      });
+  }, roomTerminationIntervalMs);
+  roomTerminations.unref();
   let idleTicks = 0;
   let consecutiveErrors = 0;
   while (running) {
@@ -115,6 +140,7 @@ async function main() {
   }
   clearInterval(beat);
   clearInterval(reminders);
+  clearInterval(roomTerminations);
   const d = await db();
   await d
     .collection("worker_heartbeats")

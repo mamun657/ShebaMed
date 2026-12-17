@@ -210,12 +210,13 @@ export function Landing() {
             transition={{ duration: 0.65, delay: 0.15 }}
           >
             <Image
-              src="/images/img1.png"
+              src="/images/shebamed-hero.svg"
               alt="Doctor and patient connected through ShebaMed medical records"
               width={1672}
-              height={941}
+              height={1401}
               priority
-              sizes="(max-width: 768px) 100vw, 58vw"
+              unoptimized
+              sizes="(max-width: 900px) 100vw, 55vw"
               className="landing-illustration"
             />
           </motion.div>

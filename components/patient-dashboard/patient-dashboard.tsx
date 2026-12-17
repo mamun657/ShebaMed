@@ -390,7 +390,7 @@ export function PatientDashboard({
   };
 
   function chooseMeasurement(id: string) {
-    const selected = summary?.recentMeasurements.find((measurement) => measurement.id === id);
+    const selected = summary?.recentMeasurements?.find((measurement) => measurement.id === id);
     setEditingMeasurement(selected ?? null);
     if (!selected) {
       const local = localDateTime(timezone);
@@ -761,7 +761,7 @@ export function PatientDashboard({
             <p className={styles.dialogDescription}>
               {translate(editingMeasurement ? "Correcting a saved measurement." : "Enter only what you measured.", locale)}
             </p>
-            {!!summary?.recentMeasurements.length && (
+            {!!summary?.recentMeasurements?.length && (
               <label className={styles.historySelector}>
                 <span>{translate("Correct an existing measurement", locale)}</span>
                 <select value={editingMeasurement?.id ?? ""} onChange={(event) => chooseMeasurement(event.target.value)}>

@@ -22,7 +22,9 @@ import {
   listAppointments,
   receiveTelemedicineWebhook,
   recordSessionEvent,
+  retryPendingRoomTerminations,
   roomNameFor,
+  roomTerminationRetryDelaysMs,
   saveAvailability,
   slotsForDate,
   telemedicineConsentVersion,
@@ -329,6 +331,294 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
     ).rejects.toMatchObject({ status: 409 });
   });
 
+  it("terminates rooms when appointments are cancelled, rejected, or completed", async () => {
+    const d = await db();
+    const doctor = await verifiedDoctor("8171");
+    const p = await patient("8171");
+    const date = nextWeekday(0);
+    await saveAvailability(d, doctor.id, availability);
+    const slots = (await slotsForDate(d, doctor.id, date)).slots.map(
+      (slot) => new Date(slot),
+    );
+    const [cancelled, rejected, completed] = await Promise.all([
+      book(p as never, doctor.id, slots[0]),
+      book(p as never, doctor.id, slots[1]),
+      book(p as never, doctor.id, slots[2]),
+    ]);
+    const deletedRooms: string[] = [];
+    const roomAdmin = {
+      createRoom: async () => undefined,
+      deleteRoom: async (room: string) => {
+        deletedRooms.push(room);
+      },
+    };
+
+    await actOnAppointment(
+      d,
+      p.user as never,
+      String(cancelled.appointment._id),
+      "cancel",
+      {},
+      new Date(),
+      roomAdmin,
+    );
+    await actOnAppointment(
+      d,
+      doctor.user as never,
+      String(rejected.appointment._id),
+      "reject",
+      {},
+      new Date(),
+      roomAdmin,
+    );
+    await actOnAppointment(
+      d,
+      doctor.user as never,
+      String(completed.appointment._id),
+      "confirm",
+      {},
+    );
+    await d.collection("appointments").updateOne(
+      { _id: completed.appointment._id },
+      { $set: { status: "IN_PROGRESS" } },
+    );
+    await actOnAppointment(
+      d,
+      doctor.user as never,
+      String(completed.appointment._id),
+      "complete",
+      {},
+      new Date(),
+      roomAdmin,
+    );
+
+    expect(deletedRooms).toEqual([
+      roomNameFor(String(cancelled.appointment._id)),
+      roomNameFor(String(rejected.appointment._id)),
+      roomNameFor(String(completed.appointment._id)),
+    ]);
+    const sessions = await d
+      .collection("consultation_sessions")
+      .find({ appointmentId: { $in: deletedRooms.map((room) => room.slice("shebamed-appt-".length)) } })
+      .toArray();
+    expect(sessions).toHaveLength(3);
+    expect(sessions.every((session) => session.roomTerminationStatus === "TERMINATED")).toBe(true);
+    expect(sessions.every((session) => session.endedAt instanceof Date)).toBe(true);
+  });
+
+  it("durably retries a failed room deletion until LiveKit confirms termination", async () => {
+    const d = await db();
+    const doctor = await verifiedDoctor("8174");
+    const p = await patient("8174");
+    const date = nextWeekday(0);
+    await saveAvailability(d, doctor.id, availability);
+    const [slot] = (await slotsForDate(d, doctor.id, date)).slots;
+    const { appointment } = await book(p as never, doctor.id, new Date(slot));
+    const appointmentId = String(appointment._id);
+    const now = new Date();
+    let deleteAttempts = 0;
+    const roomAdmin = {
+      createRoom: async () => undefined,
+      deleteRoom: async () => {
+        deleteAttempts += 1;
+        if (deleteAttempts === 1) throw new Error("temporary LiveKit outage");
+      },
+    };
+
+    await expect(
+      actOnAppointment(
+        d,
+        p.user as never,
+        appointmentId,
+        "cancel",
+        {},
+        now,
+        roomAdmin,
+      ),
+    ).rejects.toMatchObject({ status: 503 });
+
+    const failed = await d
+      .collection("appointments")
+      .findOne({ _id: appointment._id });
+    expect(failed?.status).toBe("CANCELLED");
+    expect(failed?.roomTerminationStatus).toBe("FAILED");
+    expect(failed?.roomTerminationAttempts).toBe(1);
+    expect(failed?.roomTerminationNextAttemptAt).toEqual(
+      new Date(now.getTime() + roomTerminationRetryDelaysMs[0]),
+    );
+
+    const tooEarly = await retryPendingRoomTerminations(
+      d,
+      new Date(now.getTime() + roomTerminationRetryDelaysMs[0] - 1),
+      roomAdmin,
+    );
+    expect(tooEarly.attempted).toBe(0);
+    expect(deleteAttempts).toBe(1);
+
+    const retried = await retryPendingRoomTerminations(
+      d,
+      new Date(now.getTime() + roomTerminationRetryDelaysMs[0]),
+      roomAdmin,
+    );
+    expect(retried).toEqual({ attempted: 1, terminated: 1, failed: 0 });
+    expect(deleteAttempts).toBe(2);
+    const terminated = await d
+      .collection("appointments")
+      .findOne({ _id: appointment._id });
+    expect(terminated?.roomTerminationStatus).toBe("TERMINATED");
+    expect(terminated?.roomTerminationNextAttemptAt).toBeUndefined();
+  });
+
+  it("serializes concurrent token requests with a concurrent doctor start", async () => {
+    const d = await db();
+    const doctor = await verifiedDoctor("8172");
+    const p = await patient("8172");
+    const date = nextWeekday(0);
+    await saveAvailability(d, doctor.id, availability);
+    const [slot] = (await slotsForDate(d, doctor.id, date)).slots;
+    const { appointment } = await book(p as never, doctor.id, new Date(slot));
+    const appointmentId = String(appointment._id);
+    await actOnAppointment(d, doctor.user as never, appointmentId, "confirm", {});
+    const now = new Date();
+    await d.collection("appointments").updateOne(
+      { _id: appointment._id },
+      {
+        $set: {
+          startAt: new Date(now.getTime() - 5 * 60000),
+          endAt: new Date(now.getTime() + 15 * 60000),
+        },
+      },
+    );
+    const previousEnv = {
+      TELEMEDICINE_ENABLED: process.env.TELEMEDICINE_ENABLED,
+      LIVEKIT_URL: process.env.LIVEKIT_URL,
+      LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY,
+      LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET,
+    };
+    process.env.TELEMEDICINE_ENABLED = "true";
+    process.env.LIVEKIT_URL = "ws://127.0.0.1:7880";
+    process.env.LIVEKIT_API_KEY = "test-key";
+    process.env.LIVEKIT_API_SECRET = randomBytes(32).toString("hex");
+    const roomAdmin = {
+      createRoom: async () => undefined,
+      deleteRoom: async () => undefined,
+    };
+    try {
+      const [patientToken, doctorToken] = await Promise.all([
+        issueConsultationToken(
+          d,
+          p.user as never,
+          appointmentId,
+          now,
+          roomAdmin,
+        ),
+        issueConsultationToken(
+          d,
+          doctor.user as never,
+          appointmentId,
+          now,
+          roomAdmin,
+        ),
+      ]);
+      expect(patientToken.role).toBe("PATIENT");
+      expect(doctorToken.role).toBe("DOCTOR");
+      expect(
+        (await d.collection("appointments").findOne({ _id: appointment._id }))
+          ?.status,
+      ).toBe("IN_PROGRESS");
+    } finally {
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  it("does not issue a token after cancellation wins during room creation", async () => {
+    const d = await db();
+    const doctor = await verifiedDoctor("8173");
+    const p = await patient("8173");
+    const date = nextWeekday(0);
+    await saveAvailability(d, doctor.id, availability);
+    const [slot] = (await slotsForDate(d, doctor.id, date)).slots;
+    const { appointment } = await book(p as never, doctor.id, new Date(slot));
+    const appointmentId = String(appointment._id);
+    await actOnAppointment(d, doctor.user as never, appointmentId, "confirm", {});
+    const now = new Date();
+    await d.collection("appointments").updateOne(
+      { _id: appointment._id },
+      {
+        $set: {
+          startAt: new Date(now.getTime() - 5 * 60000),
+          endAt: new Date(now.getTime() + 15 * 60000),
+        },
+      },
+    );
+    const previousEnv = {
+      TELEMEDICINE_ENABLED: process.env.TELEMEDICINE_ENABLED,
+      LIVEKIT_URL: process.env.LIVEKIT_URL,
+      LIVEKIT_API_KEY: process.env.LIVEKIT_API_KEY,
+      LIVEKIT_API_SECRET: process.env.LIVEKIT_API_SECRET,
+    };
+    process.env.TELEMEDICINE_ENABLED = "true";
+    process.env.LIVEKIT_URL = "ws://127.0.0.1:7880";
+    process.env.LIVEKIT_API_KEY = "test-key";
+    process.env.LIVEKIT_API_SECRET = randomBytes(32).toString("hex");
+    let notifyCreateStarted!: () => void;
+    let finishCreate!: () => void;
+    const createStarted = new Promise<void>((resolve) => {
+      notifyCreateStarted = resolve;
+    });
+    const createGate = new Promise<void>((resolve) => {
+      finishCreate = resolve;
+    });
+    const deletedRooms: string[] = [];
+    const roomAdmin = {
+      createRoom: async () => {
+        notifyCreateStarted();
+        await createGate;
+      },
+      deleteRoom: async (room: string) => {
+        deletedRooms.push(room);
+      },
+    };
+    try {
+      const tokenRequest = issueConsultationToken(
+        d,
+        p.user as never,
+        appointmentId,
+        now,
+        roomAdmin,
+      );
+      await createStarted;
+      await actOnAppointment(
+        d,
+        p.user as never,
+        appointmentId,
+        "cancel",
+        {},
+        now,
+        roomAdmin,
+      );
+      finishCreate();
+      await expect(tokenRequest).rejects.toMatchObject({ status: 409 });
+      expect(deletedRooms).toEqual([
+        roomNameFor(appointmentId),
+        roomNameFor(appointmentId),
+      ]);
+      expect(
+        (await d.collection("appointments").findOne({ _id: appointment._id }))
+          ?.status,
+      ).toBe("CANCELLED");
+    } finally {
+      finishCreate();
+      for (const [key, value] of Object.entries(previousEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   it("rejects tokens for outsiders, wrong state, missing consent and disabled config", async () => {
     const placeholder = !livekit;
     if (placeholder) {
@@ -364,10 +654,24 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
         },
       );
       const otherDoctor = await verifiedDoctor("8123");
+      let roomCreateCalls = 0;
+      const roomAdmin = {
+        createRoom: async () => {
+          roomCreateCalls += 1;
+        },
+        deleteRoom: async () => undefined,
+      };
       for (const outsider of [stranger.user, otherDoctor.user])
         await expect(
-          issueConsultationToken(d, outsider as never, appointmentId),
+          issueConsultationToken(
+            d,
+            outsider as never,
+            appointmentId,
+            new Date(),
+            roomAdmin,
+          ),
         ).rejects.toMatchObject({ status: 404 });
+      expect(roomCreateCalls).toBe(0);
       await expect(
         actOnAppointment(
           d,
@@ -453,6 +757,8 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
           appointmentId,
           "cancel",
           {},
+          new Date(),
+          roomAdmin,
         );
         await expect(
           issueConsultationToken(d, p.user as never, appointmentId),
@@ -609,6 +915,7 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
     );
     expect(patientJoin.event).toBe("participant_joined");
     await recordSessionEvent(d, patientJoin);
+    await recordSessionEvent(d, patientJoin);
     const doctorBody = JSON.stringify({
       event: "participant_joined",
       room: { name: room },
@@ -618,6 +925,11 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
       d,
       await receiveTelemedicineWebhook(doctorBody, await sign(doctorBody)),
     );
+    const doctorJoin = await receiveTelemedicineWebhook(
+      doctorBody,
+      await sign(doctorBody),
+    );
+    await recordSessionEvent(d, doctorJoin);
     const session = await d
       .collection("consultation_sessions")
       .findOne({ appointmentId });
@@ -625,6 +937,18 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
     expect(session?.doctorJoinedAt).toBeInstanceOf(Date);
     expect(session?.startedAt).toBeInstanceOf(Date);
     expect(session?.events).toHaveLength(2);
+    await d.collection("consultation_sessions").updateOne(
+      { appointmentId },
+      { $unset: { startedAt: "" } },
+    );
+    await recordSessionEvent(d, doctorJoin);
+    expect(
+      (
+        await d
+          .collection("consultation_sessions")
+          .findOne({ appointmentId })
+      )?.startedAt,
+    ).toBeInstanceOf(Date);
     // events from other rooms are ignored
     const foreign = JSON.stringify({
       event: "participant_joined",

@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+const today = new Date().toISOString().slice(0, 10);
+const emptyHealthSummary = {
+  timezone: "Asia/Dhaka",
+  today,
+  bloodPressure: null,
+  restingPulse: null,
+  sleep: null,
+  steps: null,
+  heightCm: null,
+  heightMeasuredAt: null,
+  weightKg: null,
+  weightMeasuredAt: null,
+  bmi: null,
+  weightHistory: [],
+  weightChange: null,
+  lastMeasuredAt: null,
+  recentMeasurements: [],
+};
+const emptyMedicationSchedule = {
+  date: today,
+  today,
+  timezone: "Asia/Dhaka",
+  doses: [],
+  prn: [],
+};
+
 test("language selection persists from the landing page through login and refresh", async ({
   page,
 }) => {
@@ -91,6 +117,14 @@ test("patient, doctor and admin screens use the selected language", async ({
     }
     if (url.pathname.endsWith("/api/records")) {
       await route.fulfill({ json: { records: [] } });
+      return;
+    }
+    if (url.pathname.endsWith("/api/health/summary")) {
+      await route.fulfill({ json: emptyHealthSummary });
+      return;
+    }
+    if (url.pathname.endsWith("/api/medadhere/schedule")) {
+      await route.fulfill({ json: emptyMedicationSchedule });
       return;
     }
     if (url.pathname.endsWith("/api/admin/overview")) {
@@ -282,7 +316,7 @@ test("records and AI controls localize while source content and answer overrides
   ).toBeVisible();
   await expect(page.getByText("কৃত্রিম পরীক্ষার ফল 5.4%।")).toBeVisible();
   await expect(page.getByText("HbA1c 5.4%", { exact: true })).toBeVisible();
-  expect(aiLanguage).toBe("Auto");
+  expect(aiLanguage).toBe("Bangla");
   await language.selectOption("English");
   await page
     .getByRole("button", { name: "ভাষা ইংরেজিতে পরিবর্তন করুন" })
@@ -332,6 +366,10 @@ test("public and role routes render their localized page titles", async ({
       await route.fulfill({ json: { requests: [], grants: [] } });
     } else if (url.pathname.endsWith("/api/records")) {
       await route.fulfill({ json: { records: [] } });
+    } else if (url.pathname.endsWith("/api/health/summary")) {
+      await route.fulfill({ json: emptyHealthSummary });
+    } else if (url.pathname.endsWith("/api/medadhere/schedule")) {
+      await route.fulfill({ json: emptyMedicationSchedule });
     } else if (url.pathname.endsWith("/api/admin/overview")) {
       await route.fulfill({
         json: { users: 3, patients: 2, doctors: 1, pending: 0 },

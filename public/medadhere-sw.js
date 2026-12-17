@@ -61,8 +61,48 @@ async function markRead(notificationId) {
   try {
     await request("/api/medadhere/notifications/read", "POST", { ids: [notificationId] });
   } catch {
-    return;
+    await queueOfflineOperation({
+      operationId: cryptoRandomId(),
+      type: "NOTIFICATION_READ",
+      ids: [notificationId],
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+    });
   }
+}
+
+function cryptoRandomId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function queueOfflineOperation(operation) {
+  if (typeof indexedDB === "undefined") return;
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open("shebamed-medadhere", 1);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      if (!database.objectStoreNames.contains("operations"))
+        database.createObjectStore("operations", { keyPath: "operationId" });
+      if (!database.objectStoreNames.contains("schedules"))
+        database.createObjectStore("schedules", { keyPath: "date" });
+      if (!database.objectStoreNames.contains("metadata"))
+        database.createObjectStore("metadata", { keyPath: "key" });
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      const tx = database.transaction("operations", "readwrite");
+      tx.objectStore("operations").put(operation);
+      tx.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+      tx.onabort = () => reject(tx.error);
+    };
+    request.onerror = () => reject(request.error);
+  });
+  if (self.registration && self.registration.sync)
+    await self.registration.sync.register("medadhere-sync").catch(() => undefined);
 }
 
 async function openUrl(url) {
@@ -90,7 +130,17 @@ async function snooze(data) {
     const response = await request(`/api/medadhere/doses/${data.doseId}/snooze`, "POST", { minutes: snoozeMinutes });
     ok = response.ok;
   } catch {
-    ok = false;
+    await queueOfflineOperation({
+      operationId: cryptoRandomId(),
+      type: "DOSE_SNOOZE",
+      doseId: data.doseId,
+      minutes: snoozeMinutes,
+      createdAt: new Date().toISOString(),
+      attempts: 0,
+    });
+    await markRead(data.notificationId);
+    await broadcast({ type: "medadhere-notifications-changed" });
+    ok = true;
   }
   if (ok) {
     await markRead(data.notificationId);
@@ -200,6 +250,76 @@ self.addEventListener("pushsubscriptionchange", (event) => {
       } catch {
         return;
       }
+    })(),
+  );
+});
+
+self.addEventListener("sync", (event) => {
+  if (event.tag !== "medadhere-sync") return;
+  event.waitUntil(
+    (async () => {
+      if (typeof indexedDB === "undefined") return;
+      const operations = await new Promise((resolve, reject) => {
+        const request = indexedDB.open("shebamed-medadhere", 1);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains("operations"))
+            database.createObjectStore("operations", { keyPath: "operationId" });
+          if (!database.objectStoreNames.contains("schedules"))
+            database.createObjectStore("schedules", { keyPath: "date" });
+          if (!database.objectStoreNames.contains("metadata"))
+            database.createObjectStore("metadata", { keyPath: "key" });
+        };
+        request.onsuccess = () => {
+          const database = request.result;
+          const tx = database.transaction("operations", "readonly");
+          const getAll = tx.objectStore("operations").getAll();
+          getAll.onsuccess = () => resolve(getAll.result);
+          getAll.onerror = () => reject(getAll.error);
+          tx.oncomplete = () => database.close();
+        };
+        request.onerror = () => reject(request.error);
+      });
+      for (const operation of operations) {
+        const headers = {
+          "Content-Type": "application/json",
+          "Idempotency-Key": operation.operationId,
+        };
+        let path;
+        let body;
+        if (operation.type === "DOSE_STATUS") {
+          path = `/api/medadhere/doses/${operation.doseId}/status`;
+          body = { status: operation.status, notes: operation.notes };
+        } else if (operation.type === "DOSE_SNOOZE") {
+          path = `/api/medadhere/doses/${operation.doseId}/snooze`;
+          body = { minutes: operation.minutes };
+        } else {
+          path = "/api/medadhere/notifications/read";
+          body = { ids: operation.ids };
+        }
+        try {
+          const response = await fetch(path, { method: "POST", credentials: "same-origin", headers, body: JSON.stringify(body) });
+          if (!response.ok) continue;
+          await new Promise((resolve, reject) => {
+            const request = indexedDB.open("shebamed-medadhere", 1);
+            request.onsuccess = () => {
+              const database = request.result;
+              const tx = database.transaction(["operations", "metadata"], "readwrite");
+              tx.objectStore("operations").delete(operation.operationId);
+              tx.objectStore("metadata").put({ key: "lastSyncedAt", value: new Date().toISOString() });
+              tx.oncomplete = () => {
+                database.close();
+                resolve();
+              };
+              tx.onabort = () => reject(tx.error);
+            };
+            request.onerror = () => reject(request.error);
+          });
+        } catch {
+          continue;
+        }
+      }
+      await broadcast({ type: "medadhere-sync-complete" });
     })(),
   );
 });

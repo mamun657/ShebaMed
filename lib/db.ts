@@ -164,7 +164,27 @@ export async function setup() {
   // uniqueness check for BMDC numbers is done in application code.
   await d
     .collection("doctor_profiles")
-    .createIndex({ registrationNumberNormalized: 1 });
+    .createIndex(
+      { registrationNumberNormalized: 1 },
+      {
+        unique: true,
+        partialFilterExpression: {
+          registrationNumberNormalized: { $type: "string" },
+        },
+      },
+    );
+  await d
+    .collection("doctor_profiles")
+    .createIndex(
+      { "bmdcVerification.registrationNumber": 1 },
+      {
+        unique: true,
+        partialFilterExpression: {
+          "bmdcVerification.status": "VERIFIED",
+          "bmdcVerification.registrationNumber": { $type: "string" },
+        },
+      },
+    );
   await d
     .collection("doctor_verification_events")
     .createIndex({ doctorId: 1, createdAt: -1 });
@@ -269,6 +289,11 @@ export async function setup() {
     d.collection("doctor_availability").createIndex({ doctorId: 1 }, { unique: true }),
     d.collection("telemedicine_consents").createIndex({ patientId: 1, appointmentId: 1 }),
     d.collection("consultation_sessions").createIndex({ appointmentId: 1 }, { unique: true }),
+    d.collection("appointments").createIndex({
+      status: 1,
+      roomTerminationStatus: 1,
+      roomTerminationNextAttemptAt: 1,
+    }),
     d.collection("appointments").createIndex({ activeDoctorSlot: 1 }, { unique: true, sparse: true }),
     d.collection("appointments").createIndex({ activePatientSlot: 1 }, { unique: true, sparse: true }),
     d.collection("appointments").createIndex(
@@ -290,7 +315,7 @@ export async function setup() {
   ]);
   await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
     { _id: "current" },
-    { $set: { version: 2, updatedAt: new Date() } },
+    { $set: { version: 3, updatedAt: new Date() } },
     { upsert: true },
   );
   schemaReadyPromise = undefined;
@@ -310,7 +335,7 @@ export function assertSchemaReady() {
     const migration = await (await db())
       .collection<{ _id: string; version: number }>("schema_migrations")
       .findOne({ _id: "current" }, { projection: { version: 1 } });
-    if (migration?.version !== 2)
+    if (migration?.version !== 3)
       throw new ConfigurationError(
         "Database schema is not ready",
         "Run npm run db:setup against the configured database before serving production traffic.",

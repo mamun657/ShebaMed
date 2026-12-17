@@ -8,6 +8,7 @@ import { Localize, translate, translateTemplate, useI18n } from "@/lib/i18n";
 import type { NotificationFeed, ReminderNotificationView } from "@/lib/medadhere";
 import { formatDateTime } from "./medadhere-format";
 import { syncDevicePush } from "./push-client";
+import { queueMedAdhereOperation } from "@/lib/medadhere-offline";
 
 export const notificationsChangedEvent = "medadhere-notifications-changed";
 
@@ -132,7 +133,10 @@ export function NotificationBell() {
             }
           : current,
       );
-      void api("medadhere/notifications/read", "POST", { ids: [notification.id] }).catch(() => undefined);
+      if (!navigator.onLine)
+        void queueMedAdhereOperation({ type: "NOTIFICATION_READ", ids: [notification.id] });
+      else
+        void api("medadhere/notifications/read", "POST", { ids: [notification.id] }).catch(() => undefined);
     }
     router.push(notification.url);
   }
@@ -255,7 +259,14 @@ export function NotificationBell() {
                                 void act(
                                   `${notification.id}:${minutes}`,
                                   async () => {
-                                    await api(`medadhere/doses/${notification.doseEventId}/snooze`, "POST", { minutes });
+                                    if (!navigator.onLine) {
+                                      await queueMedAdhereOperation({ type: "DOSE_SNOOZE", doseId: notification.doseEventId!, minutes: minutes as 10 | 30 | 60 });
+                                      await queueMedAdhereOperation({ type: "NOTIFICATION_READ", ids: [notification.id] });
+                                      return;
+                                    }
+                                    await api(`medadhere/doses/${notification.doseEventId}/snooze`, "POST", { minutes }, undefined, {
+                                      "Idempotency-Key": crypto.randomUUID(),
+                                    });
                                     await api("medadhere/notifications/read", "POST", { ids: [notification.id] });
                                   },
                                   "Your medication reminder was snoozed successfully.",
@@ -270,7 +281,16 @@ export function NotificationBell() {
                             type="button"
                             disabled={busy !== null}
                             onClick={() =>
-                              void act(notification.id, () => api("medadhere/notifications/read", "POST", { ids: [notification.id] }), "Notification marked as read.")
+                                void act(
+                                  notification.id,
+                                  async () => {
+                                    if (!navigator.onLine)
+                                      await queueMedAdhereOperation({ type: "NOTIFICATION_READ", ids: [notification.id] });
+                                    else
+                                      await api("medadhere/notifications/read", "POST", { ids: [notification.id] });
+                                  },
+                                  "Notification marked as read.",
+                                )
                             }
                           >
                             <Check size={14} aria-hidden="true" /> Mark as read

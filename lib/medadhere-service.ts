@@ -512,7 +512,12 @@ export async function recordDose(
   status: StoredDoseStatus,
   notes: string,
   now = new Date(),
+  requestId: string | null = null,
 ) {
+  if (requestId) {
+    const retried = await d.collection("medication_dose_events").findOne({ _id: objectId(doseId), patientId, requestId });
+    if (retried) return toDoseView(retried, (await plansById(d, patientId, [retried.planId])).get(retried.planId), now);
+  }
   const event = await ownedDose(d, patientId, doseId);
   if (event.scheduledDate > todayIn(event.timezone, now))
     throw new AppError(409, "Future doses cannot be recorded yet.");
@@ -530,6 +535,7 @@ export async function recordDose(
         notes,
         snoozedUntil: null,
         updatedAt: now,
+        ...(requestId ? { requestId } : {}),
       },
       $inc: { version: 1 },
       ...(event.status !== status
@@ -545,7 +551,14 @@ export async function recordDose(
   return toDoseView(result, (await plansById(d, patientId, [event.planId])).get(event.planId), now);
 }
 
-export async function snoozeDose(d: Db, patientId: string, doseId: string, minutes: number, now = new Date()) {
+export async function snoozeDose(d: Db, patientId: string, doseId: string, minutes: number, now = new Date(), requestId: string | null = null) {
+  if (requestId) {
+    const retried = await d.collection("medication_dose_events").findOne({ _id: objectId(doseId), patientId, requestId });
+    if (retried) {
+      const plan = await d.collection("medication_plans").findOne({ _id: objectId(retried.planId), patientId });
+      return toDoseView(retried, plan ?? undefined, now);
+    }
+  }
   const event = await ownedDose(d, patientId, doseId);
   const plan = await d.collection("medication_plans").findOne({ _id: objectId(event.planId), patientId });
   if (!plan || plan.status !== "ACTIVE") throw new AppError(409, "Reminders are only available for active plans.");
@@ -553,7 +566,7 @@ export async function snoozeDose(d: Db, patientId: string, doseId: string, minut
   if ("error" in outcome) throw new AppError(409, outcome.error!);
   const result = await d.collection("medication_dose_events").findOneAndUpdate(
     { _id: event._id, patientId, status: "PENDING", version: event.version ?? 1 },
-    { $set: { snoozedUntil: outcome.until, updatedAt: now }, $inc: { snoozeCount: 1, version: 1 } },
+    { $set: { snoozedUntil: outcome.until, updatedAt: now, ...(requestId ? { requestId } : {}) }, $inc: { snoozeCount: 1, version: 1 } },
     { returnDocument: "after" },
   );
   if (!result) throw new AppError(409, "This dose changed. Refresh and try again.");
@@ -633,12 +646,28 @@ export async function adherence(d: Db, patientId: string, days: number, now = ne
     .collection("medication_dose_events")
     .find({ patientId, scheduledDate: { $gte: from, $lte: to }, prn: { $ne: true } })
     .toArray();
-  const views = await doseViews(d, patientId, events, now);
+  const planIds = [...new Set(events.map((event) => event.planId))]
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+  const plans = planIds.length
+    ? await d.collection("medication_plans").find({ _id: { $in: planIds }, patientId }).toArray()
+    : [];
+  const plansById = new Map(plans.map((plan) => [String(plan._id), plan]));
+  const eligibleEvents = events.filter((event) => {
+    const plan = plansById.get(event.planId);
+    if (!plan) return false;
+    if (plan.status === "CANCELLED" || plan.status === "COMPLETED") {
+      const endedAt = plan.status === "CANCELLED" ? plan.cancelledAt : plan.completedAt;
+      if (endedAt && new Date(event.scheduledAt).getTime() > new Date(endedAt).getTime()) return false;
+    }
+    return true;
+  });
+  const views = await doseViews(d, patientId, eligibleEvents, now);
   const daily = [];
   for (let date = from; date <= to; date = addDays(date, 1))
-    daily.push({ date, summary: summarizeAdherence(events.filter((event) => event.scheduledDate === date) as never, now) });
+    daily.push({ date, summary: summarizeAdherence(eligibleEvents.filter((event) => event.scheduledDate === date) as never, now) });
   const groups = new Map<string, Document[]>();
-  for (const event of events) {
+  for (const event of eligibleEvents) {
     const key = `${event.planId}:${event.medicineId}`;
     groups.set(key, [...(groups.get(key) ?? []), event]);
   }
@@ -652,7 +681,7 @@ export async function adherence(d: Db, patientId: string, days: number, now = ne
       summary: summarizeAdherence(items as never, now),
     };
   });
-  return { from, to, days, summary: summarizeAdherence(events as never, now), daily, byMedicine };
+  return { from, to, days, summary: summarizeAdherence(eligibleEvents as never, now), daily, byMedicine };
 }
 
 export async function overview(d: Db, patientId: string, now = new Date()): Promise<MedicationOverview> {
@@ -854,10 +883,13 @@ export async function addPushSubscription(d: Db, patientId: string, body: unknow
   const input = pushSubscriptionSchema.parse(body);
   if (!isAllowedPushEndpoint(input.endpoint)) throw new AppError(400, "This push service is not supported.");
   const hash = endpointHash(input.endpoint);
+  const existing = await d.collection("medication_push_subscriptions").findOne({ endpointHash: hash });
+  if (existing && String(existing.patientId) !== patientId)
+    throw new AppError(409, "This push subscription belongs to another patient.");
   const count = await d.collection("medication_push_subscriptions").countDocuments({ patientId, endpointHash: { $ne: hash } });
   if (count >= 10) throw new AppError(409, "Remove an older device before adding another.");
   await d.collection("medication_push_subscriptions").updateOne(
-    { endpointHash: hash },
+    { endpointHash: hash, patientId },
     {
       $set: {
         patientId,

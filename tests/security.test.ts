@@ -270,6 +270,22 @@ describe("Request boundaries", () => {
         }),
       ),
     ).not.toThrow());
+  it("requires the configured HTTPS origin for production mutations", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+    try {
+      expect(() =>
+        checkOrigin(
+          new Request("http://localhost:3000/api/access", {
+            method: "POST",
+            headers: { origin: "http://localhost:3000" },
+          }),
+        ),
+      ).toThrow(/HTTPS/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("rejects malformed IDs", () => expect(() => oid("{$ne:null}")).toThrow());
   it("accepts actual object IDs", () =>
     expect(oid(String(new ObjectId()))).toBeInstanceOf(ObjectId));

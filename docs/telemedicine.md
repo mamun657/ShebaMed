@@ -10,7 +10,7 @@ Patient browser ─┐                                 ┌─ Doctor browser
                  ▼                                  ▼
            ShebaMed (Next.js, app/api/[...path]) ── MongoDB
                  │  server-side only: LIVEKIT_API_KEY/SECRET
-                 │  creates room + signs 10-minute tokens
+                 │  creates room + signs 60-second join tokens
                  ▼
            LiveKit SFU (separate server, WSS + UDP/TCP/TURN media)
                  └── webhooks (signed) ──► /api/telemedicine/webhook
@@ -18,6 +18,9 @@ Patient browser ─┐                                 ┌─ Doctor browser
 
 - Every room belongs to exactly one appointment: `shebamed-appt-<appointmentId>`, created by the server, `max_participants: 2`. The browser never chooses a room, identity or role.
 - `POST /api/telemedicine/token` re-checks on every call (initial join and rejoin): caller is the appointment's patient or doctor, the doctor is currently approved **and** BMDC-verified (manual, see doctor-access.md), status is CONFIRMED or IN_PROGRESS, now is between 10 minutes before the start and 30 minutes after the end, and the patient's telemedicine consent exists. Tokens allow camera and microphone only (no data channel, no screen share, no metadata changes).
+- Cancellation, rejection, and completion commit the terminal appointment status and a durable room-termination task together. The web request attempts deletion immediately; failed attempts are recorded and retried with bounded exponential backoff by the supervised worker. A successful room deletion disconnects current participants. The token endpoint also atomically rechecks appointment ownership, status, and join window immediately before signing a 60-second token.
+- LiveKit access JWTs are stateless. The self-hosted production config therefore disables automatic room creation (`room.auto_create: false`), while application tokens explicitly deny `roomCreate`. The app creates rooms through its authenticated server API before admitting participants. With this admission setting, a previously issued token cannot recreate a deleted room; successful `DeleteRoom` disconnects connected participants. **This is a LiveKit admission-control safeguard, not JWT revocation.** The exact deployed LiveKit version/configuration must pass the post-termination reconnect test before enabling telemedicine. If room deletion fails, access to any current room cannot be guaranteed to end until a retry succeeds; alert on `roomTerminationStatus: FAILED` and keep the supervised worker running.
+- Webhook requests are signature-checked against the raw body, streamed with a 64 KiB limit, and deduplicated by LiveKit event ID. The endpoint must be publicly reachable by LiveKit over HTTPS in production; LiveKit delivery retries are helpful but not guaranteed.
 - Booking never grants access to medical records. A doctor sees the patient's name, age and reason; records only through Doctor Access.
 - Consultations are **not recorded**. No egress/recording service is deployed. Recording would need separate informed consent and a retention policy first.
 - Video is gated by `TELEMEDICINE_ENABLED=true` plus the three LiveKit variables. When disabled, joining shows "Video consultations are not available yet" — there is no fake call.
@@ -39,21 +42,21 @@ Patient browser ─┐                                 ┌─ Doctor browser
    .tools/livekit/bin/livekit-server.exe --config .tools/livekit/livekit.yaml
    ```
    The local config sets `rtc.enable_loopback_candidate: true` so browsers on the same machine can connect over 127.0.0.1. Do not use that setting in production.
-2. Put the values from `.tools/livekit/dev.env` and `TELEMEDICINE_ENABLED=true` into your own `.env.local` if you want calls in `npm run dev`. Camera/microphone work on `http://localhost`; any other origin needs HTTPS.
+2. Set `room.auto_create: false` in `.tools/livekit/livekit.yaml`, then start the server. Put the values from `.tools/livekit/dev.env` and `TELEMEDICINE_ENABLED=true` into your own `.env.local` if you want calls in `npm run dev`. Camera/microphone work on `http://localhost`; any other origin needs HTTPS.
 3. Real-call test (isolated database, separate server on :3100, two browsers with fake devices): `npm run test:e2e:telemedicine`. It refuses to run unless the database name starts with `shebamed_e2e_` and drops that database at the end.
 
 ## Production deployment
 
 Templates: `deploy/livekit/` (`docker-compose.yml`, `livekit.production.yaml`, `Caddyfile`).
 
-1. A Linux VM with a public IP for LiveKit, separate from the app. Provision it in a Bangladesh data centre to meet the residency requirement below.
+1. A Linux VM with a public IP for LiveKit, separate from the app. Provision it in a Bangladesh data centre to meet the residency requirement below. The supplied self-hosted config has `room.auto_create: false`; preserve this setting. For LiveKit Cloud, disable **Automatically create rooms on participant join** in project settings.
 2. DNS: `rtc.example.com` (signalling, WSS) and `turn.example.com` (TURN/TLS) → the VM. Obtain certificates (Caddy does this for `rtc.`; use certbot for `turn.` or point both at one certificate).
 3. Firewall: TCP 443 (Caddy → WSS), TCP 7881 (ICE/TCP), UDP 50000–60000 (media), UDP 3478 (TURN/UDP), TCP 5349 (TURN/TLS). Keep 7880 bound to 127.0.0.1.
 4. Generate a long random key pair, store it in the host's secret store, and start: `LIVEKIT_KEYS="<key>: <secret>" docker compose up -d`.
 5. App: set the variables above (`wss://`), confirm `NEXT_PUBLIC_APP_URL` is the HTTPS origin, run `npm run db:setup` (creates appointments, consents, sessions and prescription indexes), then set `TELEMEDICINE_ENABLED=true`.
 6. Verify: `curl https://rtc.example.com/` → `OK`; a test call between two real devices on different networks (one on mobile data) before opening to patients.
 
-Health and monitoring: container health check on `http://127.0.0.1:7880/`; LiveKit's Prometheus endpoint can be enabled with `prometheus_port`; alert on webhook failures and on token-endpoint 503s ("video service is unreachable"). Back up MongoDB (appointments, consents, consultation_sessions, prescriptions, audit_events) with Atlas continuous backup or `mongodump`; LiveKit itself holds no persistent patient data.
+Health and monitoring: container health check on `http://127.0.0.1:7880/`; LiveKit's Prometheus endpoint can be enabled with `prometheus_port`; alert on webhook failures, token-endpoint 503s, and terminal appointments whose `roomTerminationStatus` is `FAILED` or `RETRYING` beyond the 30-second lease. Keep the supervised app worker online: it retries room deletion every 15 seconds, with per-appointment backoff capped at five minutes and no automatic attempt limit. `npm run reconcile` also performs a one-shot retry. Back up MongoDB (appointments, consents, consultation_sessions, prescriptions, audit_events) with Atlas continuous backup or `mongodump`; LiveKit itself holds no persistent patient data.
 
 ## Compliance checklist (DGHS National Telehealth Guideline, published 8 April 2026)
 

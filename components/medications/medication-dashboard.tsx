@@ -27,6 +27,15 @@ import { MyMedicines } from "./my-medicines";
 import { announceNotificationsChanged } from "./notification-center";
 import { ReminderStatus } from "./reminder-status";
 import { TodayMedicines, type ScheduleData } from "./today-medicines";
+import {
+  cacheMedAdhereSchedule,
+  getMedAdhereSyncMetadata,
+  pendingMedAdhereOperations,
+  queueMedAdhereOperation,
+  readCachedMedAdhereSchedule,
+  syncPendingMedAdhereOperations,
+  type MedAdhereSyncState,
+} from "@/lib/medadhere-offline";
 
 type TabId = "today" | "medicines";
 
@@ -89,6 +98,9 @@ export function MedicationsModule() {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [overviewFailure, setOverviewFailure] = useState<LoadFailure | null>(null);
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
+  const [syncState, setSyncState] = useState<MedAdhereSyncState>("Online");
+  const [pendingSync, setPendingSync] = useState(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [plans, setPlans] = useState<MedicationPlanView[] | null>(null);
   const [plansLoading, setPlansLoading] = useState(false);
   const [plansFailure, setPlansFailure] = useState<LoadFailure | null>(null);
@@ -116,6 +128,11 @@ export function MedicationsModule() {
   const [history, setHistory] = useState<DoseView[]>([]);
   const [historyFailure, setHistoryFailure] = useState<LoadFailure | null>(null);
   const scheduleController = useRef<AbortController | null>(null);
+  const scheduleRequest = useRef<{
+    key: string;
+    controller: AbortController;
+    promise: Promise<boolean>;
+  } | null>(null);
   const overviewController = useRef<AbortController | null>(null);
   const plansController = useRef<AbortController | null>(null);
   const remindersController = useRef<AbortController | null>(null);
@@ -125,13 +142,47 @@ export function MedicationsModule() {
   const refreshInFlight = useRef(false);
   const refreshQueued = useRef(false);
   const refreshQueuedPlans = useRef(false);
+  const scheduleEffectGeneration = useRef(0);
 
   useEffect(() => () => {
-    scheduleController.current?.abort();
     overviewController.current?.abort();
     plansController.current?.abort();
     remindersController.current?.abort();
     prescriptionsController.current?.abort();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshSyncStatus = async () => {
+      const [operations, metadata] = await Promise.all([
+        pendingMedAdhereOperations(),
+        getMedAdhereSyncMetadata(),
+      ]);
+      if (!active) return;
+      setPendingSync(operations.length);
+      setLastSyncedAt(metadata.lastSyncedAt);
+      setSyncState(!navigator.onLine ? "Offline" : operations.length ? "Sync Pending" : "Synced");
+    };
+    const sync = async () => {
+      if (!navigator.onLine) {
+        setSyncState("Offline");
+        return;
+      }
+      setSyncState("Syncing");
+      await syncPendingMedAdhereOperations();
+      await refreshSyncStatus();
+    };
+    const onOnline = () => void sync();
+    const onOffline = () => setSyncState("Offline");
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    void refreshSyncStatus();
+    if (navigator.onLine) void sync();
+    return () => {
+      active = false;
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
   }, []);
 
   const loadOverview = useCallback(async () => {
@@ -159,34 +210,52 @@ export function MedicationsModule() {
     }
   }, []);
 
-  const loadSchedule = useCallback(async (includeUpcoming: boolean) => {
+  const loadSchedule = useCallback((includeUpcoming: boolean) => {
+    const params = new URLSearchParams();
+    if (date) params.set("date", date);
+    if (includeUpcoming) params.set("includeUpcoming", "1");
+    const query = params.toString();
+    const pending = scheduleRequest.current;
+    if (pending?.key === query && !pending.controller.signal.aborted)
+      return pending.promise;
+
     scheduleController.current?.abort();
     const controller = new AbortController();
     scheduleController.current = controller;
     setScheduleLoading(true);
     setScheduleFailure(null);
-    const params = new URLSearchParams();
-    if (date) params.set("date", date);
-    if (includeUpcoming) params.set("includeUpcoming", "1");
-    const query = params.toString();
-    try {
-      const data = (await api(`medadhere/schedule${query ? `?${query}` : ""}`, "GET", undefined, controller.signal)) as ScheduleData;
-      if (controller.signal.aborted) return false;
-      setSchedule(data);
-      if (includeUpcoming) initialScheduleNeeded.current = false;
-      return true;
-    } catch (error) {
-      if (controller.signal.aborted) return false;
-      const next = describeFailure(error);
-      if (next.kind === "session") setSessionExpired(true);
-      setScheduleFailure(next);
-      return false;
-    } finally {
-      if (scheduleController.current === controller) {
-        scheduleController.current = null;
-        setScheduleLoading(false);
+    const promise = (async () => {
+      try {
+        const data = (await api(`medadhere/schedule${query ? `?${query}` : ""}`, "GET", undefined, controller.signal)) as ScheduleData;
+        if (controller.signal.aborted) return false;
+        setSchedule(data);
+        void cacheMedAdhereSchedule(data, data.date);
+        if (includeUpcoming) initialScheduleNeeded.current = false;
+        return true;
+      } catch (error) {
+        if (controller.signal.aborted) return false;
+        const next = describeFailure(error);
+        if (next.kind === "session") setSessionExpired(true);
+        if (!navigator.onLine) {
+          const cached = await readCachedMedAdhereSchedule(date ?? todayIn(defaultTimezone));
+          if (cached) {
+            setSchedule(cached as ScheduleData);
+            setScheduleLoading(false);
+            return true;
+          }
+        }
+        setScheduleFailure(next);
+        return false;
+      } finally {
+        if (scheduleController.current === controller) {
+          scheduleController.current = null;
+          scheduleRequest.current = null;
+          setScheduleLoading(false);
+        }
       }
-    }
+    })();
+    scheduleRequest.current = { key: query, controller, promise };
+    return promise;
   }, [date]);
 
   const loadPlans = useCallback(async (force = false) => {
@@ -376,6 +445,7 @@ export function MedicationsModule() {
   }, [refresh]);
 
   useEffect(() => {
+    scheduleEffectGeneration.current += 1;
     const includeUpcoming = initialScheduleNeeded.current;
     let active = true;
     void loadSchedule(includeUpcoming).then((loaded) => {
@@ -386,7 +456,11 @@ export function MedicationsModule() {
     });
     return () => {
       active = false;
-      scheduleController.current?.abort();
+      const cleanupGeneration = ++scheduleEffectGeneration.current;
+      queueMicrotask(() => {
+        if (scheduleEffectGeneration.current === cleanupGeneration)
+          scheduleController.current?.abort();
+      });
     };
   }, [date, loadOverview, loadSchedule]);
 
@@ -448,6 +522,41 @@ export function MedicationsModule() {
       SKIPPED: "Dose marked as skipped.",
       PENDING: "Dose entry cleared.",
     };
+    if (!navigator.onLine) {
+      await queueMedAdhereOperation({ type: "DOSE_STATUS", doseId: dose.id, status, notes: "" });
+      if ("serviceWorker" in navigator) {
+        void navigator.serviceWorker.ready
+          .then((registration) => {
+            const syncRegistration = registration as ServiceWorkerRegistration & {
+              sync?: { register(tag: string): Promise<void> };
+            };
+            if (syncRegistration.sync) return syncRegistration.sync.register("medadhere-sync");
+          })
+          .catch(() => undefined);
+      }
+      setSchedule((current) =>
+        current
+          ? {
+              ...current,
+              doses: current.doses.map((item) =>
+                item.id === dose.id
+                  ? {
+                      ...item,
+                      status,
+                      recordedAt: status === "PENDING" ? null : new Date().toISOString(),
+                      takenAt: status === "TAKEN" ? new Date().toISOString() : null,
+                    }
+                  : item,
+              ),
+            }
+          : current,
+      );
+      setPendingSync((current) => current + 1);
+      setSyncState("Sync Pending");
+      pushToast(translate(messages[status], locale));
+      setBusyId(null);
+      return;
+    }
     await run(() => api(`medadhere/doses/${dose.id}/status`, "POST", { status }), messages[status]);
     setBusyId(null);
   }
@@ -469,6 +578,23 @@ export function MedicationsModule() {
       () => api("medadhere/prn", "POST", { planId: medicine.planId, medicineId: medicine.medicineId }, undefined, { "Idempotency-Key": requestKey() }),
       "As-needed dose recorded.",
     );
+  }
+
+  async function snooze(dose: DoseView) {
+    setBusyId(dose.id);
+    if (!navigator.onLine) {
+      await queueMedAdhereOperation({ type: "DOSE_SNOOZE", doseId: dose.id, minutes: 10 });
+      setPendingSync((current) => current + 1);
+      setSyncState("Sync Pending");
+      pushToast("Dose snoozed offline. It will synchronize when you reconnect.");
+      setBusyId(null);
+      return;
+    }
+    await run(
+      () => api(`medadhere/doses/${dose.id}/snooze`, "POST", { minutes: 10 }),
+      "Dose snoozed for 10 minutes.",
+    );
+    setBusyId(null);
   }
 
   const timezone = overview?.timezone ?? schedule?.timezone ?? reminders?.preferences.timezone ?? defaultTimezone;
@@ -607,6 +733,11 @@ export function MedicationsModule() {
   return (
     <Localize>
       <section className="med-module">
+        <div className="med-sync-status" role="status" aria-live="polite" data-state={syncState}>
+          <strong>{syncState}</strong>
+          {pendingSync > 0 && <span>{pendingSync} operation(s) pending</span>}
+          {lastSyncedAt && <span>Last synchronized: {new Date(lastSyncedAt).toLocaleString()}</span>}
+        </div>
         <Tabs items={tabs} value={tab} onChange={(value) => setTab(value as TabId)} ariaLabel="Medication module">
           {tab === "today" ? (
             schedule ? (
@@ -632,6 +763,7 @@ export function MedicationsModule() {
                   onRetryOverview={() => void loadOverview()}
                   busyId={busyId}
                   onRecord={requestRecord}
+                  onSnooze={(dose) => void snooze(dose)}
                   onPrn={recordPrn}
                   onAdd={() => setForm({ key: requestKey() })}
                   onBackToToday={() => setDate(null)}

@@ -196,6 +196,15 @@ export async function createSession(userId: string) {
     maxAge: 8 * 3600,
   });
 }
+export async function clearSession() {
+  (await cookies()).set("shebamed_session", "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+}
 export async function currentUser() {
   const token = (await cookies()).get("shebamed_session")?.value;
   if (!token) throw new AppError(401, "Please sign in");

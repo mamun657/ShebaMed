@@ -13,6 +13,7 @@ import {
   currentUser,
   publicUser,
   recover,
+  clearSession,
 } from "@/lib/auth";
 import {
   AppError,
@@ -215,6 +216,33 @@ const pendingRecord = (record: Document) =>
   ["UPLOADED", "QUEUED", "PROCESSING"].includes(record.status);
 const recordWorker = (pending: boolean) =>
   pending ? workerStatus().catch(() => ({ online: false, lastSeenAt: null })) : null;
+async function readLimitedBody(request: Request, maxBytes: number) {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        throw new AppError(413, "Request body too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
 async function handle(
   req: NextRequest,
   { params }: { params: Promise<{ path: string[] }> },
@@ -234,9 +262,7 @@ async function handle(
     if (route === "telemedicine/webhook" && method === "POST") {
       if (Number(req.headers.get("content-length") || 0) > 64 * 1024)
         throw new AppError(413, "Request body too large");
-      const raw = await req.text();
-      if (raw.length > 64 * 1024)
-        throw new AppError(413, "Request body too large");
+      const raw = await readLimitedBody(req, 64 * 1024);
       let event;
       try {
         event = await receiveTelemedicineWebhook(
@@ -378,7 +404,7 @@ async function handle(
       const token = (await cookies()).get("shebamed_session")?.value;
       if (token)
         await d.collection("sessions").deleteOne({ tokenHash: digest(token) });
-      (await cookies()).delete("shebamed_session");
+      await clearSession();
       return json({ ok: true });
     }
     if (route === "auth/password" && method === "POST") {
@@ -404,7 +430,7 @@ async function handle(
           },
         );
       await d.collection("sessions").deleteMany({ userId: uid });
-      (await cookies()).delete("shebamed_session");
+      await clearSession();
       await audit(uid, "PASSWORD_CHANGED", uid);
       return json({ ok: true });
     }

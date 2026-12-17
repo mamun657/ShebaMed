@@ -330,7 +330,7 @@ em {
   max-width: 1440px;
   margin: auto;
   display: grid;
-  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.02fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: clamp(28px, 3vw, 44px);
   padding: 38px clamp(28px, 4vw, 58px) 40px;
   align-items: center;
@@ -9405,6 +9405,8 @@ th.actions-cell {
   .ai-panel { padding: 16px; }
   .ai-header { flex-direction: column; }
   .ai-header-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .ai-header-actions .ai-settings[open] { flex: 1 1 100%; }
+  .ai-settings-panel { position: static; width: 100%; margin-top: 8px; }
   .chat-thread { min-height: 180px; max-height: 55vh; padding: 8px; }
   .chat-message.user { width: 96%; }
   .chat-input { align-items: stretch; }

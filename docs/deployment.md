@@ -1,6 +1,6 @@
 # Deployment
 
-Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, private server-side environment variables and a separate worker. Run `npm run db:setup` as a controlled deployment migration before serving traffic, then run `npm run db:check` to verify connectivity and schema readiness. Both commands use `.env.local` when it exists and otherwise use environment variables injected by the deployment environment. Normal production medication requests only check the recorded schema version; they do not create collections or indexes. Native OCR dependencies need a compatible Linux/macOS/Windows environment.
+Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, private server-side environment variables and a separate worker. Run `npm run db:setup` as a controlled deployment migration before serving traffic, then run `npm run db:check` to verify connectivity and schema readiness (current schema version: 3). Both commands use `.env.local` when it exists and otherwise use environment variables injected by the deployment environment. Normal production medication requests only check the recorded schema version; they do not create collections or indexes. Native OCR dependencies need a compatible Linux/macOS/Windows environment.
 
 Development: `npm run dev:all` starts the server and the worker together, or `npm run dev` and `npm run worker` in separate terminals. Production: `npm run build`, `npm start` and a supervised `npm run worker`. Use HTTPS and set NEXT_PUBLIC_APP_URL to the exact origin; mismatches are rejected as CSRF attempts. Never put database or AI keys in NEXT_PUBLIC variables.
 
@@ -49,7 +49,7 @@ An alternative is to use a standard (non-SRV) Atlas URI with an explicit `replic
 
 ## Worker requirement
 
-OCR rasterization, Groq extraction, retry recovery and expiration-event logging run in `scripts/worker.ts` as a separate long-lived process. `processing_jobs` rows persist in MongoDB with leases and bounded attempts, so a worker restart resumes work rather than losing it, but a host that never runs the worker will leave uploads stuck in `UPLOADED`.
+OCR rasterization, Groq extraction, retry recovery, expiration-event logging, and failed LiveKit room-termination retries run in `scripts/worker.ts` as a separate long-lived process. Processing jobs persist in MongoDB with leases and bounded attempts; room termination remains queued with backoff until success. A worker restart resumes both kinds of work. A host that never runs the worker will leave uploads stuck in `UPLOADED` and failed room deletions unretried.
 
 The worker needs native canvas support for PDF rasterization. `@napi-rs/canvas` 1.x and `pdfjs-dist` v6 must stay on the pinned versions together: `pdfjs-dist` v6 calls `standardFontDataUrl` and `cleanup()` and rasterizes images through the native canvas bindings, and an older `@napi-rs/canvas` segfaults inside that path.
 

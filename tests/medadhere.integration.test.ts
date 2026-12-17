@@ -342,6 +342,12 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
       expect((await call(patient, "POST", "medadhere/push-subscriptions", subscription)).status).toBe(201);
       await call(patient, "POST", "medadhere/push-subscriptions", subscription);
       expect(await d.collection("medication_push_subscriptions").countDocuments({ patientId: String(patient._id) })).toBe(1);
+      expect(await status(call(other, "POST", "medadhere/push-subscriptions", subscription))).toBe(409);
+      expect(
+        await d.collection("medication_push_subscriptions").findOne({
+          endpointHash: endpointHash(subscription.endpoint),
+        }),
+      ).toMatchObject({ patientId: String(patient._id) });
       expect(await status(call(patient, "POST", "medadhere/push-subscriptions", { ...subscription, endpoint: "https://evil.example/push" }))).toBe(400);
       const settings = (await call(patient, "GET", "medadhere/reminders")).data as Document;
       expect(settings.channels.webPush).toBe(true);

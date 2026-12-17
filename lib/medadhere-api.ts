@@ -106,13 +106,13 @@ export async function handleMedAdhere(
     const body = z
       .object({ status: z.enum(recordableDoseStatuses), notes: z.string().trim().max(300).default("") })
       .parse(await request.read());
-    const dose = await recordDose(d, patientId, id, body.status, body.notes);
+    const dose = await recordDose(d, patientId, id, body.status, body.notes, new Date(), requestId(request.headers));
     await audit(patientId, `MEDICATION_DOSE_${body.status}`, dose.id);
     return { data: { dose } };
   }
   if (resource === "doses" && id && action === "snooze" && method === "POST") {
     const body = z.object({ minutes: z.union([z.literal(10), z.literal(30), z.literal(60)], { error: "Choose a supported snooze duration." }) }).parse(await request.read());
-    const dose = await snoozeDose(d, patientId, id, body.minutes);
+    const dose = await snoozeDose(d, patientId, id, body.minutes, new Date(), requestId(request.headers));
     await audit(patientId, "MEDICATION_DOSE_SNOOZED", dose.id);
     return { data: { dose } };
   }

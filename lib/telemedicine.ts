@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
 import {
   AccessToken,
@@ -26,7 +26,8 @@ export const slotLeadMinutes = 15;
 export const joinEarlyMinutes = 10;
 export const joinLateMinutes = 30;
 export const bookingHorizonDays = 30;
-export const tokenTtlSeconds = 600;
+export const tokenTtlSeconds = 60;
+export const roomTerminationRetryDelaysMs = [5000, 15000, 60000, 300000] as const;
 
 export const appointmentStatuses = [
   "REQUESTED",
@@ -164,9 +165,30 @@ export function telemedicineConfig(
   const url = env.LIVEKIT_URL ?? "";
   const apiKey = env.LIVEKIT_API_KEY ?? "";
   const apiSecret = env.LIVEKIT_API_SECRET ?? "";
+  let validWebSocketUrl = false;
+  let secureWebSocketUrl = false;
+  try {
+    const parsedUrl = new URL(url);
+    validWebSocketUrl =
+      ["ws:", "wss:"].includes(parsedUrl.protocol) &&
+      !!parsedUrl.hostname &&
+      !parsedUrl.username &&
+      !parsedUrl.password &&
+      !parsedUrl.search &&
+      !parsedUrl.hash;
+    secureWebSocketUrl =
+      validWebSocketUrl && parsedUrl.protocol === "wss:";
+  } catch {
+    validWebSocketUrl = false;
+  }
+  const secureProductionUrl =
+    env.NODE_ENV !== "production" || secureWebSocketUrl;
   return {
     enabled:
-      env.TELEMEDICINE_ENABLED === "true" && !!(url && apiKey && apiSecret),
+      env.TELEMEDICINE_ENABLED === "true" &&
+      !!(url && apiKey && apiSecret) &&
+      validWebSocketUrl &&
+      secureProductionUrl,
     url,
     apiKey,
     apiSecret,
@@ -222,6 +244,7 @@ export function buildConsultationToken(
   token.addGrant({
     roomJoin: true,
     room: participant.room,
+    roomCreate: false,
     canPublish: true,
     canSubscribe: true,
     canPublishData: false,
@@ -229,6 +252,191 @@ export function buildConsultationToken(
     canUpdateOwnMetadata: false,
   });
   return token;
+}
+
+export type AppointmentRoomAdmin = {
+  createRoom(options: {
+    name: string;
+    emptyTimeout: number;
+    maxParticipants: number;
+  }): Promise<unknown>;
+  deleteRoom(room: string): Promise<void>;
+};
+
+function roomAdminFor(config: { url: string; apiKey: string; apiSecret: string }): AppointmentRoomAdmin {
+  const client = new RoomServiceClient(
+    livekitHttpUrl(config.url),
+    config.apiKey,
+    config.apiSecret,
+  );
+  return {
+    createRoom: async (options) => {
+      await client.createRoom(options);
+    },
+    deleteRoom: (room) => client.deleteRoom(room),
+  };
+}
+
+function roomAdminIfConfigured(roomAdmin?: AppointmentRoomAdmin) {
+  if (roomAdmin) return roomAdmin;
+  const config = telemedicineConfig();
+  return config.url && config.apiKey && config.apiSecret
+    ? roomAdminFor(config)
+    : null;
+}
+
+function roomAccessFilter(
+  appointmentId: ObjectId,
+  userId: string,
+  role: string,
+  now: Date,
+) {
+  return {
+    _id: appointmentId,
+    ...(role === "PATIENT" ? { patientId: userId } : { doctorId: userId }),
+    status: { $in: ["CONFIRMED", "IN_PROGRESS"] },
+    startAt: { $lte: new Date(now.getTime() + joinEarlyMinutes * 60000) },
+    endAt: { $gte: new Date(now.getTime() - joinLateMinutes * 60000) },
+  };
+}
+
+async function authorizeRoomToken(
+  d: Db,
+  appointmentId: ObjectId,
+  userId: string,
+  role: "PATIENT" | "DOCTOR",
+  now: Date,
+  config: { apiKey: string; apiSecret: string },
+) {
+  const session = connection().startSession();
+  const authorization: {
+    value: {
+      appointment: Document;
+      user: Document;
+      token: string;
+    } | null;
+  } = {
+    value: null,
+  };
+  try {
+    await session.withTransaction(async () => {
+      authorization.value = null;
+      const accessFilter = roomAccessFilter(
+        appointmentId,
+        userId,
+        role,
+        now,
+      );
+      const appointment = await d
+        .collection("appointments")
+        .findOne(accessFilter, { session });
+      if (!appointment) return;
+
+      const actorUser = await d.collection("users").findOneAndUpdate(
+        {
+          _id: oid(userId),
+          role,
+          status: "ACTIVE",
+          ...(role === "DOCTOR" ? { professionalStatus: "APPROVED" } : {}),
+        },
+        {
+          $set: { telemedicineTokenAuthorizedAt: now },
+          $inc: { telemedicineTokenAuthorizationVersion: 1 },
+        },
+        { session, returnDocument: "after" },
+      );
+      if (!actorUser) return;
+
+      const doctorUser =
+        role === "DOCTOR"
+          ? actorUser
+          : await d.collection("users").findOneAndUpdate(
+              { _id: oid(appointment.doctorId), role: "DOCTOR" },
+              {
+                $set: { telemedicineTokenAuthorizedAt: now },
+                $inc: { telemedicineTokenAuthorizationVersion: 1 },
+              },
+              { session, returnDocument: "after" },
+            );
+      const doctorProfile = await d
+        .collection("doctor_profiles")
+        .findOneAndUpdate(
+          { userId: appointment.doctorId },
+          {
+            $set: { telemedicineTokenAuthorizedAt: now },
+            $inc: { telemedicineTokenAuthorizationVersion: 1 },
+          },
+          { session, returnDocument: "after" },
+        );
+      if (!isVerifiedDoctor(doctorUser, doctorProfile)) return;
+
+      if (role === "PATIENT") {
+        const consent = await d
+          .collection("telemedicine_consents")
+          .findOneAndUpdate(
+            { patientId: userId, appointmentId: String(appointmentId) },
+            {
+              $set: { lastRoomTokenAuthorizedAt: now },
+              $inc: { roomTokenAuthorizationVersion: 1 },
+            },
+            { session, returnDocument: "after" },
+          );
+        if (!consent) return;
+      }
+
+      let authorizedAppointment: Document | null = null;
+      if (role === "DOCTOR" && appointment.status === "CONFIRMED")
+        authorizedAppointment = await d
+          .collection("appointments")
+          .findOneAndUpdate(
+            { ...accessFilter, status: "CONFIRMED" },
+            {
+              $set: {
+                status: "IN_PROGRESS",
+                updatedAt: now,
+                roomTokenAuthorizedAt: now,
+              },
+              $inc: { roomTokenAuthorizationVersion: 1 },
+              $push: {
+                history: {
+                  from: "CONFIRMED",
+                  to: "IN_PROGRESS",
+                  at: now,
+                  by: "SYSTEM",
+                },
+              },
+            } as Document,
+            { session, returnDocument: "after" },
+          );
+      if (!authorizedAppointment)
+        authorizedAppointment = await d
+          .collection("appointments")
+          .findOneAndUpdate(
+            accessFilter,
+            {
+              $set: { roomTokenAuthorizedAt: now },
+              $inc: { roomTokenAuthorizationVersion: 1 },
+            },
+            { session, returnDocument: "after" },
+          );
+      if (!authorizedAppointment) return;
+
+      const token = await buildConsultationToken(config, {
+        identity: `${role.toLowerCase()}-${userId}`,
+        name: actorUser.name,
+        role,
+        room: roomNameFor(String(appointmentId)),
+      }).toJwt();
+      authorization.value = {
+        appointment: authorizedAppointment,
+        user: actorUser,
+        token,
+      };
+    });
+    return authorization.value;
+  } finally {
+    await session.endSession();
+  }
 }
 
 export async function doctorAvailability(d: Db, doctorId: string) {
@@ -430,8 +638,22 @@ export function appointmentView(
   now = new Date(),
   configured = telemedicineConfig().enabled,
 ) {
+  const publicAppointment = { ...appointment };
+  for (const field of [
+    "roomTerminationStatus",
+    "roomTerminationAttemptedAt",
+    "roomTerminationAttempts",
+    "roomTerminationNextAttemptAt",
+    "roomTerminationLeaseId",
+    "roomTerminationLeaseUntil",
+    "roomTerminationLastError",
+    "roomTerminatedAt",
+    "roomTokenAuthorizedAt",
+    "roomTokenAuthorizationVersion",
+  ])
+    delete publicAppointment[field];
   return {
-    ...appointment,
+    ...publicAppointment,
     id: String(appointment._id),
     expired: isExpiredAppointment(appointment, now),
     canJoin: canJoin(appointment, now, configured),
@@ -492,19 +714,270 @@ async function notifyAppointment(
   }
 }
 
-async function endVideoRoom(appointmentId: string) {
-  const config = telemedicineConfig();
-  if (!config.enabled) return;
+async function endVideoRoom(
+  appointmentId: string,
+  roomAdmin?: AppointmentRoomAdmin,
+) {
+  const admin = roomAdminIfConfigured(roomAdmin);
+  if (!admin) return false;
   try {
-    await new RoomServiceClient(
-      livekitHttpUrl(config.url),
-      config.apiKey,
-      config.apiSecret,
-    ).deleteRoom(roomNameFor(appointmentId));
+    await admin.deleteRoom(roomNameFor(appointmentId));
   } catch (error) {
-    const message = (error as Error)?.message ?? "";
-    if (!/not found|not_found|404/i.test(message)) throw error;
+    const details =
+      error && typeof error === "object"
+        ? (error as { code?: unknown; status?: unknown; message?: unknown })
+        : {};
+    const message =
+      typeof details.message === "string" ? details.message : String(error);
+    if (
+      details.status !== 404 &&
+      details.code !== "not_found" &&
+      !/not found|not_found|404/i.test(message)
+    ) {
+      console.error("[telemedicine] LiveKit room termination failed", error);
+      throw new AppError(
+        503,
+        "The appointment ended, but the video room could not be disconnected.",
+      );
+    }
   }
+  return true;
+}
+
+const terminalAppointmentStatuses = ["CANCELLED", "REJECTED", "COMPLETED"];
+const roomTerminationLeaseMs = 30_000;
+
+async function terminateAppointmentRoom(
+  d: Db,
+  appointmentId: string,
+  now: Date,
+  roomAdmin?: AppointmentRoomAdmin,
+  endedBy?: string,
+) {
+  const admin = roomAdminIfConfigured(roomAdmin);
+  if (!admin) {
+    await d.collection("appointments").updateOne(
+      { _id: oid(appointmentId), status: { $in: terminalAppointmentStatuses } },
+      {
+        $set: {
+          roomTerminationStatus: "NOT_CONFIGURED",
+          roomTerminationAttemptedAt: now,
+        },
+        $unset: {
+          roomTerminationNextAttemptAt: "",
+          roomTerminationLeaseId: "",
+          roomTerminationLeaseUntil: "",
+        },
+      },
+    );
+    return "NOT_CONFIGURED" as const;
+  }
+
+  const leaseId = randomUUID();
+  const leaseUntil = new Date(now.getTime() + roomTerminationLeaseMs);
+  const appointment = await d.collection("appointments").findOneAndUpdate(
+    {
+      _id: oid(appointmentId),
+      status: { $in: terminalAppointmentStatuses },
+      roomTerminationStatus: { $in: ["PENDING", "FAILED", "RETRYING"] },
+      $and: [
+        {
+          $or: [
+            { roomTerminationNextAttemptAt: { $exists: false } },
+            { roomTerminationNextAttemptAt: { $lte: now } },
+          ],
+        },
+        {
+          $or: [
+            { roomTerminationLeaseUntil: { $exists: false } },
+            { roomTerminationLeaseUntil: { $lte: now } },
+          ],
+        },
+      ],
+    },
+    {
+      $set: {
+        roomTerminationStatus: "RETRYING",
+        roomTerminationAttemptedAt: now,
+        roomTerminationLeaseId: leaseId,
+        roomTerminationLeaseUntil: leaseUntil,
+      },
+      $inc: { roomTerminationAttempts: 1 },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!appointment) {
+    const current = await d
+      .collection("appointments")
+      .findOne({ _id: oid(appointmentId) });
+    return current?.roomTerminationStatus === "TERMINATED"
+      ? ("TERMINATED" as const)
+      : current?.roomTerminationStatus === "NOT_CONFIGURED"
+        ? ("NOT_CONFIGURED" as const)
+        : ("PENDING" as const);
+  }
+
+  const attempts = Number(appointment.roomTerminationAttempts ?? 1);
+  try {
+    await admin.deleteRoom(roomNameFor(appointmentId));
+  } catch (error) {
+    const details =
+      error && typeof error === "object"
+        ? (error as { code?: unknown; status?: unknown; message?: unknown })
+        : {};
+    const message =
+      typeof details.message === "string" ? details.message : String(error);
+    const roomAlreadyGone =
+      details.status === 404 ||
+      details.code === "not_found" ||
+      /not found|not_found|404/i.test(message);
+    if (!roomAlreadyGone) {
+      const delay =
+        roomTerminationRetryDelaysMs[
+          Math.min(attempts - 1, roomTerminationRetryDelaysMs.length - 1)
+        ];
+      const nextAttemptAt = new Date(now.getTime() + delay);
+      await d.collection("appointments").updateOne(
+        {
+          _id: appointment._id,
+          status: { $in: terminalAppointmentStatuses },
+          roomTerminationStatus: "RETRYING",
+          roomTerminationLeaseId: leaseId,
+        },
+        {
+          $set: {
+            roomTerminationStatus: "FAILED",
+            roomTerminationNextAttemptAt: nextAttemptAt,
+            roomTerminationLastError: "LiveKit room deletion failed",
+          },
+          $unset: {
+            roomTerminationLeaseId: "",
+            roomTerminationLeaseUntil: "",
+          },
+        },
+      );
+      await d.collection("consultation_sessions").updateOne(
+        { appointmentId },
+        {
+          $set: {
+            roomTerminationStatus: "FAILED",
+            roomTerminationAttempts: attempts,
+            roomTerminationNextAttemptAt: nextAttemptAt,
+          },
+          $setOnInsert: {
+            appointmentId,
+            roomName: roomNameFor(appointmentId),
+            createdAt: now,
+            events: [],
+          },
+        },
+        { upsert: true },
+      );
+      console.error(
+        `[telemedicine] LiveKit room termination failed; retry scheduled for appointment ${appointmentId} (attempt ${attempts})`,
+      );
+      return "FAILED" as const;
+    }
+  }
+
+  const result = await d.collection("appointments").updateOne(
+    {
+      _id: appointment._id,
+      status: { $in: terminalAppointmentStatuses },
+      roomTerminationStatus: "RETRYING",
+      roomTerminationLeaseId: leaseId,
+    },
+    {
+      $set: {
+        roomTerminationStatus: "TERMINATED",
+        roomTerminationAttemptedAt: now,
+        roomTerminatedAt: now,
+      },
+      $unset: {
+        roomTerminationNextAttemptAt: "",
+        roomTerminationLeaseId: "",
+        roomTerminationLeaseUntil: "",
+        roomTerminationLastError: "",
+      },
+    },
+  );
+  if (!result.matchedCount) {
+    const current = await d
+      .collection("appointments")
+      .findOne({ _id: appointment._id });
+    return current?.roomTerminationStatus === "TERMINATED"
+      ? ("TERMINATED" as const)
+      : ("PENDING" as const);
+  }
+  await d.collection("consultation_sessions").updateOne(
+    { appointmentId },
+    {
+      $set: {
+        roomTerminationStatus: "TERMINATED",
+        endedAt: now,
+        ...(endedBy ? { endedBy } : {}),
+      },
+      $unset: {
+        roomTerminationNextAttemptAt: "",
+      },
+      $setOnInsert: {
+        appointmentId,
+        roomName: roomNameFor(appointmentId),
+        createdAt: now,
+        events: [],
+      },
+    },
+    { upsert: true },
+  );
+  return "TERMINATED" as const;
+}
+
+export async function retryPendingRoomTerminations(
+  d: Db,
+  now = new Date(),
+  roomAdmin?: AppointmentRoomAdmin,
+) {
+  const admin = roomAdminIfConfigured(roomAdmin);
+  if (!admin) return { attempted: 0, terminated: 0, failed: 0 };
+  const pending = await d
+    .collection("appointments")
+    .find({
+      status: { $in: terminalAppointmentStatuses },
+      roomTerminationStatus: { $in: ["PENDING", "FAILED", "RETRYING"] },
+      $and: [
+        {
+          $or: [
+            { roomTerminationNextAttemptAt: { $exists: false } },
+            { roomTerminationNextAttemptAt: { $lte: now } },
+          ],
+        },
+        {
+          $or: [
+            { roomTerminationLeaseUntil: { $exists: false } },
+            { roomTerminationLeaseUntil: { $lte: now } },
+          ],
+        },
+      ],
+    })
+    .sort({ roomTerminationNextAttemptAt: 1 })
+    .limit(25)
+    .project({ _id: 1 })
+    .toArray();
+  let terminated = 0;
+  let failed = 0;
+  for (const appointment of pending) {
+    const result = await terminateAppointmentRoom(
+      d,
+      String(appointment._id),
+      now,
+      admin,
+      "SYSTEM",
+    );
+    if (result === "TERMINATED") terminated += 1;
+    if (result === "FAILED") failed += 1;
+  }
+  return { attempted: pending.length, terminated, failed };
 }
 
 export const rescheduleSchema = z.object({
@@ -519,6 +992,7 @@ export async function actOnAppointment(
   action: "confirm" | "reject" | "reschedule" | "cancel" | "complete",
   input: unknown,
   now = new Date(),
+  roomAdmin?: AppointmentRoomAdmin,
 ) {
   const uid = String(user._id);
   const appointment = await d
@@ -572,12 +1046,21 @@ export async function actOnAppointment(
     unset.activeDoctorSlot = "";
     unset.activePatientSlot = "";
   }
-  if (action === "complete")
-    await endVideoRoom(String(appointment._id));
+  const terminatesRoom =
+    action === "cancel" || action === "reject" || action === "complete";
+  if (terminatesRoom) {
+    update.roomTerminationStatus = "PENDING";
+    update.roomTerminationNextAttemptAt = now;
+    update.roomTerminationAttempts = 0;
+  }
   let result;
   try {
     result = await d.collection("appointments").updateOne(
-      { _id: appointment._id, status: appointment.status },
+      {
+        _id: appointment._id,
+        status: appointment.status,
+        ...(isDoctor ? { doctorId: uid } : { patientId: uid }),
+      },
       {
         $set: update,
         ...(Object.keys(unset).length ? { $unset: unset } : {}),
@@ -593,20 +1076,20 @@ export async function actOnAppointment(
   }
   if (!result.matchedCount)
     throw new AppError(409, "This appointment changed. Try again.");
-  if (action === "complete")
-    await d.collection("consultation_sessions").updateOne(
-      { appointmentId: String(appointment._id) },
-      {
-        $set: { endedAt: now, endedBy: uid },
-        $setOnInsert: {
-          appointmentId: String(appointment._id),
-          roomName: roomNameFor(String(appointment._id)),
-          createdAt: now,
-          events: [],
-        },
-      },
-      { upsert: true },
+  if (terminatesRoom) {
+    const roomTerminationStatus = await terminateAppointmentRoom(
+      d,
+      String(appointment._id),
+      now,
+      roomAdmin,
+      uid,
     );
+    if (roomTerminationStatus === "FAILED" || roomTerminationStatus === "PENDING")
+      throw new AppError(
+        503,
+        "The appointment ended, but the video room could not be disconnected yet. Room termination will be retried.",
+      );
+  }
   const notify =
     action === "confirm"
       ? "CONFIRMED"
@@ -628,12 +1111,14 @@ export async function issueConsultationToken(
   user: Document,
   appointmentId: string,
   now = new Date(),
+  suppliedRoomAdmin?: AppointmentRoomAdmin,
 ) {
   const config = requireTelemedicine();
   const uid = String(user._id);
+  const appointmentObjectId = oid(appointmentId);
   const appointment = await d
     .collection("appointments")
-    .findOne({ _id: oid(appointmentId) });
+    .findOne({ _id: appointmentObjectId });
   const isPatient =
     appointment && user.role === "PATIENT" && appointment.patientId === uid;
   const isDoctor =
@@ -674,26 +1159,38 @@ export async function issueConsultationToken(
         "Telemedicine consent is required before joining.",
       );
   }
+  const roomAdmin = suppliedRoomAdmin ?? roomAdminFor(config);
+  const denyAfterRoomSetup = async (
+    status: number,
+    message: string,
+  ): Promise<never> => {
+    await endVideoRoom(appointmentId, roomAdmin);
+    throw new AppError(status, message);
+  };
   const roomName = roomNameFor(appointmentId);
   try {
-    await new RoomServiceClient(
-      livekitHttpUrl(config.url),
-      config.apiKey,
-      config.apiSecret,
-    ).createRoom({ name: roomName, emptyTimeout: 600, maxParticipants: 2 });
+    await roomAdmin.createRoom({
+      name: roomName,
+      emptyTimeout: 600,
+      maxParticipants: 2,
+    });
   } catch (error) {
     if (!/already exists/i.test((error as Error)?.message ?? ""))
       throw new AppError(503, "The video service is unreachable.");
   }
-  if (isDoctor && appointment.status === "CONFIRMED")
-    await d.collection("appointments").updateOne(
-      { _id: appointment._id, status: "CONFIRMED" },
-      {
-        $set: { status: "IN_PROGRESS", updatedAt: now },
-        $push: {
-          history: { from: "CONFIRMED", to: "IN_PROGRESS", at: now, by: "SYSTEM" },
-        },
-      } as Document,
+  const role = isDoctor ? "DOCTOR" : "PATIENT";
+  const authorization = await authorizeRoomToken(
+    d,
+    appointmentObjectId,
+    uid,
+    role,
+    now,
+    config,
+  );
+  if (!authorization)
+    return denyAfterRoomSetup(
+      409,
+      "This consultation is no longer available.",
     );
   await d.collection("consultation_sessions").updateOne(
     { appointmentId },
@@ -707,20 +1204,13 @@ export async function issueConsultationToken(
     },
     { upsert: true },
   );
-  const role = isDoctor ? "DOCTOR" : "PATIENT";
-  const jwt = await buildConsultationToken(config, {
-    identity: `${role.toLowerCase()}-${uid}`,
-    name: user.name,
-    role,
-    room: roomName,
-  }).toJwt();
   await audit(uid, "TELEMEDICINE_TOKEN_ISSUED", appointmentId);
   const counterpart = isDoctor
-    ? appointment.patientSnapshot
-    : appointment.doctorSnapshot;
+    ? authorization.appointment.patientSnapshot
+    : authorization.appointment.doctorSnapshot;
   return {
     url: config.url,
-    token: jwt,
+    token: authorization.token,
     expiresAt: new Date(now.getTime() + tokenTtlSeconds * 1000),
     role,
     counterpart: {
@@ -755,14 +1245,18 @@ export async function recordSessionEvent(
   if (!match || !trackedSessionEvents.has(event.event)) return;
   const appointmentId = match[1];
   const identity = event.participant?.identity ?? "";
+  const eventId =
+    event.id ||
+    createHash("sha256").update(JSON.stringify(event)).digest("hex");
   const set: Document = {};
   if (event.event === "participant_joined") {
     if (identity.startsWith("doctor-")) set.doctorJoinedAt = now;
     if (identity.startsWith("patient-")) set.patientJoinedAt = now;
   }
   if (event.event === "room_finished") set.endedAt = now;
-  await d.collection("consultation_sessions").updateOne(
-    { appointmentId },
+  try {
+    await d.collection("consultation_sessions").updateOne(
+    { appointmentId, "events.eventId": { $ne: eventId } },
     {
       $set: set,
       $setOnInsert: {
@@ -772,13 +1266,20 @@ export async function recordSessionEvent(
       },
       $push: {
         events: {
-          $each: [{ type: event.event, identity, at: now }],
+          $each: [{ eventId, type: event.event, identity, at: now }],
           $slice: -200,
         },
       },
     } as Document,
     { upsert: true },
-  );
+    );
+  } catch (error) {
+    if ((error as { code?: number }).code !== 11000) throw error;
+    const duplicate = await d
+      .collection("consultation_sessions")
+      .findOne({ appointmentId, "events.eventId": eventId }, { projection: { _id: 1 } });
+    if (!duplicate) throw error;
+  }
   if (event.event === "participant_joined")
     await d.collection("consultation_sessions").updateOne(
       {

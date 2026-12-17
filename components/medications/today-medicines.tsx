@@ -53,6 +53,7 @@ export function TodayMedicines({
   onRetryOverview,
   busyId,
   onRecord,
+  onSnooze,
   onPrn,
   onAdd,
   onBackToToday,
@@ -65,6 +66,7 @@ export function TodayMedicines({
   onRetryOverview: () => void;
   busyId: string | null;
   onRecord: (dose: DoseView, status: "TAKEN" | "SKIPPED" | "PENDING") => void;
+  onSnooze: (dose: DoseView) => void;
   onPrn: (medicine: PrnMedicineView) => void;
   onAdd: () => void;
   onBackToToday: () => void;
@@ -173,6 +175,9 @@ export function TodayMedicines({
                                     </Button>
                                     <Button type="button" variant="ghost" size="small" disabled={busy} onClick={() => onRecord(dose, "SKIPPED")}>
                                       Skip
+                                    </Button>
+                                    <Button type="button" variant="outline" size="small" disabled={busy} onClick={() => onSnooze(dose)}>
+                                      Snooze 10 minutes
                                     </Button>
                                   </>
                                 ) : (
