@@ -1,139 +1,99 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { HeartPulse } from "lucide-react";
 import { LineChart } from "@/components/ui/charts";
-import { DemoBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
-import {
-  pulseMeasurementFixtures,
-  pulseWeeklyTrend,
-} from "@/demo/pulse-fixtures";
-import { demoDate, weekdayShort } from "@/demo/demo-clock";
-import { formatDemoDate, formatDemoDateTime } from "@/lib/demo-ui";
+import type { PulseHistoryRecord } from "@/lib/pulse-schemas";
 
-const weeklyData = pulseWeeklyTrend.map((value, index) => ({
-  label: weekdayShort(demoDate(index - 6)),
-  value,
-}));
-const monthlyData = [74, 77, 72, 78].map((value, index) => ({
-  label: `Week ${index + 1}`,
-  value,
-}));
-
-function formatQuality(value: string) {
-  return value.replace(/\s*Quality$/i, "").trim();
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
 }
 
-export function PulseHistory() {
-  const [range, setRange] = useState<"7" | "30" | "90">("7");
-  const visibleCount = range === "7" ? 2 : range === "30" ? 3 : 4;
-  const measurements = useMemo(
-    () => pulseMeasurementFixtures.slice(0, visibleCount),
-    [visibleCount],
-  );
+export function PulseHistory({
+  measurements,
+  loading,
+  error,
+}: {
+  measurements: PulseHistoryRecord[];
+  loading: boolean;
+  error: string;
+}) {
+  const chartData = [...measurements]
+    .sort((a, b) => Date.parse(a.measuredAt) - Date.parse(b.measuredAt))
+    .map((measurement) => ({
+      label: new Intl.DateTimeFormat("en", {
+        month: "short",
+        day: "numeric",
+      }).format(new Date(measurement.measuredAt)),
+      value: measurement.bpm,
+    }));
+
   return (
     <Localize>
-      <section className="pulse-history-layout">
-      <div className="panel">
-        <div className="panel-heading">
-          <div>
-            <h2>Pulse history</h2>
-            <p>All values are synthetic demo data, not real measurements.</p>
-          </div>
-          <DemoBadge kind="demo" />
-        </div>
-        <div className="pulse-range-filter" role="group" aria-label="Filter pulse history">
-          {(["7", "30", "90"] as const).map((days) => (
-            <button
-              type="button"
-              key={days}
-              className={range === days ? "active" : ""}
-              aria-pressed={range === days}
-              onClick={() => setRange(days)}
-            >
-              {days} days
-            </button>
-          ))}
-        </div>
-        <div className="pulse-history-list">
-          {measurements.map((measurement) => (
-            <article className="pulse-history-row" key={measurement.id}>
-              <span className="round-icon"><span aria-hidden="true">♥</span></span>
-              <div>
-                <strong>
-                  <span className="medical-value">{measurement.bpm} BPM</span>{" "}
-                  · demo
-                </strong>
-                <small className="medical-value">
-                  {formatDemoDateTime(measurement.measuredAt)}
-                </small>
-              </div>
-              <div>
-                {measurement.resting && (
-                  <span className="badge info">Resting · demo</span>
-                )}
-                <span className="badge info">
-                  <span>{formatQuality(measurement.signalQuality)}</span>{" "}
-                  quality · synthetic
-                </span>
-              </div>
-            </article>
-          ))}
-        </div>
-      </div>
-      <div className="pulse-trend-grid">
-        <article className="panel">
-          <div className="panel-heading">
-            <h2>Weekly trend</h2>
-            <DemoBadge kind="demo" />
-          </div>
-          <LineChart
-            data={weeklyData}
-            label="Weekly heart rate trend, synthetic demo"
-            yDomain={[50, 100]}
-            yTicks={[50, 75, 100]}
-          />
-        </article>
-        <article className="panel">
-          <div className="panel-heading">
-            <h2>Monthly trend</h2>
-            <DemoBadge kind="demo" />
-          </div>
-          <LineChart
-            data={monthlyData}
-            label="Monthly heart rate trend, synthetic demo"
-            yDomain={[50, 100]}
-            yTicks={[50, 75, 100]}
-          />
-        </article>
-      </div>
+    <section className="pulse-history-layout">
       <article className="panel">
-        <h2>Measurement quality history</h2>
-        <div className="table-wrap">
-          <table className="records-table">
-            <thead>
-              <tr><th scope="col">Date</th><th scope="col">Quality</th><th scope="col">Type</th></tr>
-            </thead>
-            <tbody>
-              {measurements.map((measurement) => (
-                <tr key={measurement.id}>
-                  <td className="medical-value">
-                    {formatDemoDate(measurement.measuredAt)}
-                  </td>
-                  <td>
-                    <span>{formatQuality(measurement.signalQuality)}</span>{" "}
-                    quality · synthetic
-                  </td>
-                  <td className="medical-value">
-                    {measurement.resting ? "Resting · demo" : "Sample · demo"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="pulse-session-heading">
+          <div>
+            <h2>Measurement history</h2>
+            <p>Only measurements you chose to save are listed here.</p>
+          </div>
+          <span className="pulse-history-count">{measurements.length} saved</span>
         </div>
+        {error ? <p className="pulse-inline-error" role="alert">{error}</p> : null}
+        {loading ? <p role="status">Loading your saved pulse measurements…</p> : null}
+        {!loading && measurements.length === 0 ? (
+          <div className="pulse-history-empty">
+            <HeartPulse size={28} />
+            <strong>No saved measurements yet</strong>
+            <span>Completed measurements appear here only after you choose Save.</span>
+          </div>
+        ) : null}
+        {measurements.length > 0 ? (
+          <div className="pulse-history-list">
+            {measurements.map((measurement) => (
+              <article className="pulse-history-row" key={measurement.id}>
+                <span className="pulse-history-icon"><HeartPulse size={18} /></span>
+                <div>
+                  <strong>{measurement.bpm} BPM</strong>
+                  <small>{formatDate(measurement.measuredAt)}</small>
+                </div>
+                <div>
+                  <span className="pulse-result-quality">Good signal</span>
+                  <small>{measurement.durationSeconds}s · {measurement.algorithmVersion}</small>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : null}
       </article>
-      </section>
+
+      <article className="panel">
+        <div className="pulse-session-heading">
+          <div>
+            <h2>Saved pulse trend</h2>
+            <p>Values are shown only from your saved records.</p>
+          </div>
+        </div>
+        {chartData.length >= 2 ? (
+          <LineChart
+            data={chartData}
+            label="Saved camera pulse measurements"
+            yDomain={[40, 180]}
+            yTicks={[40, 80, 120, 160]}
+          />
+        ) : (
+          <p className="pulse-trend-empty">
+            Save at least two measurements to see a trend. This chart does not contain sample data.
+          </p>
+        )}
+      </article>
+      <p className="pulse-history-disclaimer">
+        Camera PPG results are technical wellness estimates and are not clinically validated.
+      </p>
+    </section>
     </Localize>
   );
 }

@@ -35,6 +35,21 @@ async function expectNoHorizontalOverflow(page: Page) {
   }
 }
 
+async function expectPulseResponsive(page: Page) {
+  for (const width of [320, 375, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true);
+  }
+}
+
 test("patient medications, Pulse, booking, and pharmacy demos", async ({
   page,
 }) => {
@@ -61,18 +76,27 @@ test("patient medications, Pulse, booking, and pharmacy demos", async ({
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByRole("tab", { name: "Today’s Schedule" })).toBeVisible();
 
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      configurable: true,
+      value: () =>
+        Promise.reject(new DOMException("Permission denied", "NotAllowedError")),
+    });
+  });
   await openNav(page, "Pulse monitoring");
   await expect(
     page.getByRole("heading", { name: "Pulse monitoring", level: 1 }),
   ).toBeVisible();
-  await expectNoHorizontalOverflow(page);
+  await expectPulseResponsive(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Start measurement" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Start demo measurement" }).click();
+  await expect(page.getByRole("heading", { name: "Device preparation" })).toBeVisible();
+  await expect(page.getByText("Not requested")).toBeVisible();
+  await page.getByRole("button", { name: "Start measurement" }).click();
   await expect(
-    page.getByText("DEMO RESULT — NOT A REAL MEASUREMENT"),
-  ).toBeVisible({ timeout: 90_000 });
+    page.getByRole("alert"),
+  ).toContainText("Camera permission was denied");
+  await expect(page.getByText("DEMO RESULT — NOT A REAL MEASUREMENT")).toHaveCount(0);
 
   await openNav(page, "Consult doctor");
   await expect(

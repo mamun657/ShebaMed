@@ -1,98 +1,249 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Camera, Check, CircleAlert, Flashlight, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge } from "@/components/ui/demo-kit";
-import { Localize, translate, useI18n } from "@/lib/i18n";
-import { WaveformPreview } from "./waveform-preview";
+import { Localize } from "@/lib/i18n";
+import type { PulseSignalState } from "@/lib/pulse-signal";
+import type { PulseCaptureResult } from "./use-camera-ppg";
+import { useCameraPpg } from "./use-camera-ppg";
+
+function signalStateLabel(state: PulseSignalState) {
+  switch (state) {
+    case "position-finger":
+      return "Position your finger";
+    case "insufficient-coverage":
+      return "Insufficient coverage";
+    case "poor-lighting":
+      return "Poor lighting";
+    case "adjust-pressure":
+      return "Adjust finger pressure";
+    case "excessive-movement":
+      return "Excessive movement";
+    case "collecting-signal":
+      return "Collecting signal";
+    case "signal-stabilizing":
+      return "Signal stabilizing";
+    case "good-signal":
+      return "Good signal";
+  }
+}
+
+function waveformPath(values: number[]) {
+  if (values.length < 2) return "";
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const range = Math.max(maximum - minimum, 0.0001);
+  return values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * 420;
+      const y = 104 - ((value - minimum) / range) * 96;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+function torchLabel(state: ReturnType<typeof useCameraPpg>["torchState"]) {
+  if (state === "on") return "Torch active";
+  if (state === "failed") return "Torch activation failed";
+  if (state === "unavailable") return "Torch not supported by this camera";
+  return "Torch capability not checked yet";
+}
 
 export function PulseMeasurement({
-  durationSeconds = 30,
   onComplete,
   onCancel,
 }: {
-  durationSeconds?: number;
-  onComplete: (measuredAt: string) => void;
+  onComplete: (result: PulseCaptureResult) => void;
   onCancel: () => void;
 }) {
-  const { locale } = useI18n();
-  const [remaining, setRemaining] = useState(durationSeconds);
-  const completionCalled = useRef(false);
-  const progress = durationSeconds
-    ? ((durationSeconds - remaining) / durationSeconds) * 100
-    : 100;
-  const elapsed = durationSeconds - remaining;
-  const quality = elapsed < 5 ? "Weak" : elapsed < 10 ? "Fair" : "Good";
-  const litBars = quality === "Weak" ? 2 : quality === "Fair" ? 3 : 5;
+  const {
+    analysis,
+    cancel: cancelCapture,
+    canvasRef,
+    elapsedSeconds,
+    error,
+    phase,
+    start,
+    stop,
+    torchState,
+    videoRef,
+  } = useCameraPpg(onComplete);
+  const fingerDetected = analysis.metrics.coverage >= 0.65;
+  const exposureGood = analysis.metrics.exposureFraction >= 0.8;
+  const path = waveformPath(analysis.waveform);
+  const progress = Math.min(100, (elapsedSeconds / 45) * 100);
 
-  useEffect(() => {
-    if (remaining === 0) return;
-    const timeout = window.setTimeout(
-      () => setRemaining((current) => Math.max(0, current - 1)),
-      1000,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [remaining]);
-
-  useEffect(() => {
-    if (remaining !== 0 || completionCalled.current) return;
-    completionCalled.current = true;
-    onComplete(new Date().toISOString());
-  }, [onComplete, remaining]);
+  function cancel() {
+    cancelCapture();
+    onCancel();
+  }
 
   return (
     <Localize>
-      <section className="panel pulse-measurement">
-      <div className="panel-heading">
+    <section className="pulse-session">
+      <div className="pulse-session-heading">
         <div>
-          <h2>Measuring heart rate…</h2>
-          <p>Keep your hand steady during the simulated countdown.</p>
+          <h2>{phase === "measuring" ? "Live pulse measurement" : "Device preparation"}</h2>
+          <p>
+            {phase === "measuring"
+              ? "Camera-derived signal only. Keep the fingertip still and use gentle pressure."
+              : "Camera access starts only after you press Start measurement."}
+          </p>
         </div>
-        <DemoBadge kind="demo" />
+        <span className="pulse-private-tag"><ShieldCheck size={16} /> Frames stay on this device</span>
       </div>
-      <div className="pulse-measure-layout">
-        <div
-          className="pulse-progress-ring"
-          role="img"
-          aria-label={`${Math.round(progress)}% complete, ${remaining} seconds remaining`}
-          style={{ "--pulse-progress": `${progress}%` } as React.CSSProperties}
-        >
-          <strong>
-            <span className="medical-value">{remaining}</span>
-            <span translate="no">s</span>
-          </strong>
-          <small>remaining</small>
-        </div>
-        <div className="pulse-waveform-wrap">
-          <WaveformPreview />
-          <div className={`pulse-signal-quality signal-${quality.toLowerCase()}`}>
-            <span className={`badge ${quality === "Weak" ? "warn" : quality === "Fair" ? "info" : "good"}`}>
-              <span className="medical-value">{translate(quality, locale)}</span>{" "}
-              signal · simulated
-            </span>
-            <div aria-hidden="true">
-              {Array.from({ length: 5 }, (_, index) => (
-                <i className={index < litBars ? "active" : ""} key={index} />
-              ))}
+
+      <div className="pulse-session-grid">
+        <div className="pulse-camera-card">
+          {phase === "measuring" || phase === "starting" ? (
+            <video
+              ref={videoRef}
+              className="pulse-camera-video"
+              autoPlay
+              muted
+              playsInline
+              aria-label="Live rear-camera preview"
+            />
+          ) : (
+            <div className="pulse-camera-placeholder">
+              <Camera size={38} />
+              <strong>Camera preview</strong>
+              <span>No camera is active yet</span>
+            </div>
+          )}
+          <canvas ref={canvasRef} className="pulse-analysis-canvas" aria-hidden="true" />
+          <div className="pulse-camera-status-list">
+            <div>
+              <span className="pulse-status-symbol"><Camera size={16} /></span>
+              <span><strong>Camera permission</strong><small>
+                {phase === "measuring"
+                  ? "Granted · live rear-camera stream"
+                  : phase === "starting"
+                    ? "Waiting for browser permission"
+                    : phase === "error"
+                      ? "Unavailable"
+                      : "Not requested"}
+              </small></span>
+              {phase === "measuring" ? <Check size={17} /> : null}
+            </div>
+            <div>
+              <span className="pulse-status-symbol"><Flashlight size={16} /></span>
+              <span><strong>Rear-camera torch</strong><small>{torchLabel(torchState)}</small></span>
+              {torchState === "on" ? <Check size={17} /> : null}
             </div>
           </div>
         </div>
-        <div className="pulse-finger-guidance">
-          Place your finger gently over the camera area in the illustration.
-          No camera is used.
+
+        <div className="pulse-instructions-card">
+          <h3>Finger placement</h3>
+          <div className="pulse-finger-illustration" aria-hidden="true">
+            <svg viewBox="0 0 220 96" role="presentation">
+              <rect x="18" y="10" width="94" height="76" rx="14" fill="#132d47" />
+              <rect x="26" y="18" width="46" height="24" rx="8" fill="#244767" />
+              <circle cx="40" cy="30" r="7" fill="#0d1b2a" stroke="#7ea2c7" strokeWidth="1.5" />
+              <circle cx="59" cy="30" r="5" fill="#ffb74d" />
+              <path
+                d="M198 44 C150 40 94 20 62 24 C48 26 42 32 48 39 C56 46 88 52 198 62 Z"
+                fill="#f6c7a8"
+                stroke="#d6946b"
+                strokeWidth="1.5"
+              />
+              <circle cx="59" cy="30" r="14" fill="#ff8a00" opacity="0.22" />
+            </svg>
+          </div>
+          <ol>
+            <li>Use a smartphone rear camera with a flashlight.</li>
+            <li>Gently cover the camera and torch with your fingertip.</li>
+            <li>Keep your hand steady; do not press hard.</li>
+            <li>Warm cold hands first. Stop if your finger feels uncomfortable.</li>
+          </ol>
+          <div className="pulse-compatibility-note">
+            Rear-camera torch support varies. Desktop webcams and some mobile browsers cannot provide a usable PPG signal.
+          </div>
         </div>
       </div>
-      <progress
-        className="pulse-measure-progress"
-        max={durationSeconds}
-        value={durationSeconds - remaining}
-        aria-label="Measurement progress"
-      />
-      <p className="notice pulse-simulated-label">
-        Demo Mode: simulated signal — camera is not used
+
+      {phase === "measuring" ? (
+        <div className="pulse-live-panel">
+          <div className="pulse-live-stats">
+            <div><small>Elapsed</small><strong>{Math.floor(elapsedSeconds)} s</strong></div>
+            <div>
+              <small>Stable estimate</small>
+              <strong>{analysis.bpm === null ? "--" : `${analysis.bpm} BPM`}</strong>
+            </div>
+            <div>
+              <small>Signal state</small>
+              <strong className={`pulse-quality-${analysis.quality.toLowerCase()}`}>
+                {signalStateLabel(analysis.signalState)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="pulse-live-details" aria-live="polite">
+            <span>{fingerDetected ? "Finger detected" : "Position finger over camera"}</span>
+            <span>{exposureGood ? "Exposure usable" : "Checking lighting"}</span>
+            <span>{analysis.metrics.sampleRateHz.toFixed(1)} frames/s</span>
+            <span>{analysis.metrics.validIntervals} valid intervals</span>
+          </div>
+
+          <div className="pulse-waveform-panel">
+            <div className="pulse-waveform-heading">
+              <strong>Camera-derived PPG waveform</strong>
+              <small>Channel selected by measured signal-to-noise ratio: {analysis.channel}</small>
+            </div>
+            <svg
+              className="pulse-live-waveform"
+              viewBox="0 0 420 112"
+              role="img"
+              aria-label={path ? "Live waveform extracted from camera frames" : "Waiting for camera signal samples"}
+              preserveAspectRatio="none"
+            >
+              <path className="pulse-wave-grid" d="M0 28H420M0 56H420M0 84H420" />
+              {path ? <path className="pulse-live-waveform-line" d={path} /> : null}
+            </svg>
+            {!path ? <small>Collecting camera frames…</small> : null}
+          </div>
+
+          <progress className="pulse-live-progress" max={100} value={progress} aria-label="Acquisition progress" />
+          <p className="pulse-progress-hint">
+            Collecting for 30–45 seconds. Completion requires a stable signal and enough valid pulse intervals.
+          </p>
+          <Button variant="outline" onClick={stop}>Stop measurement</Button>
+        </div>
+      ) : null}
+
+      {phase === "setup" ? (
+        <div className="pulse-session-actions">
+          <Button onClick={start}>Start measurement</Button>
+          <Button variant="outline" onClick={cancel}>Cancel</Button>
+        </div>
+      ) : null}
+
+      {phase === "starting" ? (
+        <div className="pulse-session-actions">
+          <p role="status">Initializing camera · Permission required to access the rear camera…</p>
+          <Button variant="outline" onClick={cancel}>Cancel</Button>
+        </div>
+      ) : null}
+
+      {phase === "error" || phase === "rejected" ? (
+        <div className="pulse-capture-error" role="alert">
+          <CircleAlert size={19} />
+          <span>
+            {phase === "rejected" ? <strong>Measurement rejected: </strong> : null}
+            {error}
+          </span>
+          <div className="pulse-session-actions">
+            <Button onClick={start}>Try again</Button>
+            <Button variant="outline" onClick={cancel}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+
+      <p className="pulse-session-disclaimer">
+        This is a technical wellness estimate, not a medical diagnosis or a clinically validated device. Do not use it to make treatment decisions.
       </p>
-      <Button variant="outline" onClick={onCancel}>Cancel measurement</Button>
-      </section>
+    </section>
     </Localize>
   );
 }

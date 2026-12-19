@@ -108,6 +108,14 @@ import {
   updateHealthMeasurementSchema,
 } from "@/lib/health-validation";
 import {
+  createPulseMeasurement,
+  listPulseMeasurements,
+  pulseHistoryDays,
+  pulseMeasurementInputSchema,
+  requirePulsePatient,
+  type PulseMeasurementDocument,
+} from "@/lib/pulse-measurements";
+import {
   adminChangeUserStatus,
   adminCreateUser,
   adminDeleteUser,
@@ -588,6 +596,34 @@ async function handle(
         return json({ id: String(updated?._id), version: updated?.version });
       }
       throw new AppError(404, "Health endpoint not found");
+    }
+    if (path[0] === "pulse") {
+      requirePulsePatient(user.role);
+      await ensureSchemaForRuntime();
+      if (route === "pulse/measurements" && method === "GET") {
+        await rateLimit(`pulse-history:${uid}`, 60, 1);
+        const days = pulseHistoryDays(req.nextUrl.searchParams.get("days"));
+        return json({ measurements: await listPulseMeasurements(d, uid, days) });
+      }
+      if (route === "pulse/measurements" && method === "POST") {
+        await rateLimit(`pulse-measurement:${uid}`, 10, 1);
+        const input = pulseMeasurementInputSchema.parse(await read());
+        const result = await createPulseMeasurement(
+          d.collection<PulseMeasurementDocument>("pulse_measurements"),
+          uid,
+          input,
+        );
+        await audit(
+          uid,
+          result.duplicate ? "PULSE_MEASUREMENT_RETRY" : "PULSE_MEASUREMENT_CREATED",
+          uid,
+        );
+        return json(
+          { id: String(result.measurement._id), duplicate: result.duplicate },
+          result.duplicate ? 200 : 201,
+        );
+      }
+      throw new AppError(404, "Pulse endpoint not found");
     }
     if (route === "auth/me")
       return json({

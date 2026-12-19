@@ -178,6 +178,7 @@ const collections = [
   "medication_push_subscriptions",
   "medication_notifications",
   "health_measurements",
+  "pulse_measurements",
   "doctor_availability",
   "appointments",
   "telemedicine_consents",
@@ -296,6 +297,11 @@ export async function setup() {
       { patientId: 1, submissionKey: 1 },
       { unique: true },
     ),
+    d.collection("pulse_measurements").createIndex({ patientId: 1, measuredAt: -1 }),
+    d.collection("pulse_measurements").createIndex(
+      { patientId: 1, submissionKey: 1 },
+      { unique: true },
+    ),
   ]);
   await d
     .collection("ai_messages")
@@ -365,7 +371,7 @@ export async function setup() {
   ]);
   await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
     { _id: "current" },
-    { $set: { version: 4, updatedAt: new Date() } },
+    { $set: { version: 5, updatedAt: new Date() } },
     { upsert: true },
   );
   schemaReadyPromise = undefined;
@@ -385,7 +391,7 @@ export function assertSchemaReady() {
     const migration = await (await db())
       .collection<{ _id: string; version: number }>("schema_migrations")
       .findOne({ _id: "current" }, { projection: { version: 1 } });
-    if (migration?.version !== 4)
+    if (migration?.version !== 5)
       throw new ConfigurationError(
         "Database schema is not ready",
         "Run npm run db:setup against the configured database before serving production traffic.",

@@ -4,14 +4,13 @@ export function PulseSafety() {
   return (
     <Localize>
       <section className="panel pulse-safety-panel">
-      <h2>Wellness and safety</h2>
-      <ul>
-        <li>This is a wellness estimate only and is not a medical diagnostic device.</li>
-        <li>It is not suitable for diagnosing arrhythmia or AFib.</li>
-        <li>This feature does not measure blood pressure or SpO2.</li>
-        <li>Never use a demo result to make a health decision or delay care.</li>
-        <li>Any future real implementation will require compatible hardware and clinical validation.</li>
-      </ul>
+        <h2>Important limitations</h2>
+        <ul>
+          <li>This camera PPG estimate is for general wellness only; it is not clinically validated or a medical-device measurement.</li>
+          <li>It cannot diagnose arrhythmia, AFib, or other conditions and does not measure blood pressure or oxygen saturation.</li>
+          <li>Hardware, torch access, skin contact, movement, lighting, and browser support affect whether a signal can be measured.</li>
+          <li>Do not use the result to make treatment decisions or delay urgent care.</li>
+        </ul>
       </section>
     </Localize>
   );
