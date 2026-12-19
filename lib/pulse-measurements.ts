@@ -78,6 +78,9 @@ export async function listPulseMeasurements(d: Db, patientId: string, days: numb
     qualityMetrics: measurement.qualityMetrics,
     algorithmVersion: measurement.algorithmVersion,
     measurementMethod: measurement.measurementMethod,
+    ...(measurement.illuminationMode
+      ? { illuminationMode: measurement.illuminationMode }
+      : {}),
   }));
 }
 

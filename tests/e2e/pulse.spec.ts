@@ -153,8 +153,28 @@ test("pulse monitoring rejects unsupported torch and stops tracks cleanly", asyn
   await page.getByRole("button", { name: "Start measurement" }).click();
   await page.getByRole("button", { name: "Start measurement" }).click();
   await expect(
-    page.getByRole("tabpanel", { name: "Measure" }).getByRole("alert"),
-  ).toContainText("controllable torch");
+    page.getByRole("tabpanel", { name: "Measure" }).getByRole("status").filter({
+      hasText: "Rear-camera torch is unavailable",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Try ambient-light measurement" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retry camera" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Finger placement" })).toBeVisible();
+  for (const width of [320, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            document.documentElement.scrollWidth <=
+            document.documentElement.clientWidth,
+        ),
+      )
+      .toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await expect
     .poll(() =>
       page.evaluate(
@@ -162,4 +182,23 @@ test("pulse monitoring rejects unsupported torch and stops tracks cleanly", asyn
       ),
     )
     .toBeGreaterThanOrEqual(1);
+
+  await page.getByRole("button", { name: "Try ambient-light measurement" }).click();
+  await expect(page.getByText("Ambient-light fallback · stricter checks")).toBeVisible();
+  await expect(page.getByText("Position finger over camera")).toBeVisible();
+  await page
+    .getByRole("tabpanel", { name: "Measure" })
+    .getByRole("button", { name: "Cancel measurement" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Real-time camera pulse measurement" }),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __stoppedTracks: number }).__stoppedTracks,
+      ),
+    )
+    .toBeGreaterThanOrEqual(2);
+  await expect(page.getByText(/BPM/)).toHaveCount(0);
 });

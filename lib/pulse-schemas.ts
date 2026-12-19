@@ -61,8 +61,30 @@ export const pulseMeasurementInputSchema = z
     qualityMetrics: pulseQualityMetricsSchema,
     algorithmVersion: z.literal(PULSE_ALGORITHM_VERSION),
     measurementMethod: z.literal("CAMERA_PPG"),
+    illuminationMode: z.enum(["TORCH", "AMBIENT"]).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((measurement, context) => {
+    if (measurement.illuminationMode !== "AMBIENT") return;
+    const metrics = measurement.qualityMetrics;
+    const strictChecks: Array<[keyof typeof metrics, boolean, string]> = [
+      ["sampleRateHz", metrics.sampleRateHz >= 10, "Ambient sampling is too slow."],
+      ["coverage", metrics.coverage >= 0.75, "Ambient finger coverage is insufficient."],
+      ["exposureFraction", metrics.exposureFraction >= 0.9, "Ambient lighting is unstable."],
+      ["signalToNoiseRatio", metrics.signalToNoiseRatio >= 1.1, "Ambient signal quality is too low."],
+      ["motionArtifactFraction", metrics.motionArtifactFraction <= 0.08, "Ambient movement artifacts are too high."],
+      ["intervalVariation", metrics.intervalVariation <= 0.12, "Ambient pulse intervals are unstable."],
+      ["validIntervals", metrics.validIntervals >= 5, "Ambient measurement has too few valid intervals."],
+    ];
+    for (const [field, valid, message] of strictChecks) {
+      if (!valid)
+        context.addIssue({
+          code: "custom",
+          path: ["qualityMetrics", field],
+          message,
+        });
+    }
+  });
 
 export type PulseMeasurementInput = z.infer<typeof pulseMeasurementInputSchema>;
 
@@ -76,6 +98,7 @@ export const pulseHistoryRecordSchema = z
     qualityMetrics: pulseQualityMetricsSchema,
     algorithmVersion: z.string(),
     measurementMethod: z.literal("CAMERA_PPG"),
+    illuminationMode: z.enum(["TORCH", "AMBIENT"]).optional(),
   })
   .strict();
 

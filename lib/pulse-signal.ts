@@ -1,7 +1,8 @@
-export const PULSE_ALGORITHM_VERSION = "camera-ppg-1.0.0";
+export const PULSE_ALGORITHM_VERSION = "camera-ppg-1.1.0";
 
 export type PpgExposure = "ok" | "dark" | "saturated";
 export type PpgChannel = "red" | "green" | "blue";
+export type PulseIlluminationMode = "torch" | "ambient";
 
 export interface PpgSample {
   timestampMs: number;
@@ -182,7 +183,35 @@ function measureNoise(normalized: number[], filtered: number[]) {
   return noise > 0 ? signal / noise : signal > 0 ? 20 : 0;
 }
 
-export function analyzePpgSamples(samples: PpgSample[]): PulseAnalysis {
+export function analyzePpgSamples(
+  samples: PpgSample[],
+  options: { illuminationMode?: PulseIlluminationMode } = {},
+): PulseAnalysis {
+  const illuminationMode = options.illuminationMode ?? "torch";
+  const strictAmbient = illuminationMode === "ambient";
+  const thresholds = strictAmbient
+    ? {
+        minSampleRateHz: 10,
+        maxGapMs: 250,
+        minCoverage: 0.75,
+        minExposureFraction: 0.9,
+        maxMotionFraction: 0.08,
+        minSnr: 1.1,
+        minSpread: 0.0045,
+        minValidIntervals: 5,
+        maxIntervalVariation: 0.12,
+      }
+    : {
+        minSampleRateHz: 8,
+        maxGapMs: 350,
+        minCoverage: 0.65,
+        minExposureFraction: 0.8,
+        maxMotionFraction: 0.12,
+        minSnr: 0.65,
+        minSpread: 0.003,
+        minValidIntervals: 3,
+        maxIntervalVariation: 0.2,
+      };
   const elapsedSeconds =
     samples.length > 1
       ? Math.max(0, (samples[samples.length - 1].timestampMs - samples[0].timestampMs) / 1000)
@@ -241,15 +270,15 @@ export function analyzePpgSamples(samples: PpgSample[]): PulseAnalysis {
   const enoughSamples = samples.length >= 100 && elapsedSeconds >= 10;
   const goodQuality =
     enoughSamples &&
-    sampleRateHz >= 8 &&
-    maxGapMs <= 350 &&
-    coverage >= 0.65 &&
-    exposureFraction >= 0.8 &&
-    metrics.motionArtifactFraction <= 0.12 &&
-    metrics.signalToNoiseRatio >= 0.65 &&
-    spread >= 0.003 &&
-    intervals.intervalCount >= 3 &&
-    intervals.variation <= 0.2;
+    sampleRateHz >= thresholds.minSampleRateHz &&
+    maxGapMs <= thresholds.maxGapMs &&
+    coverage >= thresholds.minCoverage &&
+    exposureFraction >= thresholds.minExposureFraction &&
+    metrics.motionArtifactFraction <= thresholds.maxMotionFraction &&
+    metrics.signalToNoiseRatio >= thresholds.minSnr &&
+    spread >= thresholds.minSpread &&
+    intervals.intervalCount >= thresholds.minValidIntervals &&
+    intervals.variation <= thresholds.maxIntervalVariation;
   const fairQuality =
     enoughSamples &&
     sampleRateHz >= 6 &&
@@ -263,11 +292,15 @@ export function analyzePpgSamples(samples: PpgSample[]): PulseAnalysis {
     : 0;
   let signalState: PulseSignalState;
   if (coverage < 0.25) signalState = "position-finger";
-  else if (coverage < 0.65) signalState = "insufficient-coverage";
-  else if (saturatedFraction > 0.3 || (exposureFraction >= 0.6 && exposureFraction < 0.8))
+  else if (coverage < thresholds.minCoverage) signalState = "insufficient-coverage";
+  else if (
+    saturatedFraction > 0.3 ||
+    (exposureFraction >= 0.6 && exposureFraction < thresholds.minExposureFraction)
+  )
     signalState = "adjust-pressure";
   else if (exposureFraction < 0.6) signalState = "poor-lighting";
-  else if (metrics.motionArtifactFraction > 0.12) signalState = "excessive-movement";
+  else if (metrics.motionArtifactFraction > thresholds.maxMotionFraction)
+    signalState = "excessive-movement";
   else if (!enoughSamples) signalState = "collecting-signal";
   else if (goodQuality) signalState = "good-signal";
   else signalState = "signal-stabilizing";

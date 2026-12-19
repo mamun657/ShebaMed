@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
   assertRearCamera,
   cameraErrorMessage,
+  probeRearCameraWithTorch,
+  rankRearCameraCandidates,
   rearCameraConstraints,
   releaseCameraStream,
   requestRearCamera,
@@ -10,11 +12,21 @@ import {
   type TorchTrack,
 } from "../components/pulse/camera/camera-controller";
 
-function fakeTrack(capabilities: { torch?: boolean } = {}) {
+function fakeTrack(
+  capabilities: { torch?: boolean } = {},
+  settings: Record<string, unknown> = {},
+) {
+  let torch = false;
   return {
     stop: vi.fn(),
     getCapabilities: () => capabilities,
-    applyConstraints: vi.fn().mockResolvedValue(undefined),
+    getSettings: () => ({ ...settings, torch }),
+    applyConstraints: vi.fn(async (constraints: MediaTrackConstraints & {
+      advanced?: (MediaTrackConstraintSet & { torch?: boolean })[];
+    }) => {
+      const requestedTorch = constraints.advanced?.[0]?.torch;
+      if (typeof requestedTorch === "boolean") torch = requestedTorch;
+    }),
     readyState: "live",
   } as unknown as TorchTrack;
 }
@@ -35,7 +47,19 @@ describe("camera PPG device support", () => {
       assertRearCamera({
         getSettings: () => ({ facingMode: "user" }),
       } as MediaStreamTrack),
-    ).toThrow("requires a rear camera");
+    ).toThrow("rear camera");
+    expect(() =>
+      assertRearCamera({
+        label: "Front Selfie Camera",
+        getSettings: () => ({}),
+      } as MediaStreamTrack),
+    ).toThrow("rear camera");
+    expect(() =>
+      assertRearCamera({
+        label: "Camera",
+        getSettings: () => ({}),
+      } as MediaStreamTrack),
+    ).toThrow("could not be verified as rear-facing");
     expect(() =>
       assertRearCamera({
         getSettings: () => ({ facingMode: "environment" }),
@@ -85,6 +109,100 @@ describe("camera PPG device support", () => {
     await expect(
       setCameraTorch({ applyConstraints: vi.fn() } as unknown as TorchTrack, true),
     ).resolves.toBe(false);
+
+    const silentFailTrack = {
+      stop: vi.fn(),
+      getCapabilities: () => ({ torch: true }),
+      getSettings: () => ({ torch: false }),
+      applyConstraints: vi.fn().mockResolvedValue(undefined),
+    } as unknown as TorchTrack;
+    await expect(setCameraTorch(silentFailTrack, true)).resolves.toBe(false);
+    await expect(
+      setCameraTorch({
+        readyState: "live",
+        getCapabilities: () => ({ torch: true }),
+        applyConstraints: vi.fn().mockResolvedValue(undefined),
+      } as unknown as TorchTrack, true),
+    ).resolves.toBe(true);
+  });
+
+  it("ranks primary rear camera candidates first and probes for torch support", async () => {
+    const devices = [
+      { kind: "videoinput", deviceId: "front-1", label: "camera2 1, facing front" },
+      { kind: "videoinput", deviceId: "unknown-3", label: "Camera 3" },
+      { kind: "videoinput", deviceId: "wide-2", label: "camera2 2, facing back ultra wide" },
+      { kind: "videoinput", deviceId: "main-0", label: "camera2 0, facing back" },
+    ] as MediaDeviceInfo[];
+    const ranked = rankRearCameraCandidates(devices, "wide-2");
+    expect(ranked.map((d) => d.deviceId)).toEqual(["main-0"]);
+
+    const initialTrack = fakeTrack(
+      { torch: false },
+      { facingMode: "environment", deviceId: "wide-2" },
+    );
+    const initialStream = {
+      getVideoTracks: () => [initialTrack],
+      getTracks: () => [initialTrack],
+    } as unknown as MediaStream;
+
+    const mainTrack = fakeTrack(
+      { torch: true },
+      { facingMode: "environment", deviceId: "main-0" },
+    );
+    const mainStream = {
+      getVideoTracks: () => [mainTrack],
+      getTracks: () => [mainTrack],
+    } as unknown as MediaStream;
+
+    const getUserMedia = vi.fn().mockResolvedValue(mainStream);
+    const probed = await probeRearCameraWithTorch(
+      { stream: initialStream, track: initialTrack },
+      getUserMedia,
+      async () => devices,
+    );
+    expect(initialTrack.stop).toHaveBeenCalledOnce();
+    expect(probed.torchSupported).toBe(true);
+    expect(probed.track).toBe(mainTrack);
+    expect(mainTrack.getSettings?.()).toMatchObject({ torch: true });
+  });
+
+  it("tries another rear lens when a torch-capable lens cannot activate its torch", async () => {
+    const initialTrack = fakeTrack(
+      { torch: true },
+      { facingMode: "environment", deviceId: "main-0" },
+    );
+    vi.mocked(initialTrack.applyConstraints).mockRejectedValue(
+      Object.assign(new Error("unsupported constraint"), {
+        name: "OverconstrainedError",
+      }),
+    );
+    const initialStream = {
+      getVideoTracks: () => [initialTrack],
+      getTracks: () => [initialTrack],
+    } as unknown as MediaStream;
+    const alternateTrack = fakeTrack(
+      { torch: true },
+      { facingMode: "environment", deviceId: "wide-1" },
+    );
+    const alternateStream = {
+      getVideoTracks: () => [alternateTrack],
+      getTracks: () => [alternateTrack],
+    } as unknown as MediaStream;
+    const devices = [
+      { kind: "videoinput", deviceId: "front-0", label: "Front selfie camera" },
+      { kind: "videoinput", deviceId: "wide-1", label: "Rear wide camera" },
+    ] as MediaDeviceInfo[];
+
+    const probed = await probeRearCameraWithTorch(
+      { stream: initialStream, track: initialTrack },
+      vi.fn().mockResolvedValue(alternateStream),
+      async () => devices,
+    );
+
+    expect(initialTrack.stop).toHaveBeenCalledOnce();
+    expect(probed.torchSupported).toBe(true);
+    expect(probed.track).toBe(alternateTrack);
+    expect(alternateTrack.getSettings?.()).toMatchObject({ torch: true });
   });
 
   it("stops every stream track when releasing camera resources", () => {

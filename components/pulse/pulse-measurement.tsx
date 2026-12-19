@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Check, CircleAlert, Flashlight, ShieldCheck } from "lucide-react";
+import { Camera, Check, CircleAlert, Flashlight, Info, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Localize } from "@/lib/i18n";
 import type { PulseSignalState } from "@/lib/pulse-signal";
@@ -42,10 +42,16 @@ function waveformPath(values: number[]) {
     .join(" ");
 }
 
-function torchLabel(state: ReturnType<typeof useCameraPpg>["torchState"]) {
+function torchLabel(
+  state: ReturnType<typeof useCameraPpg>["torchState"],
+  illuminationMode: ReturnType<typeof useCameraPpg>["illuminationMode"],
+) {
   if (state === "on") return "Torch active";
   if (state === "failed") return "Torch activation failed";
-  if (state === "unavailable") return "Torch not supported by this camera";
+  if (state === "unavailable")
+    return illuminationMode === "ambient"
+      ? "Torch unavailable · ambient-light fallback"
+      : "Torch not supported by this camera";
   return "Torch capability not checked yet";
 }
 
@@ -62,14 +68,17 @@ export function PulseMeasurement({
     canvasRef,
     elapsedSeconds,
     error,
+    illuminationMode,
     phase,
     start,
     stop,
     torchState,
     videoRef,
   } = useCameraPpg(onComplete);
-  const fingerDetected = analysis.metrics.coverage >= 0.65;
-  const exposureGood = analysis.metrics.exposureFraction >= 0.8;
+  const minCoverage = illuminationMode === "ambient" ? 0.75 : 0.65;
+  const minExposure = illuminationMode === "ambient" ? 0.9 : 0.8;
+  const fingerDetected = analysis.metrics.coverage >= minCoverage;
+  const exposureGood = analysis.metrics.exposureFraction >= minExposure;
   const path = waveformPath(analysis.waveform);
   const progress = Math.min(100, (elapsedSeconds / 45) * 100);
 
@@ -118,6 +127,8 @@ export function PulseMeasurement({
               <span><strong>Camera permission</strong><small>
                 {phase === "measuring"
                   ? "Granted · live rear-camera stream"
+                  : phase === "torch-unavailable"
+                    ? "Granted · rear camera released (no torch)"
                   : phase === "starting"
                     ? "Waiting for browser permission"
                     : phase === "error"
@@ -128,7 +139,7 @@ export function PulseMeasurement({
             </div>
             <div>
               <span className="pulse-status-symbol"><Flashlight size={16} /></span>
-              <span><strong>Rear-camera torch</strong><small>{torchLabel(torchState)}</small></span>
+              <span><strong>Rear-camera torch</strong><small>{torchLabel(torchState, illuminationMode)}</small></span>
               {torchState === "on" ? <Check size={17} /> : null}
             </div>
           </div>
@@ -182,6 +193,11 @@ export function PulseMeasurement({
           <div className="pulse-live-details" aria-live="polite">
             <span>{fingerDetected ? "Finger detected" : "Position finger over camera"}</span>
             <span>{exposureGood ? "Exposure usable" : "Checking lighting"}</span>
+            <span>
+              {illuminationMode === "ambient"
+                ? "Ambient-light fallback · stricter checks"
+                : "Torch-assisted PPG"}
+            </span>
             <span>{analysis.metrics.sampleRateHz.toFixed(1)} frames/s</span>
             <span>{analysis.metrics.validIntervals} valid intervals</span>
           </div>
@@ -208,13 +224,16 @@ export function PulseMeasurement({
           <p className="pulse-progress-hint">
             Collecting for 30–45 seconds. Completion requires a stable signal and enough valid pulse intervals.
           </p>
-          <Button variant="outline" onClick={stop}>Stop measurement</Button>
+          <div className="pulse-session-actions">
+            <Button variant="outline" onClick={stop}>Stop measurement</Button>
+            <Button variant="outline" onClick={cancel}>Cancel measurement</Button>
+          </div>
         </div>
       ) : null}
 
       {phase === "setup" ? (
         <div className="pulse-session-actions">
-          <Button onClick={start}>Start measurement</Button>
+          <Button onClick={() => void start("torch")}>Start measurement</Button>
           <Button variant="outline" onClick={cancel}>Cancel</Button>
         </div>
       ) : null}
@@ -226,6 +245,26 @@ export function PulseMeasurement({
         </div>
       ) : null}
 
+      {phase === "torch-unavailable" ? (
+        <div className="pulse-torch-notice" role="status">
+          <div className="pulse-torch-notice-header">
+            <Info size={19} />
+            <strong>Rear-camera torch is unavailable on this browser or lens</strong>
+          </div>
+          <p>{error}</p>
+          <ul className="pulse-troubleshooting-list">
+            <li>On Android, open ShebaMed in Chrome or Brave over HTTPS and close other apps using the camera.</li>
+            <li>Make sure you are using a smartphone rear camera rather than a front webcam or desktop camera.</li>
+            <li>Optional: You may attempt an ambient-light measurement under bright, steady lighting. Stricter signal-quality checks apply, and ambient light is less reliable than torch-assisted PPG.</li>
+          </ul>
+          <div className="pulse-session-actions">
+            <Button onClick={() => void start("ambient")}>Try ambient-light measurement</Button>
+            <Button variant="outline" onClick={() => void start("torch")}>Retry camera</Button>
+            <Button variant="outline" onClick={cancel}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+
       {phase === "error" || phase === "rejected" ? (
         <div className="pulse-capture-error" role="alert">
           <CircleAlert size={19} />
@@ -234,7 +273,7 @@ export function PulseMeasurement({
             {error}
           </span>
           <div className="pulse-session-actions">
-            <Button onClick={start}>Try again</Button>
+            <Button onClick={() => void start(illuminationMode)}>Retry camera</Button>
             <Button variant="outline" onClick={cancel}>Cancel</Button>
           </div>
         </div>

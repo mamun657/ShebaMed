@@ -175,4 +175,40 @@ describe("camera PPG signal analysis", () => {
     ).toBe("collecting-signal");
     expect(analyzePpgSamples(syntheticPpg(75)).signalState).toBe("good-signal");
   });
+
+  it("enforces stricter quality gates in ambient-light fallback mode", () => {
+    const marginalCoverage = syntheticPpg(75).map((s) => ({
+      ...s,
+      coverage: 0.7,
+    }));
+    expect(
+      analyzePpgSamples(marginalCoverage, { illuminationMode: "torch" }).accepted,
+    ).toBe(true);
+    expect(
+      analyzePpgSamples(marginalCoverage, { illuminationMode: "ambient" }).accepted,
+    ).toBe(false);
+    expect(
+      analyzePpgSamples(syntheticPpg(75), { illuminationMode: "ambient" }).accepted,
+    ).toBe(true);
+  });
+
+  it("rejects dark or weak ambient-light samples without reporting a pulse value", () => {
+    const darkSamples = syntheticPpg(75).map((sample) => ({
+      ...sample,
+      exposure: "dark" as const,
+    }));
+    const darkAnalysis = analyzePpgSamples(darkSamples, {
+      illuminationMode: "ambient",
+    });
+    expect(darkAnalysis.accepted).toBe(false);
+    expect(darkAnalysis.bpm).toBeNull();
+    expect(darkAnalysis.signalState).toBe("poor-lighting");
+
+    const weakSamples = syntheticPpg(75, { lowAmplitude: true });
+    const weakAnalysis = analyzePpgSamples(weakSamples, {
+      illuminationMode: "ambient",
+    });
+    expect(weakAnalysis.accepted).toBe(false);
+    expect(weakAnalysis.bpm).toBeNull();
+  });
 });

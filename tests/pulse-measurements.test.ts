@@ -24,7 +24,7 @@ const validInput = {
     intervalVariation: 0.04,
     validIntervals: 6,
   },
-  algorithmVersion: "camera-ppg-1.0.0",
+  algorithmVersion: "camera-ppg-1.1.0",
   measurementMethod: "CAMERA_PPG",
 } as const;
 
@@ -91,6 +91,42 @@ describe("camera pulse measurement validation and persistence", () => {
     ).toBe(false);
   });
 
+  it("requires the stricter signal metrics for ambient-light measurements", () => {
+    expect(
+      pulseMeasurementInputSchema.safeParse({
+        ...validInput,
+        illuminationMode: "AMBIENT",
+      }).success,
+    ).toBe(true);
+    expect(
+      pulseMeasurementInputSchema.safeParse({
+        ...validInput,
+        illuminationMode: "AMBIENT",
+        qualityMetrics: { ...validInput.qualityMetrics, coverage: 0.7 },
+      }).success,
+    ).toBe(false);
+    expect(
+      pulseMeasurementInputSchema.safeParse({
+        ...validInput,
+        illuminationMode: "AMBIENT",
+        qualityMetrics: {
+          ...validInput.qualityMetrics,
+          signalToNoiseRatio: 0.9,
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("persists the selected illumination mode with the measurement", async () => {
+    const store = fakeStore();
+    const input = pulseMeasurementInputSchema.parse({
+      ...validInput,
+      illuminationMode: "AMBIENT",
+    });
+    const saved = await createPulseMeasurement(store, "patient-a", input);
+    expect(saved.measurement.illuminationMode).toBe("AMBIENT");
+  });
+
   it("deduplicates retries for one owner without cross-patient disclosure", async () => {
     const store = fakeStore();
     const input = pulseMeasurementInputSchema.parse(validInput);
@@ -120,7 +156,7 @@ describe("camera pulse measurement validation and persistence", () => {
         durationSeconds: 30,
         signalQuality: "GOOD",
         qualityMetrics: validInput.qualityMetrics,
-        algorithmVersion: "camera-ppg-1.0.0",
+        algorithmVersion: "camera-ppg-1.1.0",
         measurementMethod: "CAMERA_PPG",
       }],
     });

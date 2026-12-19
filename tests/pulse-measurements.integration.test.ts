@@ -46,7 +46,7 @@ describe.skipIf(!enabled)("pulse measurement MongoDB integration", () => {
         intervalVariation: 0.04,
         validIntervals: 6,
       },
-      algorithmVersion: "camera-ppg-1.0.0",
+      algorithmVersion: "camera-ppg-1.1.0",
       measurementMethod: "CAMERA_PPG",
     });
     const first = await createPulseMeasurement(collection, patientId, input);

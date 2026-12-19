@@ -47,7 +47,12 @@ export function PulseResult({
         <dt>Valid pulse intervals</dt><dd>{result.qualityMetrics.validIntervals}</dd>
         <dt>Sampling rate</dt><dd>{result.qualityMetrics.sampleRateHz.toFixed(1)} frames/second</dd>
         <dt>Algorithm</dt><dd>{result.algorithmVersion}</dd>
-        <dt>Method</dt><dd>Smartphone camera PPG · browser processed</dd>
+        <dt>Method</dt>
+        <dd>
+          {result.illuminationMode === "AMBIENT"
+            ? "Smartphone camera PPG · ambient-light fallback (browser processed)"
+            : "Smartphone camera PPG · torch-assisted (browser processed)"}
+        </dd>
       </dl>
       <p className="pulse-result-disclaimer">
         Camera PPG is sensitive to device, movement, exposure, skin contact, and browser behavior. Do not use this estimate for diagnosis, treatment, or emergency decisions.

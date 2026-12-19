@@ -420,11 +420,17 @@ em {
 }
 .landing-hero-art {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .landing-illustration {
   display: block;
   width: 100%;
+  max-width: 100%;
+  max-height: clamp(460px, calc(100vh - 170px), 760px);
   height: auto;
+  aspect-ratio: 1672 / 1591;
   object-fit: contain;
 }
 .landing-ribbon {
@@ -2740,6 +2746,9 @@ progress {
     width: 100%;
     max-width: 680px;
     margin: 0 auto;
+  }
+  .landing-illustration {
+    max-height: none;
   }
   .landing-ribbon {
     height: auto;
@@ -11178,6 +11187,33 @@ th.actions-cell {
 }
 .pulse-capture-error > span {
   flex: 1 1 240px;
+}
+.pulse-torch-notice {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #f0d7a7;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #5b3f10;
+}
+.pulse-torch-notice-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8a5600;
+}
+.pulse-torch-notice p {
+  margin: 0;
+  line-height: 1.55;
+}
+.pulse-troubleshooting-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .pulse-result {
   grid-column: 1 / -1;

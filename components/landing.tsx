@@ -210,10 +210,14 @@ export function Landing() {
             transition={{ duration: 0.65, delay: 0.15 }}
           >
             <Image
-              src="/images/shebamed-hero.svg"
-              alt="Doctor and patient connected through ShebaMed medical records"
+              src="/images/shebamed-raw.svg"
+              alt={
+                bn
+                  ? "শেবামেড সংযুক্ত স্বাস্থ্যসেবা প্ল্যাটফর্মের চিত্র: মেডিকেল রেকর্ড, এআই অ্যাসিস্ট্যান্ট, মেডঅ্যাডহেয়ার, অনলাইন পরামর্শ এবং উদাহরণস্বরূপ পালস মনিটরিং"
+                  : "ShebaMed connected healthcare platform illustration showing Medical Records, AI Assistant, MedAdhere, Online Consult, and illustrative Pulse Monitoring"
+              }
               width={1672}
-              height={1401}
+              height={1591}
               priority
               unoptimized
               sizes="(max-width: 900px) 100vw, 55vw"
