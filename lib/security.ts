@@ -72,7 +72,15 @@ export function checkOrigin(request: Request) {
   const appUrl = new URL(
     process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
   );
-  if (process.env.NODE_ENV === "production" && appUrl.protocol !== "https:")
+  const isLoopback =
+    appUrl.hostname === "localhost" ||
+    appUrl.hostname === "127.0.0.1" ||
+    appUrl.hostname === "[::1]";
+  if (
+    process.env.NODE_ENV === "production" &&
+    appUrl.protocol !== "https:" &&
+    !isLoopback
+  )
     throw new AppError(503, "The application must be configured to use HTTPS.");
   const expected = appUrl.origin;
   if (request.headers.get("origin") !== expected)
@@ -215,6 +223,7 @@ const recordListProjection = {
   category: 1,
   reportDate: 1,
   createdAt: 1,
+  patientMetadata: 1,
   status: 1,
   extractionState: 1,
   verification: 1,

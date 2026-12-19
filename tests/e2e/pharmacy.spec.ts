@@ -146,12 +146,22 @@ test("synthetic patient-pharmacy consent and workspace workflow", async ({
         await post(admin, "admin/pharmacy-review", {
           id: pharmacyId,
           decision: "REJECTED",
+          reason: "Synthetic registration review rejection",
         })
       ).ok(),
     ).toBe(true);
     expect(
       (await pharmacy.get("/api/records?patientId=" + patientId)).status(),
     ).toBe(403);
+    expect(
+      (
+        await post(admin, "admin/pharmacy-review", {
+          id: pharmacyId,
+          decision: "REOPENED",
+          reason: "Synthetic review reopened for correction",
+        })
+      ).ok(),
+    ).toBe(true);
     expect(
       (
         await post(admin, "admin/pharmacy-review", {

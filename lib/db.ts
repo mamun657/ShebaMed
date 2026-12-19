@@ -163,6 +163,8 @@ const collections = [
   "audit_events",
   "system_settings",
   "sessions",
+  "presence",
+  "platform_settings",
   "rate_limits",
   "schema_migrations",
   "storage_usage",
@@ -272,6 +274,22 @@ export async function setup() {
     .createIndex({ status: 1, leaseUntil: 1 });
   await d.collection("consent_records").createIndex({ patientId: 1 });
   await d.collection("audit_events").createIndex({ createdAt: -1 });
+  await d.collection("users").createIndex({ createdAt: -1 });
+  await d.collection("users").createIndex({ role: 1, status: 1, createdAt: -1 });
+  const presence = d.collection("presence");
+  const presenceUserIdIndex = (await presence.listIndexes().toArray()).find(
+    (index) =>
+      Object.keys(index.key).length === 1 &&
+      index.key.userId === 1 &&
+      index.unique === true,
+  );
+  if (presenceUserIdIndex) await presence.dropIndex(presenceUserIdIndex.name);
+  await presence.createIndex({ userId: 1 });
+  await d.collection("presence").createIndex({ lastSeenAt: -1 });
+  await d.collection("presence").createIndex(
+    { lastSeenAt: 1 },
+    { expireAfterSeconds: 86400 },
+  );
   await Promise.all([
     d.collection("health_measurements").createIndex({ patientId: 1, measuredAt: -1 }),
     d.collection("health_measurements").createIndex(
@@ -347,7 +365,7 @@ export async function setup() {
   ]);
   await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
     { _id: "current" },
-    { $set: { version: 3, updatedAt: new Date() } },
+    { $set: { version: 4, updatedAt: new Date() } },
     { upsert: true },
   );
   schemaReadyPromise = undefined;
@@ -367,7 +385,7 @@ export function assertSchemaReady() {
     const migration = await (await db())
       .collection<{ _id: string; version: number }>("schema_migrations")
       .findOne({ _id: "current" }, { projection: { version: 1 } });
-    if (migration?.version !== 3)
+    if (migration?.version !== 4)
       throw new ConfigurationError(
         "Database schema is not ready",
         "Run npm run db:setup against the configured database before serving production traffic.",

@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import argon2 from "argon2";
 import { z } from "zod";
-import { Document } from "mongodb";
+import { Document, ObjectId } from "mongodb";
 import { performance } from "node:perf_hooks";
-import { ConfigurationError, db, connection, ensureSchemaForRuntime } from "@/lib/db";
+import { ConfigurationError, db, connection, ensureSchemaForRuntime, bucket } from "@/lib/db";
 import { handleMedAdhere } from "@/lib/medadhere-api";
 import { privateFileCache, serveOriginalFile } from "@/lib/gridfs-file";
 import {
@@ -61,8 +61,13 @@ import {
   decideBmdcVerification,
   listVerifiedDoctors,
   requireVerifiedDoctor,
+  reopenDoctorReview,
   reviewDoctor,
 } from "@/lib/doctor-verification";
+import {
+  pharmacyReviewEvents,
+  reviewPharmacy,
+} from "@/lib/pharmacy-verification";
 import {
   actOnAppointment,
   appointmentView,
@@ -90,6 +95,8 @@ import {
   withPrescriptions,
 } from "@/lib/prescriptions";
 import { normalizeCategory } from "@/lib/medical";
+import { isReportDate } from "@/lib/record-dates";
+import { normalizeProfilePicture, MAX_PROFILE_PICTURE_BYTES, MAX_PROFILE_PICTURE_OUTPUT_BYTES } from "@/lib/profile-picture";
 import {
   createHealthMeasurement,
   healthSummary,
@@ -100,15 +107,72 @@ import {
   createHealthMeasurementSchema,
   updateHealthMeasurementSchema,
 } from "@/lib/health-validation";
+import {
+  adminChangeUserStatus,
+  adminCreateUser,
+  adminDeleteUser,
+  adminEditUser,
+  publicAdminUser,
+} from "@/lib/admin-users";
+import {
+  getPlatformSettings,
+  assertLoginAllowed,
+  updatePlatformSettings,
+} from "@/lib/platform-control";
+import { presenceStats, recordHeartbeat } from "@/lib/presence";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+const safeText = (max: number) =>
+  z.string().trim().max(max).refine(
+    (value) => !/[<>]/.test(value),
+    "HTML and script-like characters are not allowed",
+  );
+const patientMetadataSchema = z.object({
+  reportTitle: safeText(200),
+  doctorName: safeText(150),
+  facilityName: safeText(200),
+  reportDate: z.string().max(10).nullable()
+    .refine((value) => value === null || isReportDate(value), "Enter a valid report date"),
+  reasonForReport: safeText(1000),
+  relatedConditions: safeText(500),
+  additionalNotes: safeText(2000),
+});
 const json = (data: unknown, status = 200, extraHeaders?: Record<string, string>) =>
   NextResponse.json(data, {
     status,
     headers: { "Cache-Control": "no-store", ...extraHeaders },
   });
-async function boundedFormData(req: Request, maxBytes: number) {
-  if (!req.body) throw new AppError(400, "A recording is required.");
+function profilePictureObjectId(value: unknown) {
+  if (value instanceof ObjectId) return value;
+  return typeof value === "string" && ObjectId.isValid(value)
+    ? new ObjectId(value)
+    : null;
+}
+async function deleteProfilePictureFile(reference: unknown) {
+  const fileId = profilePictureObjectId(reference);
+  if (!fileId) {
+    console.warn("[profile-picture] gridfs-cleanup-failed", { code: "invalid-reference" });
+    return false;
+  }
+  try {
+    await (await bucket()).delete(fileId);
+    return true;
+  } catch (error) {
+    const code = error && typeof error === "object" && "code" in error
+      ? String(error.code)
+      : "unknown";
+    console.warn("[profile-picture] gridfs-cleanup-failed", {
+      code,
+    });
+    return false;
+  }
+}
+async function boundedFormData(
+  req: Request,
+  maxBytes: number,
+  tooLargeMessage = "Recording is too large. Keep it under 10 MB.",
+) {
+  if (!req.body) throw new AppError(400, "A file is required.");
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -118,7 +182,7 @@ async function boundedFormData(req: Request, maxBytes: number) {
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
+      throw new AppError(413, tooLargeMessage);
     }
     chunks.push(value);
   }
@@ -313,6 +377,10 @@ async function handle(
       const user = await d
         .collection("users")
         .findOne({ phoneE164: normalizePhone(body.phone), status: "ACTIVE" });
+      if (user)
+        assertLoginAllowed(await getPlatformSettings(d), user.role);
+      else
+        assertLoginAllowed(await getPlatformSettings(d), "PATIENT");
       const password = z.string().max(128).parse(body.password);
       if (!user || !(await argon2.verify(user.passwordHash, password)))
         throw new AppError(401, "Invalid mobile number or password");
@@ -338,6 +406,127 @@ async function handle(
       await rateLimit(`api:${uid}`, 200, 1);
     } finally {
       timings.rate_limit = performance.now() - rateLimitStartedAt;
+    }
+    if (route === "profile/photo" && method === "GET") {
+      await rateLimit(`profile-picture-read:${uid}`, 120, 15);
+      const fileId = profilePictureObjectId(user.profilePicture?.fileId);
+      if (!fileId) throw new AppError(404, "Profile photo not found.");
+      const storage = await bucket();
+      const stored = await storage.find({ _id: fileId }).limit(1).next();
+      if (
+        !stored ||
+        stored.metadata?.purpose !== "profile-picture" ||
+        stored.metadata?.userId !== uid ||
+        stored.metadata?.contentType !== "image/jpeg" ||
+        stored.length < 1 ||
+        stored.length > MAX_PROFILE_PICTURE_OUTPUT_BYTES
+      )
+        throw new AppError(404, "Profile photo not found.");
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of storage.openDownloadStream(fileId)) {
+        const part = Buffer.from(chunk);
+        total += part.length;
+        if (total > MAX_PROFILE_PICTURE_OUTPUT_BYTES)
+          throw new AppError(503, "Profile photo storage is unavailable.");
+        chunks.push(part);
+      }
+      if (total !== stored.length)
+        throw new AppError(503, "Profile photo storage is unavailable.");
+      const headers = new Headers({
+        "Cache-Control": "private, no-store",
+        "Content-Type": "image/jpeg",
+        "Content-Length": String(total),
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+      });
+      return new Response(new Uint8Array(Buffer.concat(chunks)), { headers });
+    }
+    if (route === "profile/photo" && method === "POST") {
+      await rateLimit(`profile-picture-write:${uid}`, 10);
+      const form = await boundedFormData(
+        req,
+        MAX_PROFILE_PICTURE_BYTES + 64 * 1024,
+        "Profile pictures must be 5 MB or smaller.",
+      );
+      const file = form.get("file");
+      if (!(file instanceof File)) throw new AppError(400, "Choose a profile photo.");
+      if (file.size > MAX_PROFILE_PICTURE_BYTES)
+        throw new AppError(413, "Profile pictures must be 5 MB or smaller.");
+      const processed = await normalizeProfilePicture(
+        Buffer.from(await file.arrayBuffer()),
+        file.type,
+        file.name,
+      );
+      const storage = await bucket();
+      const stream = storage.openUploadStream("profile-picture.jpg", {
+        metadata: {
+          purpose: "profile-picture",
+          userId: uid,
+          contentType: "image/jpeg",
+        },
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          stream.once("finish", resolve);
+          stream.once("error", reject);
+          stream.end(processed);
+        });
+      } catch (error) {
+        await deleteProfilePictureFile(stream.id);
+        throw error;
+      }
+      const previousReference = user.profilePicture?.fileId ?? null;
+      const updatedAt = new Date();
+      const updateFilter: Document = {
+        _id: user._id,
+        "profilePicture.fileId": previousReference,
+      };
+      try {
+        const result = await d.collection("users").updateOne(updateFilter, {
+          $set: {
+            profilePicture: {
+              fileId: stream.id,
+              mime: "image/jpeg",
+              size: processed.length,
+              updatedAt,
+            },
+            updatedAt,
+          },
+        });
+        if (!result.matchedCount)
+          throw new AppError(409, "Your profile photo changed. Refresh and try again.");
+      } catch (error) {
+        await deleteProfilePictureFile(stream.id);
+        throw error;
+      }
+      const cleanupPending = previousReference
+        ? !(await deleteProfilePictureFile(previousReference))
+        : false;
+      await audit(uid, "PROFILE_PICTURE_UPDATED", uid);
+      return json(
+        { updatedAt: updatedAt.toISOString(), cleanupPending },
+        201,
+      );
+    }
+    if (route === "profile/photo" && method === "DELETE") {
+      await rateLimit(`profile-picture-write:${uid}`, 10);
+      const previousReference = user.profilePicture?.fileId;
+      if (!previousReference) return json({ removed: false, cleanupPending: false });
+      const result = await d.collection("users").updateOne(
+        { _id: user._id, "profilePicture.fileId": previousReference },
+        { $unset: { profilePicture: "" }, $set: { updatedAt: new Date() } },
+      );
+      if (!result.matchedCount)
+        throw new AppError(409, "Your profile photo changed. Refresh and try again.");
+      const cleanupPending = !(await deleteProfilePictureFile(previousReference));
+      await audit(uid, "PROFILE_PICTURE_REMOVED", uid);
+      return json({ removed: true, cleanupPending });
+    }
+    if (route === "auth/heartbeat" && method === "POST") {
+      await rateLimit(`presence:${uid}`, 30, 1);
+      return json(await recordHeartbeat(d, user));
     }
     if (path[0] === "medadhere") {
       const schemaStartedAt = performance.now();
@@ -680,32 +869,202 @@ async function handle(
       const sub = route.slice(6);
       if (sub === "overview") {
         const usersCollection = d.collection("users");
-        const [users, patients, doctors, pharmacies, pending, storage, failedJobs] = await Promise.all([
+        const [
+          users,
+          patients,
+          doctors,
+          pharmacies,
+          pending,
+          suspended,
+          deleted,
+          storage,
+          failedJobs,
+          presence,
+          platform,
+        ] = await Promise.all([
           usersCollection.countDocuments(),
           usersCollection.countDocuments({ role: "PATIENT" }),
           usersCollection.countDocuments({ role: "DOCTOR" }),
           usersCollection.countDocuments({ role: "PHARMACY" }),
           usersCollection.countDocuments({
             role: { $in: ["DOCTOR", "PHARMACY"] },
-            professionalStatus: "PENDING",
+            professionalStatus: { $in: ["PENDING", "REOPENED"] },
           }),
+          usersCollection.countDocuments({ status: "SUSPENDED" }),
+          usersCollection.countDocuments({ status: "DELETED" }),
           d.collection("storage_usage").findOne({ key: "global" }),
           d.collection("processing_jobs").countDocuments({ status: "FAILED" }),
+          presenceStats(d),
+          getPlatformSettings(d),
         ]);
         return json({
-          users, patients, doctors, pharmacies, pending, storage, failedJobs,
+          users,
+          patients,
+          doctors,
+          pharmacies,
+          pending,
+          suspended,
+          deleted,
+          storage,
+          failedJobs,
+          presence,
+          platform,
         });
       }
       if (sub === "users" && method === "GET")
+        {
+          const searchParams = req.nextUrl.searchParams;
+          const parsedPage = Number(searchParams.get("page") || "1");
+          const page = Number.isSafeInteger(parsedPage) && parsedPage > 0
+            ? parsedPage
+            : 1;
+          const parsedPageSize = Number(searchParams.get("pageSize") || "25");
+          const pageSize = Number.isSafeInteger(parsedPageSize)
+            ? Math.min(100, Math.max(10, parsedPageSize))
+            : 25;
+          const role = searchParams.get("role");
+          const status = searchParams.get("status");
+          const verification = searchParams.get("verification");
+          const search = (searchParams.get("search") || "").trim();
+          const filter: Document = {};
+          if (role && ["PATIENT", "DOCTOR", "PHARMACY", "ADMIN"].includes(role))
+            filter.role = role;
+          if (status && ["ACTIVE", "SUSPENDED", "DELETED"].includes(status))
+            filter.status = status;
+          if (verification && ["PENDING", "VERIFIED", "UNVERIFIED"].includes(verification)) {
+            const doctorQuery =
+              verification === "VERIFIED"
+                ? { "bmdcVerification.status": "VERIFIED" }
+                : verification === "UNVERIFIED"
+                  ? { "bmdcVerification.status": { $ne: "VERIFIED" } }
+                  : null;
+            const doctorIds = doctorQuery
+              ? await d
+                  .collection("doctor_profiles")
+                  .find(doctorQuery, { projection: { userId: 1 } })
+                  .map((profile) => String(profile.userId))
+                  .toArray()
+              : [];
+            const pharmacyStatus =
+              verification === "PENDING"
+                ? "PENDING"
+                : verification === "VERIFIED"
+                  ? "APPROVED"
+                  : { $nin: ["APPROVED", "PENDING"] };
+            const pharmacies = await d
+              .collection("users")
+              .find(
+                { role: "PHARMACY", professionalStatus: pharmacyStatus },
+                { projection: { _id: 1 } },
+              )
+              .map((account) => account._id)
+              .toArray();
+            const doctorObjectIds = doctorIds
+              .filter((id) => /^[a-f0-9]{24}$/i.test(id))
+              .map((id) => oid(id));
+            const alternatives: Document[] = [
+              { role: "PHARMACY", _id: { $in: pharmacies } },
+            ];
+            if (verification === "PENDING")
+              alternatives.push({
+                role: "DOCTOR",
+                professionalStatus: "PENDING",
+              });
+            else
+              alternatives.push({
+                role: "DOCTOR",
+                _id: { $in: doctorObjectIds },
+              });
+            filter.$and = [...(filter.$and || []), { $or: alternatives }];
+          }
+          if (search) {
+            const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const textFilter: Document[] = [
+              { name: { $regex: escapedSearch, $options: "i" } },
+              { shebamedId: { $regex: escapedSearch, $options: "i" } },
+            ];
+            const digits = search.replace(/\D/g, "");
+            if (digits)
+              textFilter.push({
+                phoneE164: { $regex: digits, $options: "i" },
+              });
+            filter.$and = [
+              ...(filter.$and || []),
+              { $or: textFilter },
+            ];
+          }
+          const collection = d.collection("users");
+          const [users, total] = await Promise.all([
+            collection
+              .find(filter)
+              .sort({ createdAt: -1, _id: -1 })
+              .skip((page - 1) * pageSize)
+              .limit(pageSize)
+              .toArray(),
+            collection.countDocuments(filter),
+          ]);
+          const enrichedUsers = await Promise.all(
+            users.map(async (account) => {
+              const profileCollection =
+                account.role === "DOCTOR"
+                  ? "doctor_profiles"
+                  : account.role === "PHARMACY"
+                    ? "pharmacy_profiles"
+                    : account.role === "PATIENT"
+                      ? "patient_profiles"
+                      : null;
+              const profile = profileCollection
+                ? await d.collection(profileCollection).findOne(
+                    { userId: String(account._id) },
+                    {
+                      projection: {
+                        dateOfBirth: 1,
+                        gender: 1,
+                        registrationNumber: 1,
+                        specialization: 1,
+                        workplace: 1,
+                        credentialDetails: 1,
+                        pharmacyName: 1,
+                        address: 1,
+                        bmdcVerification: 1,
+                      },
+                    },
+                  )
+                : null;
+              return { ...publicAdminUser(account), profile };
+            }),
+          );
+          return json({
+            users: enrichedUsers,
+            page,
+            pageSize,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / pageSize)),
+          });
+        }
+      if (sub === "users/create" && method === "POST")
+        return json(await adminCreateUser(d, uid, await read()), 201);
+      if (sub === "users/edit" && method === "POST")
+        return json(await adminEditUser(d, uid, await read()));
+      if (sub === "users/delete" && method === "POST") {
+        const body = z
+          .object({ id: z.string(), reason: z.string().trim().min(5).max(500) })
+          .parse(await read());
+        return json(await adminDeleteUser(d, uid, body.id, body.reason));
+      }
+      if (sub === "platform" && method === "GET")
+        return json({ settings: await getPlatformSettings(d) });
+      if (sub === "platform" && method === "POST")
         return json({
-          users: (await d.collection("users").find().limit(200).toArray()).map(
-            publicUser,
-          ),
+          settings: await updatePlatformSettings(d, uid, await read()),
         });
+      if (sub === "access-control" && method === "GET")
+        return json({ platform: await getPlatformSettings(d) });
       if (sub === "doctors" && method === "GET") {
         const doctors = await d
           .collection("users")
           .find({ role: "DOCTOR" })
+          .sort({ createdAt: -1, _id: -1 })
           .toArray();
         return json({
           doctors: await Promise.all(
@@ -716,12 +1075,15 @@ async function handle(
                 .findOne({ userId: id });
               return {
                 ...publicUser(u),
+                reviewedAt: u.reviewedAt ?? null,
+                reviewedBy: u.reviewedBy ?? null,
+                reviewReason: u.reviewReason ?? null,
                 profile,
                 bmdcStatus: bmdcStatus(profile),
                 events: await d
                   .collection("doctor_verification_events")
                   .find({ doctorId: id })
-                  .sort({ createdAt: -1 })
+                  .sort({ createdAt: -1, _id: -1 })
                   .limit(10)
                   .toArray(),
               };
@@ -733,16 +1095,19 @@ async function handle(
         const pharmacies = await d
           .collection("users")
           .find({ role: "PHARMACY" })
+          .sort({ createdAt: -1, _id: -1 })
           .toArray();
         return json({
-          pharmacies: await Promise.all(
-            pharmacies.map(async (u) => ({
+          pharmacies: await Promise.all(pharmacies.map(async (u) => ({
               ...publicUser(u),
+              reviewedAt: u.reviewedAt ?? null,
+              reviewedBy: u.reviewedBy ?? null,
+              reviewReason: u.reviewReason ?? null,
               profile: await d
                 .collection("pharmacy_profiles")
                 .findOne({ userId: String(u._id) }),
-            })),
-          ),
+              events: await pharmacyReviewEvents(d, String(u._id)),
+            }))),
         });
       }
       if (sub === "review" && method === "POST") {
@@ -750,71 +1115,26 @@ async function handle(
           .object({
             id: z.string(),
             decision: z.enum(["APPROVED", "REJECTED"]),
+            reason: z.string().trim().min(5).max(500).optional(),
           })
           .parse(await read());
         await reviewDoctor(d, uid, body);
         return json({ ok: true });
       }
+      if (sub === "review-reopen" && method === "POST")
+        return json({
+          action: await reopenDoctorReview(d, uid, await read()),
+        });
       if (sub === "doctor-verification" && method === "POST") {
         await decideBmdcVerification(d, uid, await read());
         return json({ ok: true });
       }
       if (sub === "pharmacy-review" && method === "POST") {
-        const body = z
-          .object({
-            id: z.string(),
-            decision: z.enum(["APPROVED", "REJECTED"]),
-          })
-          .parse(await read());
-        const session = connection().startSession();
-        try {
-          await session.withTransaction(async () => {
-            const result = await d.collection("users").updateOne(
-              { _id: oid(body.id), role: "PHARMACY" },
-              {
-                $set: {
-                  professionalStatus: body.decision,
-                  reviewedAt: new Date(),
-                  reviewedBy: uid,
-                },
-              },
-              { session },
-            );
-            if (!result.matchedCount)
-              throw new AppError(404, "Pharmacy not found");
-            if (body.decision === "REJECTED")
-              await d.collection("pharmacy_access_grants").updateMany(
-                { pharmacyUserId: body.id, revokedAt: null },
-                {
-                  $set: {
-                    revokedAt: new Date(),
-                    revocationReason: "PHARMACY_VERIFICATION_REJECTED",
-                  },
-                },
-                { session },
-              );
-          });
-        } finally {
-          await session.endSession();
-        }
-        await audit(uid, "PHARMACY_" + body.decision, body.id);
+        await reviewPharmacy(d, uid, await read());
         return json({ ok: true });
       }
       if (sub === "status" && method === "POST") {
-        const body = z
-          .object({ id: z.string(), status: z.enum(["ACTIVE", "SUSPENDED"]) })
-          .parse(await read());
-        if (body.id === uid)
-          throw new AppError(400, "Cannot suspend your own account");
-        await d
-          .collection("users")
-          .updateOne(
-            { _id: oid(body.id), role: { $ne: "ADMIN" } },
-            { $set: { status: body.status } },
-          );
-        await d.collection("sessions").deleteMany({ userId: body.id });
-        await audit(uid, "ACCOUNT_" + body.status, body.id);
-        return json({ ok: true });
+        return json(await adminChangeUserStatus(d, uid, await read()));
       }
       if (sub === "audit")
         return json({
@@ -963,6 +1283,11 @@ async function handle(
         file = form.get("file");
       if (!(file instanceof File)) throw new AppError(400, "Select a file");
       const bytes = Buffer.from(await file.arrayBuffer());
+      const titleValue = form.get("title");
+      const customTitle =
+        typeof titleValue === "string" && titleValue.trim()
+          ? safeText(200).parse(titleValue)
+          : "";
       await authorize(user, patientId, uploadCapability);
       const pharmacyProfile =
         user.role === "PHARMACY"
@@ -970,25 +1295,43 @@ async function handle(
               .collection("pharmacy_profiles")
               .findOne({ userId: uid })
           : null;
-      return json(
-        {
-          id: await storeDocument(
-            bytes,
-            file.name,
-            patientId,
-            uid,
-            pharmacyProfile
-              ? {
-                  source: "PHARMACY_UPLOAD",
-                  organizationId: String(pharmacyProfile._id),
-                  organizationName: pharmacyProfile.pharmacyName,
-                  staffName: user.name,
-                }
-              : undefined,
-          ),
-        },
-        201,
+      const id = await storeDocument(
+        bytes,
+        file.name,
+        patientId,
+        uid,
+        pharmacyProfile
+          ? {
+              source: "PHARMACY_UPLOAD",
+              organizationId: String(pharmacyProfile._id),
+              organizationName: pharmacyProfile.pharmacyName,
+              staffName: user.name,
+            }
+          : undefined,
       );
+      if (customTitle && user.role === "PATIENT") {
+        const updatedAt = new Date();
+        await d.collection("medical_documents").updateOne(
+          { _id: oid(id), patientId: uid },
+          {
+            $set: {
+              patientMetadata: {
+                reportTitle: customTitle,
+                doctorName: "",
+                facilityName: "",
+                reportDate: null,
+                reasonForReport: "",
+                relatedConditions: "",
+                additionalNotes: "",
+                updatedAt,
+                updatedBy: uid,
+              },
+            },
+          },
+        );
+        await audit(uid, "MEDICAL_RECORD_METADATA_UPDATED", id);
+      }
+      return json({ id }, 201);
     }
     if (route === "records/reconcile" && method === "POST") {
       if (user.role === "PHARMACY")
@@ -1006,6 +1349,49 @@ async function handle(
       await authorize(user, doc.patientId, "READ_RECORDS", doc);
       if (originalFile && method === "GET")
         return await serveOriginalFile(req, doc, uid, id);
+      if (action === "metadata" && method === "PATCH") {
+        if (user.role !== "PATIENT" || doc.patientId !== uid)
+          throw new AppError(403, "Only the document owner can edit record metadata");
+        if (!doc.fileId)
+          throw new AppError(403, "Provider-authored records cannot be edited");
+        if (doc.documentSource === "PHARMACY_UPLOAD")
+          throw new AppError(403, "Pharmacy-uploaded records cannot be edited here");
+        await rateLimit(`metadata:${uid}`, 30);
+        const submitted = patientMetadataSchema.parse(await read());
+        const updatedAt = new Date();
+        const metadata = {
+          ...submitted,
+          updatedAt,
+          updatedBy: uid,
+        };
+        const historyEntry = {
+          metadata: submitted,
+          updatedAt,
+          updatedBy: uid,
+        };
+        const result = await d.collection("medical_documents").updateOne(
+          { _id: doc._id, patientId: uid },
+          {
+            $set: {
+              patientMetadata: metadata,
+              patientMetadataHistory: [
+                ...(Array.isArray(doc.patientMetadataHistory)
+                  ? doc.patientMetadataHistory
+                  : []),
+                historyEntry,
+              ].slice(-20),
+            },
+          },
+        );
+        if (!result.matchedCount) throw new AppError(404, "Record not found");
+        await audit(uid, "MEDICAL_RECORD_METADATA_UPDATED", id);
+        return json({
+          record: {
+            ...doc,
+            patientMetadata: metadata,
+          },
+        });
+      }
       if (!action && method === "GET") {
         const requestedPatient = req.nextUrl.searchParams.get("patientId");
         if (requestedPatient && doc.patientId !== requestedPatient)
@@ -1484,7 +1870,13 @@ async function handle(
       return json({ error: error.message }, error.status, timingHeaders());
     if (error instanceof z.ZodError)
       return json({ error: error.issues[0]?.message || "Invalid input" }, 400, timingHeaders());
-    console.error("[api] unhandled error", path[0], method);
+    const errorMessage =
+      error instanceof Error ? error.message : String(error);
+    console.error("[api] unhandled error", {
+      path: route,
+      method,
+      error: errorMessage.replace(/dup key: \{[^}]+\}/i, "dup key: [redacted]"),
+    });
     return json(
       {
         error:

@@ -104,11 +104,12 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
       d.collection("audit_events").find({ targetId: doctorId }).toArray();
     const lastActions = async () => (await events()).map((e) => e.action);
 
-    // approve before verify → 409
-    await expect(
-      reviewDoctor(d, adminId, { id: doctorId, decision: "APPROVED" }),
-    ).rejects.toMatchObject({ status: 409 });
-    expect((await user())?.professionalStatus).toBe("PENDING");
+    // Account approval is independent from BMDC verification.
+    await reviewDoctor(d, adminId, { id: doctorId, decision: "APPROVED" });
+    expect((await user())?.professionalStatus).toBe("APPROVED");
+    await expect(requireVerifiedDoctor(d, doctorId)).rejects.toMatchObject({
+      status: 403,
+    });
 
     // verify without attestation/method/reference → 400
     for (const bad of [
@@ -133,9 +134,9 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
         attestation: false,
       }),
     ).rejects.toBeInstanceOf(Error);
-    expect(await events()).toHaveLength(0);
+    expect(await lastActions()).toEqual(["DOCTOR_APPROVED"]);
 
-    // verify → approve → gate passes
+    // Manual verification completes the independent professional state.
     await decideBmdcVerification(d, adminId, {
       id: doctorId,
       decision: "VERIFY",
@@ -144,10 +145,6 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
       attestation: true,
     });
     expect(bmdcStatus(await profile())).toBe("VERIFIED");
-    await expect(
-      requireVerifiedDoctor(d, doctorId),
-    ).rejects.toMatchObject({ status: 403 });
-    await reviewDoctor(d, adminId, { id: doctorId, decision: "APPROVED" });
     expect((await user())?.professionalStatus).toBe("APPROVED");
     await expect(requireVerifiedDoctor(d, doctorId)).resolves.toBeTruthy();
     const listed = await listVerifiedDoctors(d);
@@ -214,33 +211,33 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
 
-    // reject → professionalStatus REJECTED, gate 403, not listed
+    // BMDC rejection does not change account approval, but blocks telemedicine.
     await decideBmdcVerification(d, adminId, {
       id: doctorId,
       decision: "REJECT",
       reason: "Number not found in register",
     });
-    expect((await user())?.professionalStatus).toBe("REJECTED");
+    expect((await user())?.professionalStatus).toBe("APPROVED");
     expect(bmdcStatus(await profile())).toBe("REJECTED");
     await expect(requireVerifiedDoctor(d, doctorId)).rejects.toMatchObject({
       status: 403,
     });
     expect(await listVerifiedDoctors(d)).toHaveLength(0);
 
-    // reset → back to PENDING/UNVERIFIED
+    // reset changes only BMDC state and retains account approval.
     await decideBmdcVerification(d, adminId, {
       id: doctorId,
       decision: "RESET",
       reason: "Number sent for re-check",
     });
-    expect((await user())?.professionalStatus).toBe("PENDING");
+    expect((await user())?.professionalStatus).toBe("APPROVED");
     expect(bmdcStatus(await profile())).toBe("UNVERIFIED");
 
     // exactly one event per action, audit rows match
     const actions = await lastActions();
     expect(actions).toEqual([
-      "BMDC_VERIFIED",
       "DOCTOR_APPROVED",
+      "BMDC_VERIFIED",
       "BMDC_REJECTED",
       "BMDC_RESET",
     ]);
@@ -249,7 +246,7 @@ describe.skipIf(!enabled)("BMDC verification integration", () => {
     const eventDocs = await events();
     for (const event of eventDocs) expect(event.automated).toBe(false);
     // events are append-only: the verify event kept its original contents
-    expect(eventDocs[0]).toMatchObject({
+    expect(eventDocs[1]).toMatchObject({
       action: "BMDC_VERIFIED",
       previousStatus: "UNVERIFIED",
       newStatus: "VERIFIED",

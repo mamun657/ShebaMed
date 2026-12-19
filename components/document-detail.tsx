@@ -150,6 +150,17 @@ export type DocumentView = {
   mime?: string;
   category: string;
   reportDate: string | null;
+  patientMetadata?: {
+    reportTitle?: string;
+    doctorName?: string;
+    facilityName?: string;
+    reportDate?: string | null;
+    reasonForReport?: string;
+    relatedConditions?: string;
+    additionalNotes?: string;
+    updatedAt?: string;
+    updatedBy?: string;
+  };
   createdAt: string;
   status: string;
   extractionState?: string;
@@ -238,11 +249,15 @@ const timestamp = (value?: string | null) => formatUploadTime(value) ?? "—";
 const stageOrder = ["Uploaded", "OCR processing", "Extracting information", "Needs review", "Patient confirmed", "Completed"];
 
 const UNINFORMATIVE_TITLE =
-  /^(untitled|document|report|scan|image|file|unknown)$|not a medical record|not for treatment/i;
-export function displayTitle(record: { title?: string; filename?: string }) {
+  /^(untitled(?: document| report)?|document(?: document)?|report|scanned? document|image document|file|unknown)(?:\.[^.]+)?$|not a medical record|not for treatment/i;
+export function displayTitle(record: { title?: string; filename?: string; patientMetadata?: { reportTitle?: string } }) {
+  const patientTitle = record.patientMetadata?.reportTitle?.trim();
+  if (patientTitle) return patientTitle;
   const title = (record.title || "").trim();
   if (title && !UNINFORMATIVE_TITLE.test(title)) return title;
-  return record.filename || title || "Untitled document";
+  const filename = (record.filename || "").trim();
+  if (filename && !UNINFORMATIVE_TITLE.test(filename)) return filename;
+  return "Untitled report";
 }
 export function recordTypeLabel(record: DocumentView) {
   if (record.pharmacyEncounter || record.category === "PHARMACY_ENCOUNTER")
@@ -423,6 +438,29 @@ export function DocumentDetail({
         )}
       </div>
       {record.fileId && <ProcessingStages status={record.status} extractionState={record.extractionState} verification={record.verification} />}
+      {record.fileId && (
+        <div className="record-information-grid">
+          <section>
+            <h3>Document Information</h3>
+            <dl>
+              <dt>Report title</dt><dd>{displayTitle(record)}</dd>
+              <dt>Document type</dt><dd>{recordTypeLabel(record)}</dd>
+              <dt>Report date</dt><dd>{formatReportDate(record.patientMetadata?.reportDate || record.reportDate) ?? "Date not recorded"}</dd>
+              <dt>Uploaded date</dt><dd>{timestamp(record.createdAt)}</dd>
+            </dl>
+          </section>
+          <section>
+            <h3>Patient-entered record context</h3>
+            <dl>
+              <dt>Doctor name</dt><dd>{record.patientMetadata?.doctorName || "Not provided"}</dd>
+              <dt>Hospital / Diagnostic Centre</dt><dd>{record.patientMetadata?.facilityName || "Not provided"}</dd>
+              <dt>Reason for report</dt><dd>{record.patientMetadata?.reasonForReport || "Not provided"}</dd>
+              <dt>Related condition</dt><dd>{record.patientMetadata?.relatedConditions || "Not provided"}</dd>
+              <dt>Additional notes</dt><dd>{record.patientMetadata?.additionalNotes || "Not provided"}</dd>
+            </dl>
+          </section>
+        </div>
+      )}
       {record.error && (
         <div className="error">
           <AlertTriangle size={15} /> {record.error}

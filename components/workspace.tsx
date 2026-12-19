@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import Image from "next/image";
 import {
   LayoutDashboard,
   FolderHeart,
@@ -38,6 +39,7 @@ import {
   Store,
   ShoppingBag,
   Boxes,
+  Pencil,
 } from "lucide-react";
 import { Brand } from "./brand";
 import { CameraCapture } from "./camera-capture";
@@ -48,7 +50,6 @@ import {
   DocumentDetail,
   displayTitle,
   statusBadgeClass,
-  verificationBadgeClass,
   recordTypeLabel,
   PharmacyRecordDetails,
   type DocumentView,
@@ -65,6 +66,7 @@ import { formatReportDate, formatUploadTime } from "@/lib/record-dates";
 import { GuestWorkspace } from "./guest-workspace";
 import { NotificationBell } from "./medications/notification-center";
 import { PatientDashboard } from "./patient-dashboard/patient-dashboard";
+import { ProfilePictureManager } from "./profile-picture";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -122,6 +124,29 @@ type User = {
   professionalStatus: string;
   status: string;
   createdAt: string;
+  profilePictureUpdatedAt?: string | null;
+  reviewedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewReason?: string | null;
+  profile?: {
+    dateOfBirth?: string | null;
+    gender?: string | null;
+    registrationNumber?: string | null;
+    registrationNumberNormalized?: string | null;
+    specialization?: string | null;
+    workplace?: string | null;
+    credentialDetails?: string | null;
+    pharmacyName?: string | null;
+    address?: string | null;
+    bmdcVerification?: {
+      status: string;
+      method?: string | null;
+      reference?: string | null;
+      reason?: string | null;
+      decidedAt?: string | Date | null;
+      decidedBy?: string | null;
+    };
+  } | null;
 };
 type Finding = {
   test: string;
@@ -228,7 +253,6 @@ const patientNav: [string, string, typeof FileText][] = [
   ["Overview", "dashboard", LayoutDashboard],
   ["My medical records", "records", FolderHeart],
   ["Upload document", "records/upload", UploadCloud],
-  ["Medical timeline", "timeline", Clock3],
   ["Medications & Reminders", "medications", Pill],
   ["Pulse monitoring", "pulse", HeartPulse],
   ["Consult doctor", "consult", Stethoscope],
@@ -274,6 +298,7 @@ const adminNav: [string, string, typeof FileText][] = [
   ["Organizations", "organizations", Building2],
   ["Audit logs", "audit", ClipboardList],
   ["System health", "system", Activity],
+  ["Platform Access Control", "access-control", Settings],
   ["Settings", "settings", Settings],
 ];
 function Empty({
@@ -324,7 +349,8 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
     [year, setYear] = useState("ALL"),
     [code, setCode] = useState(""),
     [openRecord, setOpenRecord] = useState<{ scope: string; id: string } | null>(null),
-    [modal, setModal] = useState<{ selection: typeof openRecord; record: RecordItem } | null>(null);
+    [modal, setModal] = useState<{ selection: typeof openRecord; record: RecordItem } | null>(null),
+    [editRecord, setEditRecord] = useState<RecordItem | null>(null);
   const { sidebarRef, toggleRef, close: closeMenu } = useSidebarDrawer(menu, setMenu);
   const patientFromUrl = role === "doctor" || role === "pharmacy"
     ? (path[0] === "patients" && path[1]) || searchParams.get("patientId")
@@ -376,6 +402,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
     setSelectedPatient("");
     setOpenRecord(null);
     setModal(null);
+    setEditRecord(null);
     setCode("");
     setNotice("");
     setError("");
@@ -389,6 +416,10 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
     clearPrivateState();
     router.replace(url);
   }, [clearPrivateState, router]);
+  useEffect(() => {
+    if (role === "patient" && section === "timeline")
+      router.replace("/patient/records");
+  }, [role, router, section]);
   const reportError = useCallback((error: unknown) => {
     if (activeRoute.current !== scope || redirecting.current) return;
     if (error instanceof ApiError && error.status === 401) redirect("/login");
@@ -439,6 +470,19 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
       controller.current?.abort();
     };
   }, [refresh, scope]);
+  useEffect(() => {
+    let cancelled = false;
+    const heartbeat = async () => {
+      if (cancelled) return;
+      await api("auth/heartbeat", "POST").catch(() => undefined);
+    };
+    void heartbeat();
+    const timer = window.setInterval(() => void heartbeat(), 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
   const pollResource = detail && isPendingRecord(detail) ? "detail"
     : recordList?.records.some(isPendingRecord) ? "records" : null;
   const pollEndpoint = pollResource === "detail" ? "records/" + encodeURIComponent(plan.detail) + suffix : "records" + suffix;
@@ -528,8 +572,19 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
   const filtered = records.filter(
     (r) =>
       (category === "ALL" || r.category === category) &&
-      (year === "ALL" || r.reportDate?.startsWith(year)) &&
-      [r.title, r.filename, r.category]
+      (year === "ALL" || (r.patientMetadata?.reportDate || r.reportDate)?.startsWith(year)) &&
+      [
+        r.title,
+        r.filename,
+        r.category,
+        r.patientMetadata?.reportTitle,
+        r.patientMetadata?.doctorName,
+        r.patientMetadata?.facilityName,
+        r.patientMetadata?.reasonForReport,
+        r.patientMetadata?.relatedConditions,
+        r.patientMetadata?.additionalNotes,
+      ]
+        .filter(Boolean)
         .join(" ")
         .toLowerCase()
         .includes(filter.toLowerCase()),
@@ -554,12 +609,11 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
           <thead>
             <tr>
               <th>Document</th>
+              <th>Doctor / Facility</th>
+              <th>Related condition</th>
               <th>Report date</th>
-              <th>Created / uploaded</th>
-              <th>Category</th>
+              <th>Uploaded date</th>
               <th>Processing</th>
-              <th>Extraction</th>
-              <th>Review</th>
               <th className="actions-cell">Actions</th>
             </tr>
           </thead>
@@ -598,16 +652,13 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                     </span>
                   </Link>
                 </td>
-                <td data-label="Report date">{formatReportDate(r.reportDate) ?? "Report date not available — review required"}</td>
-                <td data-label="Created / uploaded">{formatUploadTime(r.createdAt) ?? "Date not recorded"}</td>
-                <td data-label="Category">
-                  <span className="badge">
-                    {r.category === "PHARMACY_ENCOUNTER" ||
-                    r.category === "MEDICINE_DISPENSING"
-                      ? recordTypeLabel(r)
-                      : label(r.category)}
-                  </span>
+                <td data-label="Doctor / Facility">
+                  <span className="table-primary">{r.patientMetadata?.doctorName || r.authorName || "Not provided"}</span>
+                  <small>{r.patientMetadata?.facilityName || r.organizationName || "—"}</small>
                 </td>
+                <td data-label="Related condition">{r.patientMetadata?.relatedConditions || "Not provided"}</td>
+                <td data-label="Report date">{formatReportDate(r.patientMetadata?.reportDate || r.reportDate) ?? "Not available"}</td>
+                <td data-label="Uploaded date">{formatUploadTime(r.createdAt) ?? "Date not recorded"}</td>
                 <td data-label="Processing">
                   <span
                     className={
@@ -622,23 +673,6 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                     r.category === "MEDICINE_DISPENSING"
                       ? "Recorded"
                       : label(r.status)}
-                  </span>
-                </td>
-                <td data-label="Extraction">
-                  <span className="badge">
-                    {r.category === "PHARMACY_ENCOUNTER" ||
-                    r.category === "MEDICINE_DISPENSING"
-                      ? "No OCR required"
-                      : label(r.extractionState || "pending")}
-                  </span>
-                </td>
-                <td data-label="Review">
-                  <span
-                    className={
-                      "badge " + verificationBadgeClass(r.verification)
-                    }
-                  >
-                    {label(r.verification)}
                   </span>
                 </td>
                 <td className="actions-cell" data-label="Actions">
@@ -661,6 +695,18 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                         <Download size={17} />
                       </a>
                     )}
+                    {role === "patient" &&
+                      r.fileId &&
+                      r.documentSource !== "PHARMACY_UPLOAD" && (
+                        <button
+                          type="button"
+                          aria-label={"Edit " + displayTitle(r)}
+                          title="Edit medical record metadata"
+                          onClick={() => setEditRecord(r)}
+                        >
+                          <Pencil size={17} /> Edit
+                        </button>
+                      )}
                     {role === "patient" &&
                       ["FAILED", "UPLOADED", "QUEUED"].includes(r.status) && (
                         <button
@@ -851,7 +897,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
             <span className="private-label">
               <LockIcon /> Private workspace
             </span>
-            <span className="avatar">{user?.name.slice(0, 1) || "S"}</span>
+            <WorkspaceAvatar user={user} />
             <span className="header-user">
               <span translate="no">{user?.name}</span>
               <small>
@@ -999,7 +1045,6 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                   !["settings", "profile"].includes(section) ? (
                   admin && <AdminPanel
                     section={section}
-                    user={user}
                     data={admin}
                     onError={reportError}
                     onChange={refresh}
@@ -1092,6 +1137,13 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                 ) : section === "profile" ? (
                   <div className="panel narrow-panel">
                     <h2>Your profile</h2>
+                    <ProfilePictureManager
+                      userName={user.name}
+                      role={user.role.toLowerCase()}
+                      shebamedId={user.shebamedId}
+                      photoUpdatedAt={user.profilePictureUpdatedAt}
+                      onUpdated={refresh}
+                    />
                     <div className="id-card">
                       <small>YOUR PERMANENT SHEBAMED ID</small>
                       <strong>{user.shebamedId}</strong>
@@ -2169,9 +2221,23 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
               </Button>
               <h2 className="medical-value">{displayTitle(openedRecord)}</h2>
               <p>
-                {formatReportDate(openedRecord.reportDate) ?? "Report date not available — review required"} ·{" "}
+                {formatReportDate(openedRecord.patientMetadata?.reportDate || openedRecord.reportDate) ?? "Report date not available — review required"} ·{" "}
                 {label(openedRecord.verification)}
               </p>
+              {openedRecord.patientMetadata && (
+                <div className="record-information-grid">
+                  <section>
+                    <h3>Patient-entered record context</h3>
+                    <dl>
+                      <dt>Doctor name</dt><dd>{openedRecord.patientMetadata.doctorName || "Not provided"}</dd>
+                      <dt>Facility</dt><dd>{openedRecord.patientMetadata.facilityName || "Not provided"}</dd>
+                      <dt>Reason</dt><dd>{openedRecord.patientMetadata.reasonForReport || "Not provided"}</dd>
+                      <dt>Related condition</dt><dd>{openedRecord.patientMetadata.relatedConditions || "Not provided"}</dd>
+                      <dt>Patient notes</dt><dd>{openedRecord.patientMetadata.additionalNotes || "Not provided"}</dd>
+                    </dl>
+                  </section>
+                </div>
+              )}
               {openedRecord.encounter ? (
                 Object.entries(openedRecord.encounter).map(([k, v]) => (
                   <div key={k}>
@@ -2210,6 +2276,73 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
             </section>
           </div>
         )}
+        {editRecord && (
+          <div className="record-dialog-backdrop">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-record-title"
+              className="panel record-dialog record-edit-dialog"
+            >
+              <h2 id="edit-record-title">Edit medical record</h2>
+              <p className="muted-line">Patient-entered context is separate from OCR, AI, and clinician verification.</p>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const values = Object.fromEntries(new FormData(form));
+                  void action(async () => {
+                    await api("records/" + editRecord._id + "/metadata", "PATCH", {
+                      reportTitle: String(values.reportTitle || ""),
+                      doctorName: String(values.doctorName || ""),
+                      facilityName: String(values.facilityName || ""),
+                      reportDate: String(values.reportDate || "") || null,
+                      reasonForReport: String(values.reasonForReport || ""),
+                      relatedConditions: String(values.relatedConditions || ""),
+                      additionalNotes: String(values.additionalNotes || ""),
+                    });
+                    setEditRecord(null);
+                  }, "Medical record metadata saved");
+                }}
+              >
+                <div className="record-edit-grid">
+                  <label>
+                    Report title
+                    <input name="reportTitle" maxLength={200} defaultValue={editRecord.patientMetadata?.reportTitle || displayTitle(editRecord)} />
+                  </label>
+                  <label>
+                    Doctor&apos;s name
+                    <input name="doctorName" maxLength={150} defaultValue={editRecord.patientMetadata?.doctorName || ""} />
+                  </label>
+                  <label>
+                    Hospital / Diagnostic Centre
+                    <input name="facilityName" maxLength={200} defaultValue={editRecord.patientMetadata?.facilityName || ""} />
+                  </label>
+                  <label>
+                    Report date
+                    <input name="reportDate" type="date" defaultValue={editRecord.patientMetadata?.reportDate || editRecord.reportDate || ""} />
+                  </label>
+                  <label>
+                    Reason for the report
+                    <textarea name="reasonForReport" maxLength={1000} rows={3} defaultValue={editRecord.patientMetadata?.reasonForReport || ""} />
+                  </label>
+                  <label>
+                    Related condition / health problem
+                    <input name="relatedConditions" maxLength={500} defaultValue={editRecord.patientMetadata?.relatedConditions || ""} />
+                  </label>
+                  <label>
+                    Additional notes
+                    <textarea name="additionalNotes" maxLength={2000} rows={4} defaultValue={editRecord.patientMetadata?.additionalNotes || ""} />
+                  </label>
+                </div>
+                <div className="inline-buttons">
+                  <Button type="button" variant="outline" onClick={() => setEditRecord(null)} disabled={busy}>Cancel</Button>
+                  <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save Changes"}</Button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
         {role !== "patient" && (
           <footer className="workspace-footer">
             <ShieldCheck size={13} /> Patient-controlled medical memory{" "}
@@ -2223,6 +2356,28 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
 }
 function LockIcon() {
   return <ShieldCheck size={15} />;
+}
+function WorkspaceAvatar({ user }: { user?: User }) {
+  const [failedVersion, setFailedVersion] = useState<string | null>(null);
+  const version = user?.profilePictureUpdatedAt;
+  const showPicture = !!version && version !== failedVersion;
+  return (
+    <span className={"avatar" + (showPicture ? " avatar-photo" : "")}>
+      {showPicture ? (
+        <Image
+          src={"/api/profile/photo?v=" + encodeURIComponent(version || "")}
+          alt=""
+          aria-hidden="true"
+          width={40}
+          height={40}
+          unoptimized
+          onError={() => setFailedVersion(version)}
+        />
+      ) : (
+        user?.name.slice(0, 1) || "S"
+      )}
+    </span>
+  );
 }
 function ArrowRightIcon() {
   return <ArrowUpRight size={16} />;
@@ -2243,6 +2398,7 @@ function UploadPanel({
     [status, setStatus] = useState(""),
     [progress, setProgress] = useState(0),
     [uploading, setUploading] = useState(false),
+    [customTitle, setCustomTitle] = useState(""),
     [cameraOpen, setCameraOpen] = useState(false);
   const running = useRef<XMLHttpRequest | null>(null);
   const uploaded = useRef<string[]>([]);
@@ -2258,6 +2414,7 @@ function UploadPanel({
         setProgress(0);
         const form = new FormData();
         form.set("file", file);
+        if (customTitle.trim()) form.set("title", customTitle.trim());
         const id = await new Promise<string>((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           running.current = xhr;
@@ -2310,6 +2467,15 @@ function UploadPanel({
     <section className="panel upload-panel">
       <h2>Bring your medical history together.</h2>
       <p>Upload original reports and review the details after processing.</p>
+      <label>
+        Custom report title (optional)
+        <input
+          value={customTitle}
+          maxLength={200}
+          onChange={(event) => setCustomTitle(event.target.value)}
+          placeholder="Example: MRI Lumbar Spine"
+        />
+      </label>
       <div className="upload-tiles">
       <label
         className="dropzone"
@@ -2519,6 +2685,24 @@ function ApprovalForm({
 type AdminData = {
   users?: User[] | number;
   patients?: number;
+  suspended?: number;
+  deleted?: number;
+  presence?: {
+    total: number;
+    patients: number;
+    doctors: number;
+    pharmacies: number;
+    updatedAt: string;
+  };
+  platform?: {
+    registrationEnabled: boolean;
+    loginEnabled: boolean;
+    maintenanceEnabled: boolean;
+    maintenanceMessage: string;
+    restorationTime: string | null;
+    updatedBy: string | null;
+    updatedAt: string;
+  };
   doctors?:
     | (User & {
         profile?: {
@@ -2532,8 +2716,12 @@ type AdminData = {
             reference?: string | null;
             reason?: string | null;
             decidedAt?: string | null;
+            decidedBy?: string | null;
           };
         };
+        reviewedAt?: string | null;
+        reviewedBy?: string | null;
+        reviewReason?: string | null;
         bmdcStatus?: "UNVERIFIED" | "VERIFIED" | "REJECTED";
         events?: {
           _id: string;
@@ -2544,6 +2732,7 @@ type AdminData = {
           method?: string | null;
           reason?: string | null;
           createdAt: string;
+          reference?: string | null;
         }[];
       })[]
     | number;
@@ -2555,6 +2744,15 @@ type AdminData = {
           address: string;
           credentialDetails: string;
         };
+        reviewedAt?: string | null;
+        reviewedBy?: string | null;
+        reviewReason?: string | null;
+        events?: {
+          action: string;
+          actorId: string;
+          createdAt: string | Date;
+          reason?: string | null;
+        }[];
       })[]
     | number;
   pending?: number;
@@ -2602,14 +2800,20 @@ function DoctorReviewCard({
 }: {
   doctor: AdminDoctor;
   busy: boolean;
-  change: (path: string, body: unknown) => Promise<void>;
+  change: (path: string, body: unknown) => Promise<boolean>;
 }) {
   const bmdc = u.bmdcStatus ?? "UNVERIFIED";
   const verification = u.profile?.bmdcVerification;
+  const accountStatus = u.professionalStatus || "PENDING";
+  const canDecideAccount = ["PENDING", "REOPENED"].includes(accountStatus);
+  const canReopenAccount = ["APPROVED", "REJECTED"].includes(accountStatus);
+  const canVerifyBmdc = bmdc !== "VERIFIED";
   return (
     <article className="doctor-review">
       <h3 className="medical-value">{u.name}</h3>
-      <span className="badge">{label(u.professionalStatus)}</span>{" "}
+      <span className={"badge " + (accountStatus === "APPROVED" ? "good" : accountStatus === "REJECTED" ? "bad" : "warn")}>
+        Account: {label(accountStatus)}
+      </span>{" "}
       <span
         className={
           "badge " +
@@ -2635,141 +2839,188 @@ function DoctorReviewCard({
       {bmdc === "VERIFIED" && (
         <p className="muted-line">
           Manually verified · {bmdcMethodLabel(verification?.method)} ·{" "}
-          {dhakaDate(verification?.decidedAt)} (Asia/Dhaka)
+          {dhakaDate(verification?.decidedAt)} · Administrator{" "}
+          {verification?.decidedBy || "not recorded"}
         </p>
       )}
-      {bmdc === "REJECTED" && verification?.reason && (
-        <p className="muted-line">Rejected: {verification.reason}</p>
+      {bmdc === "VERIFIED" && verification?.reference && (
+        <p className="muted-line">Evidence: {verification.reference}</p>
       )}
-      {u.professionalStatus === "APPROVED" && bmdc !== "VERIFIED" && (
+      {bmdc === "REJECTED" && verification?.reason && (
+        <p className="muted-line">BMDC review rejected: {verification.reason}</p>
+      )}
+      {accountStatus === "APPROVED" && bmdc !== "VERIFIED" && (
         <div className="notice">
-          Approved before BMDC verification was required — not available for
-          telemedicine until verified.
+          Account approved. Telemedicine remains unavailable until manual BMDC
+          verification is completed.
         </div>
       )}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          void change("doctor-verification", {
-            id: u._id,
-            decision: "VERIFY",
-            method: form.get("method"),
-            reference: form.get("reference"),
-            attestation: form.get("attestation") === "on",
-          });
-        }}
-      >
-        <label>
-          BMDC verification method
-          <select name="method" required>
-            {bmdcMethodsUi.map(([key, text]) => (
-              <option key={key} value={key}>
-                {text}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          What you checked
-          <textarea
-            name="reference"
-            required
-            minLength={5}
-            maxLength={500}
-            placeholder="e.g. BMDC online register search for this number, checked on 13 Dec 2026"
-          />
-        </label>
-        <label className="checkbox">
-          <input name="attestation" type="checkbox" required />I personally
-          checked this registration number against the official BMDC source.
-          This is a manual verification.
-        </label>
-        <Button size="small" disabled={busy}>
-          Mark BMDC registration verified
-        </Button>
-      </form>
-      <div className="inline-buttons">
-        {bmdc !== "REJECTED" && (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void change("doctor-verification", {
-                id: u._id,
-                decision: "REJECT",
-                reason: form.get("reason"),
-              });
-            }}
-          >
+      {canVerifyBmdc && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void change("doctor-verification", {
+              id: u._id,
+              decision: "VERIFY",
+              method: form.get("method"),
+              reference: form.get("reference"),
+              attestation: form.get("attestation") === "on",
+            });
+          }}
+        >
+          <label>
+            BMDC verification method
+            <select name="method" required>
+              {bmdcMethodsUi.map(([key, text]) => (
+                <option key={key} value={key}>
+                  {text}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            What you checked
+            <textarea
+              name="reference"
+              required
+              minLength={5}
+              maxLength={500}
+              placeholder="Record the official source and the manual check performed"
+            />
+          </label>
+          <label className="checkbox">
+            <input name="attestation" type="checkbox" required />I personally
+            checked this registration number against the official BMDC source.
+          </label>
+          <Button size="small" disabled={busy}>
+            Mark BMDC registration verified
+          </Button>
+        </form>
+      )}
+      {bmdc !== "REJECTED" && bmdc !== "VERIFIED" && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            void change("doctor-verification", {
+              id: u._id,
+              decision: "REJECT",
+              reason: form.get("reason"),
+            });
+          }}
+        >
+          <label>
+            BMDC verification rejection reason
             <input
-              aria-label="Rejection reason"
               name="reason"
-              placeholder="Reason"
               required
               minLength={5}
               maxLength={500}
             />
-            <Button size="small" variant="outline" disabled={busy}>
-              Reject registration
-            </Button>
-          </form>
-        )}
-        {bmdc !== "UNVERIFIED" && (
+          </label>
+          <Button size="small" variant="outline" disabled={busy}>
+            Reject BMDC verification
+          </Button>
+        </form>
+      )}
+      {bmdc !== "UNVERIFIED" && (
+        <details className="admin-review-reopen">
+          <summary>Reset BMDC verification</summary>
           <form
             onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
+              const reason = String(form.get("reason") || "");
+              if (!window.confirm("Reset this doctor’s BMDC verification?"))
+                return;
               void change("doctor-verification", {
                 id: u._id,
                 decision: "RESET",
+                reason,
+              });
+            }}
+          >
+            <label>
+              Mandatory reset reason
+              <textarea name="reason" required minLength={5} maxLength={500} />
+            </label>
+            <Button size="small" variant="outline" disabled={busy}>Reset verification</Button>
+          </form>
+        </details>
+      )}
+      {u.reviewedAt && (
+        <p className="muted-line">
+          Account review: {timestamp(u.reviewedAt)} · Administrator{" "}
+          {u.reviewedBy || "not recorded"}
+          {u.reviewReason ? ` · ${u.reviewReason}` : ""}
+        </p>
+      )}
+      {canDecideAccount && (
+        <div className="inline-buttons admin-review-actions">
+          <Button
+            size="small"
+            disabled={busy}
+            onClick={() =>
+              void change("review", { id: u._id, decision: "APPROVED" })
+            }
+          >
+            Approve account
+          </Button>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              void change("review", {
+                id: u._id,
+                decision: "REJECTED",
                 reason: form.get("reason"),
               });
             }}
           >
             <input
-              aria-label="Reset reason"
+              aria-label="Account rejection reason"
               name="reason"
-              placeholder="Reason"
+              placeholder="Reason for rejecting account"
               required
               minLength={5}
               maxLength={500}
             />
             <Button size="small" variant="outline" disabled={busy}>
-              Reset to unverified
+              Reject account
             </Button>
           </form>
-        )}
-      </div>
-      <div className="inline-buttons">
-        <Button
-          size="small"
-          disabled={busy || bmdc !== "VERIFIED"}
-          onClick={() =>
-            void change("review", { id: u._id, decision: "APPROVED" })
-          }
-        >
-          Approve
-        </Button>
-        {bmdc !== "VERIFIED" && (
-          <small className="muted-line">Verify BMDC registration first</small>
-        )}
-        <Button
-          size="small"
-          variant="outline"
-          disabled={busy}
-          onClick={() =>
-            void change("review", { id: u._id, decision: "REJECTED" })
-          }
-        >
-          Reject
-        </Button>
-      </div>
+        </div>
+      )}
+      {canReopenAccount && (
+        <details className="admin-review-reopen">
+          <summary>Reopen account review</summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const reason = String(form.get("reason") || "");
+              if (!window.confirm("Reopen this doctor’s account review?"))
+                return;
+              void change("review-reopen", { id: u._id, reason });
+            }}
+          >
+            <label>
+              Mandatory reopening reason
+              <textarea name="reason" required minLength={5} maxLength={500} />
+            </label>
+            <Button size="small" variant="outline" disabled={busy}>Reopen review</Button>
+          </form>
+        </details>
+      )}
       {!!u.events?.length && (
         <ul className="muted-line verification-events">
           {u.events.map((event) => (
             <li key={event._id}>
-              {timestamp(event.createdAt)} · {event.action}
+              {timestamp(event.createdAt)} · {event.action} · Administrator{" "}
+              {event.adminId || "not recorded"}
+              {event.method ? ` · ${bmdcMethodLabel(event.method)}` : ""}
+              {event.reference ? ` · Evidence: ${event.reference}` : ""}
               {event.reason ? ` — ${event.reason}` : ""}
             </li>
           ))}
@@ -2781,29 +3032,176 @@ function DoctorReviewCard({
 
 function AdminPanel({
   section,
-  user,
   data,
   onError,
   onChange,
 }: {
   section: string;
-  user: User;
   data: AdminData;
   onError: (error: unknown) => void;
   onChange: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
+  const [userRows, setUserRows] = useState<User[]>(() =>
+    Array.isArray(data.users) ? data.users : [],
+  );
+  const [userPage, setUserPage] = useState(1);
+  const [userPages, setUserPages] = useState(1);
+  const [userLoading, setUserLoading] = useState(false);
+  const [userFilters, setUserFilters] = useState({
+    role: "",
+    status: "",
+    verification: "",
+    search: "",
+  });
+  const [createRole, setCreateRole] = useState("PATIENT");
+  const [userDialog, setUserDialog] = useState<{
+    user: User;
+    mode: "view" | "edit";
+  } | null>(null);
+  const [deleteUser, setDeleteUser] = useState<User | null>(null);
+  const userDialogRef = useRef<HTMLDialogElement>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
+  const [successMessage, setSuccessMessage] = useState("");
+  useEffect(() => {
+    const dialog = userDialogRef.current;
+    if (!dialog) return;
+    if (userDialog && !dialog.open) dialog.showModal();
+    else if (!userDialog && dialog.open) dialog.close();
+  }, [userDialog]);
+  useEffect(() => {
+    const dialog = deleteDialogRef.current;
+    if (!dialog) return;
+    if (deleteUser && !dialog.open) dialog.showModal();
+    else if (!deleteUser && dialog.open) dialog.close();
+  }, [deleteUser]);
   async function change(path: string, body: unknown) {
     setBusy(true);
+    setSuccessMessage("");
     try {
       await api("admin/" + path, "POST", body);
-      await onChange();
+      if (section === "users") {
+        const page = path === "users/create" ? 1 : userPage;
+        await reloadUsers(page, userFilters);
+        setSuccessMessage("Account changes saved.");
+      } else {
+        await onChange();
+      }
+      return true;
     } catch (e) {
       onError(e);
+      return false;
     } finally {
       setBusy(false);
     }
   }
+  async function reloadUsers(
+    page = userPage,
+    filters?: { role?: string; status?: string; verification?: string; search?: string },
+  ) {
+    const params = new URLSearchParams({ page: String(page), pageSize: "25" });
+    if (filters?.role) params.set("role", filters.role);
+    if (filters?.status) params.set("status", filters.status);
+    if (filters?.verification) params.set("verification", filters.verification);
+    if (filters?.search) params.set("search", filters.search);
+    setUserLoading(true);
+    try {
+      const result = (await api("admin/users?" + params.toString(), "GET")) as {
+        users: User[];
+        page: number;
+        totalPages: number;
+      };
+      setUserRows(result.users);
+      setUserPage(result.page);
+      setUserPages(result.totalPages);
+      return result;
+    } finally {
+      setUserLoading(false);
+    }
+  }
+  const accountVerification = (account: User) =>
+    account.role === "PATIENT"
+      ? "Not required"
+      : account.role === "DOCTOR"
+        ? account.profile?.bmdcVerification?.status || "UNVERIFIED"
+        : account.professionalStatus || "PENDING";
+  const accountActions = (account: User) =>
+    account.role === "ADMIN" ? null : (
+      <details className="admin-user-actions">
+        <summary aria-label={`Actions for ${account.name}`}>Actions</summary>
+        <div className="admin-user-action-menu">
+          <button
+            type="button"
+            onClick={() => setUserDialog({ user: account, mode: "view" })}
+          >
+            View details
+          </button>
+          {account.status !== "DELETED" && (
+            <button
+              type="button"
+              onClick={() => setUserDialog({ user: account, mode: "edit" })}
+            >
+              Edit account
+            </button>
+          )}
+          {account.status !== "DELETED" && (
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  account.status === "ACTIVE" &&
+                  !window.confirm(`Suspend ${account.name}'s account?`)
+                )
+                  return;
+                void change("status", {
+                  id: account._id,
+                  status: account.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
+                });
+              }}
+            >
+              {account.status === "ACTIVE" ? "Suspend account" : "Reactivate account"}
+            </button>
+          )}
+          {account.status !== "DELETED" && (
+            <button
+              type="button"
+              className="danger-action"
+              onClick={() => setDeleteUser(account)}
+            >
+              Soft-delete account
+            </button>
+          )}
+        </div>
+      </details>
+    );
+  const accountDetails = (account: User) => (
+    <dl className="admin-account-details">
+      <dt>Phone</dt><dd>{account.phoneE164}</dd>
+      <dt>Account ID</dt><dd>{account.shebamedId}</dd>
+      {account.role === "PATIENT" && (
+        <>
+          <dt>Date of birth</dt><dd>{account.profile?.dateOfBirth || "—"}</dd>
+          <dt>Gender</dt><dd>{account.profile?.gender || "—"}</dd>
+        </>
+      )}
+      {account.role === "DOCTOR" && (
+        <>
+          <dt>BMDC number</dt><dd>{account.profile?.registrationNumber || "—"}</dd>
+          <dt>Specialization</dt><dd>{account.profile?.specialization || "—"}</dd>
+          <dt>Workplace</dt><dd>{account.profile?.workplace || "—"}</dd>
+          <dt>Professional details</dt><dd>{account.profile?.credentialDetails || "—"}</dd>
+        </>
+      )}
+      {account.role === "PHARMACY" && (
+        <>
+          <dt>Pharmacy</dt><dd>{account.profile?.pharmacyName || "—"}</dd>
+          <dt>License / registration</dt><dd>{account.profile?.registrationNumber || "—"}</dd>
+          <dt>Address</dt><dd>{account.profile?.address || "—"}</dd>
+          <dt>Registration details</dt><dd>{account.profile?.credentialDetails || "—"}</dd>
+        </>
+      )}
+    </dl>
+  );
   if (section === "dashboard")
     return (
       <Localize>
@@ -2815,6 +3213,9 @@ function AdminPanel({
             ["Doctors", data.doctors],
             ["Pharmacies", data.pharmacies],
             ["Pending review", data.pending],
+            ["Active users now", data.presence?.total ?? 0],
+            ["Suspended accounts", data.suspended],
+            ["Deleted accounts", data.deleted],
           ].map(([name, value]) => (
             <div className="stat-card" key={String(name)}>
               <span className="round-icon">
@@ -2828,6 +3229,17 @@ function AdminPanel({
           ))}
         </div>
         <div className="panel">
+          <h2>Platform Status</h2>
+          <p>Registration: {data.platform?.registrationEnabled ? "ENABLED" : "DISABLED"}</p>
+          <p>Login: {data.platform?.loginEnabled ? "ENABLED" : "DISABLED"}</p>
+          <p>Maintenance: {data.platform?.maintenanceEnabled ? "ON" : "OFF"}</p>
+          <p>Database: {data.database || "Connected"}</p>
+          {data.presence && (
+            <p>
+              Online now: {data.presence.total} total · {data.presence.patients} patients ·{" "}
+              {data.presence.doctors} doctors · {data.presence.pharmacies} pharmacies
+            </p>
+          )}
           <h2>Operations at a glance</h2>
           <p>
             Document storage:{" "}
@@ -2840,57 +3252,386 @@ function AdminPanel({
           <Link className="arrow-link" href="/admin/pharmacies">
             Review pharmacy registrations <ArrowUpRight size={16} />
           </Link>
+          <Link className="arrow-link" href="/admin/users">
+            Manage users <ArrowUpRight size={16} />
+          </Link>
+          <Link className="arrow-link" href="/admin/access-control">
+            Platform Access Control <ArrowUpRight size={16} />
+          </Link>
         </div>
       </>
+      </Localize>
+    );
+  if (section === "access-control")
+    return (
+      <Localize>
+        <section className="panel">
+          <h2>Platform Access Control</h2>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const maintenance = form.get("maintenanceEnabled") === "on";
+              const loginEnabled = form.get("loginEnabled") === "on";
+              if (
+                maintenance &&
+                !window.confirm("Enable global maintenance mode for all non-admin accounts?")
+              )
+                return;
+              if (
+                !loginEnabled &&
+                !window.confirm("Disable login for all non-admin accounts?")
+              )
+                return;
+              void change("platform", {
+                registrationEnabled: form.get("registrationEnabled") === "on",
+                loginEnabled,
+                maintenanceEnabled: maintenance,
+                maintenanceMessage: form.get("maintenanceMessage"),
+                restorationTime: form.get("restorationTime") || null,
+                confirmation: true,
+              });
+            }}
+          >
+            <label className="checkbox">
+              <input
+                name="registrationEnabled"
+                type="checkbox"
+                defaultChecked={data.platform?.registrationEnabled !== false}
+              />
+              Enable public registration
+            </label>
+            <label className="checkbox">
+              <input
+                name="loginEnabled"
+                type="checkbox"
+                defaultChecked={data.platform?.loginEnabled !== false}
+              />
+              Enable login for non-admin accounts
+            </label>
+            <label className="checkbox">
+              <input
+                name="maintenanceEnabled"
+                type="checkbox"
+                defaultChecked={data.platform?.maintenanceEnabled === true}
+              />
+              Enable global maintenance mode
+            </label>
+            <label>
+              Maintenance message
+              <textarea
+                name="maintenanceMessage"
+                defaultValue={
+                  data.platform?.maintenanceMessage ||
+                  "ShebaMed is temporarily undergoing scheduled maintenance. Please try again later."
+                }
+                maxLength={500}
+                required
+              />
+            </label>
+            <label>
+              Optional estimated restoration time
+              <input
+                name="restorationTime"
+                defaultValue={data.platform?.restorationTime || ""}
+                maxLength={100}
+              />
+            </label>
+            <Button disabled={busy}>Save platform access controls</Button>
+          </form>
+          {data.platform?.updatedAt && (
+            <p className="muted-line">
+              Last changed {timestamp(data.platform.updatedAt)}
+              {data.platform.updatedBy
+                ? ` by administrator ${data.platform.updatedBy}`
+                : ""}
+            </p>
+          )}
+        </section>
       </Localize>
     );
   if (section === "users")
     return (
       <Localize>
       <section className="panel">
-        <h2>Registered accounts</h2>
-        <div className="table-wrap">
+        <div className="admin-section-heading">
+          <div>
+            <h2>Registered accounts</h2>
+            <p className="muted-line">Newest registrations appear first. Professional review state is shown separately from account status.</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="small"
+            disabled={userLoading}
+            onClick={() => void reloadUsers(userPage, userFilters).catch(onError)}
+          >
+            <RefreshCw size={15} /> Refresh
+          </Button>
+        </div>
+        {successMessage && <p className="admin-success" role="status">{successMessage}</p>}
+        <form
+          className="admin-user-filters"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const filters = {
+              role: String(form.get("role") || ""),
+              status: String(form.get("status") || ""),
+              verification: String(form.get("verification") || ""),
+              search: String(form.get("search") || ""),
+            };
+            setUserFilters(filters);
+            void reloadUsers(1, filters).catch(onError);
+          }}
+        >
+          <input name="search" aria-label="Search users" placeholder="Name, phone or account ID" defaultValue={userFilters.search} />
+          <select name="role" aria-label="Filter role" defaultValue={userFilters.role}>
+            <option value="">All roles</option>
+            <option value="PATIENT">Patient</option>
+            <option value="DOCTOR">Doctor</option>
+            <option value="PHARMACY">Pharmacy</option>
+          </select>
+          <select name="status" aria-label="Filter status" defaultValue={userFilters.status}>
+            <option value="">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="DELETED">Deleted</option>
+          </select>
+          <select name="verification" aria-label="Filter professional status" defaultValue={userFilters.verification}>
+            <option value="">All professional states</option>
+            <option value="PENDING">Pending review</option>
+            <option value="VERIFIED">Verified / approved</option>
+            <option value="UNVERIFIED">Unverified / rejected</option>
+          </select>
+          <Button size="small" variant="outline" disabled={userLoading}>Apply filters</Button>
+        </form>
+        <details className="admin-create-user">
+          <summary><strong>+ Add New User</strong></summary>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const body = Object.fromEntries(form);
+              void change("users/create", body);
+            }}
+          >
+            <label>Name<input name="name" required minLength={2} maxLength={150} /></label>
+            <label>Mobile number<input name="phone" required placeholder="017..." /></label>
+            <label>Account password<input name="password" type="password" required minLength={12} /></label>
+            <label>Confirm password<input name="confirmPassword" type="password" required minLength={12} /></label>
+            <label>
+              Role
+              <select name="role" required value={createRole} onChange={(event) => setCreateRole(event.target.value)}>
+                <option value="PATIENT">Patient</option>
+                <option value="DOCTOR">Doctor</option>
+                <option value="PHARMACY">Pharmacy</option>
+              </select>
+            </label>
+            {createRole === "PATIENT" && (
+              <>
+                <label>Date of birth<input name="dateOfBirth" /></label>
+                <label>Gender<input name="gender" /></label>
+              </>
+            )}
+            {createRole === "DOCTOR" && (
+              <>
+                <label>BMDC registration number<input name="registrationNumber" required /></label>
+                <label>Specialization<input name="specialization" required /></label>
+                <label>Workplace<input name="workplace" required /></label>
+                <label>Professional details<textarea name="credentialDetails" maxLength={2000} /></label>
+              </>
+            )}
+            {createRole === "PHARMACY" && (
+              <>
+                <label>Pharmacy name<input name="pharmacyName" required /></label>
+                <label>License / registration number<input name="registrationNumber" required /></label>
+                <label>Address<textarea name="address" required maxLength={300} /></label>
+                <label>Registration details<textarea name="credentialDetails" maxLength={2000} /></label>
+              </>
+            )}
+            <Button disabled={busy}>Create account</Button>
+          </form>
+        </details>
+        <div className="table-wrap admin-users-table">
           <table>
             <thead>
               <tr>
                 <th>Name</th>
-                <th>ShebaMed ID</th>
+                <th>User ID</th>
                 <th>Role</th>
+                <th>Registered</th>
+                <th>Professional state</th>
                 <th>Status</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {Array.isArray(data.users) &&
-                data.users.map((u) => (
+              {userRows.map((u) => (
                   <tr key={u._id}>
-                    <td className="medical-value">{u.name}</td>
-                    <td className="medical-value">{u.shebamedId}</td>
+                    <td className="medical-value admin-user-name">{u.name}</td>
+                    <td className="medical-value admin-user-id">{u.shebamedId}</td>
                     <td>{u.role}</td>
-                    <td>{u.status}</td>
-                    <td>
-                      {u.role !== "ADMIN" && u._id !== user._id && (
-                        <Button
-                          variant="outline"
-                          size="small"
-                          disabled={busy}
-                          onClick={() =>
-                            void change("status", {
-                              id: u._id,
-                              status:
-                                u.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
-                            })
-                          }
-                        >
-                          {u.status === "ACTIVE" ? "Suspend" : "Activate"}
-                        </Button>
-                      )}
-                    </td>
+                    <td>{timestamp(u.createdAt)}</td>
+                    <td><span className="badge">{accountVerification(u)}</span></td>
+                    <td><span className={"badge " + (u.status === "ACTIVE" ? "good" : u.status === "DELETED" ? "bad" : "warn")}>{u.status}</span></td>
+                    <td>{accountActions(u)}</td>
                   </tr>
                 ))}
             </tbody>
           </table>
         </div>
+        <div className="admin-user-cards">
+          {userRows.map((account) => (
+            <article className="admin-user-card" key={account._id}>
+              <div className="admin-user-card-heading">
+                <div>
+                  <h3>{account.name}</h3>
+                  <p className="medical-value">{account.shebamedId}</p>
+                </div>
+                {accountActions(account)}
+              </div>
+              <div className="admin-user-card-badges">
+                <span className="badge">{account.role}</span>
+                <span className={"badge " + (account.status === "ACTIVE" ? "good" : account.status === "DELETED" ? "bad" : "warn")}>{account.status}</span>
+                <span className="badge">{accountVerification(account)}</span>
+              </div>
+              <p className="muted-line">Registered {timestamp(account.createdAt)}</p>
+            </article>
+          ))}
+        </div>
+        {userLoading && <div className="admin-user-skeleton" role="status">Loading accounts…</div>}
+        {!userLoading && userRows.length === 0 && (
+          <div className="admin-user-empty">
+            <h3>No matching accounts</h3>
+            <p>Try changing the filters or search terms.</p>
+          </div>
+        )}
+        <div className="inline-buttons">
+          <Button
+            size="small"
+            variant="outline"
+            disabled={userLoading || userPage <= 1}
+            onClick={() => void reloadUsers(userPage - 1).catch(onError)}
+          >
+            Previous
+          </Button>
+          <span>Page {userPage} of {userPages}</span>
+          <Button
+            size="small"
+            variant="outline"
+            disabled={userLoading || userPage >= userPages}
+            onClick={() => void reloadUsers(userPage + 1).catch(onError)}
+          >
+            Next
+          </Button>
+        </div>
+        {userDialog && (
+          <dialog
+            ref={userDialogRef}
+            className="admin-user-dialog"
+            aria-labelledby="admin-user-dialog-title"
+            onCancel={() => setUserDialog(null)}
+          >
+            <div className="admin-user-dialog-heading">
+              <h2 id="admin-user-dialog-title">
+                {userDialog.mode === "edit" ? "Edit account" : "Account details"}
+              </h2>
+              <Button
+                type="button"
+                variant="outline"
+                size="small"
+                onClick={() => setUserDialog(null)}
+              >
+                Close
+              </Button>
+            </div>
+            {userDialog.mode === "view" ? (
+              <>
+                {accountDetails(userDialog.user)}
+                <Button
+                  type="button"
+                  onClick={() => setUserDialog({ user: userDialog.user, mode: "edit" })}
+                >
+                  Edit account
+                </Button>
+              </>
+            ) : (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void change("users/edit", Object.fromEntries(form)).then(
+                    (saved) => {
+                      if (saved) setUserDialog(null);
+                    },
+                  );
+                }}
+              >
+                <input type="hidden" name="id" value={userDialog.user._id} />
+                <label>Name<input name="name" required minLength={2} maxLength={150} defaultValue={userDialog.user.name} /></label>
+                <label>Mobile number<input name="phone" required defaultValue={userDialog.user.phoneE164} /></label>
+                {userDialog.user.role === "PATIENT" && (
+                  <>
+                    <label>Date of birth<input name="dateOfBirth" defaultValue={userDialog.user.profile?.dateOfBirth || ""} /></label>
+                    <label>Gender<input name="gender" defaultValue={userDialog.user.profile?.gender || ""} /></label>
+                  </>
+                )}
+                {userDialog.user.role === "DOCTOR" && (
+                  <>
+                    <label>BMDC registration number<input name="registrationNumber" defaultValue={userDialog.user.profile?.registrationNumber || ""} required /></label>
+                    <label>Specialization<input name="specialization" defaultValue={userDialog.user.profile?.specialization || ""} /></label>
+                    <label>Workplace<input name="workplace" defaultValue={userDialog.user.profile?.workplace || ""} /></label>
+                    <label>Professional details<textarea name="credentialDetails" defaultValue={userDialog.user.profile?.credentialDetails || ""} maxLength={2000} /></label>
+                  </>
+                )}
+                {userDialog.user.role === "PHARMACY" && (
+                  <>
+                    <label>Pharmacy name<input name="pharmacyName" defaultValue={userDialog.user.profile?.pharmacyName || ""} required /></label>
+                    <label>License / registration number<input name="registrationNumber" defaultValue={userDialog.user.profile?.registrationNumber || ""} required /></label>
+                    <label>Address<textarea name="address" defaultValue={userDialog.user.profile?.address || ""} required maxLength={300} /></label>
+                    <label>Registration details<textarea name="credentialDetails" defaultValue={userDialog.user.profile?.credentialDetails || ""} maxLength={2000} /></label>
+                  </>
+                )}
+                <Button disabled={busy}>Save account details</Button>
+              </form>
+            )}
+          </dialog>
+        )}
+        {deleteUser && (
+          <dialog
+            ref={deleteDialogRef}
+            className="admin-user-dialog"
+            aria-labelledby="admin-delete-title"
+            onCancel={() => setDeleteUser(null)}
+          >
+            <h2 id="admin-delete-title">Soft-delete {deleteUser.name}?</h2>
+            <p>Access will be revoked. Medical records and audit history will be preserved.</p>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                void change("users/delete", {
+                  id: deleteUser._id,
+                  reason: form.get("reason"),
+                }).then((saved) => {
+                  if (saved) setDeleteUser(null);
+                });
+              }}
+            >
+              <label>
+                Deletion reason
+                <textarea name="reason" required minLength={5} maxLength={500} />
+              </label>
+              <div className="inline-buttons">
+                <Button type="button" variant="outline" onClick={() => setDeleteUser(null)}>
+                  Cancel
+                </Button>
+                <Button variant="outline" disabled={busy}>Soft-delete account</Button>
+              </div>
+            </form>
+          </dialog>
+        )}
       </section>
       </Localize>
     );
@@ -2931,7 +3672,20 @@ function AdminPanel({
                   {u.profile?.pharmacyName || u.name}
                 </h3>
                 <p>{u.name} · {u.shebamedId}</p>
-                <span className="badge">{label(u.professionalStatus)}</span>
+                <span
+                  className={
+                    "badge " +
+                    (u.professionalStatus === "APPROVED"
+                      ? "good"
+                      : u.professionalStatus === "REJECTED"
+                        ? "bad"
+                        : "warn")
+                  }
+                >
+                  {u.professionalStatus === "APPROVED"
+                    ? "Approved"
+                    : label(u.professionalStatus || "PENDING")}
+                </span>
                 <dl>
                   <dt>License / registration</dt>
                   <dd className="medical-value">
@@ -2944,33 +3698,93 @@ function AdminPanel({
                     {u.profile?.credentialDetails}
                   </dd>
                 </dl>
-                <div className="inline-buttons">
-                  <Button
-                    size="small"
-                    disabled={busy}
-                    onClick={() =>
-                      void change("pharmacy-review", {
-                        id: u._id,
-                        decision: "APPROVED",
-                      })
-                    }
-                  >
-                    Approve
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() =>
-                      void change("pharmacy-review", {
-                        id: u._id,
-                        decision: "REJECTED",
-                      })
-                    }
-                  >
-                    Reject
-                  </Button>
-                </div>
+                {u.reviewedAt && (
+                  <p className="muted-line">
+                    Last reviewed {timestamp(u.reviewedAt)} · Administrator{" "}
+                    {u.reviewedBy || "not recorded"}
+                    {u.reviewReason ? ` · ${u.reviewReason}` : ""}
+                  </p>
+                )}
+                {u.professionalStatus === "REJECTED" && u.reviewReason && (
+                  <p className="notice">Rejected: {u.reviewReason}</p>
+                )}
+                {["PENDING", "REOPENED", null, undefined].includes(u.professionalStatus) && (
+                  <div className="inline-buttons admin-review-actions">
+                    <Button
+                      size="small"
+                      disabled={busy}
+                      onClick={() =>
+                        void change("pharmacy-review", {
+                          id: u._id,
+                          decision: "APPROVED",
+                        })
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        void change("pharmacy-review", {
+                          id: u._id,
+                          decision: "REJECTED",
+                          reason: form.get("reason"),
+                        });
+                      }}
+                    >
+                      <input
+                        aria-label={`Rejection reason for ${u.profile?.pharmacyName || u.name}`}
+                        name="reason"
+                        placeholder="Reason for rejection"
+                        required
+                        minLength={5}
+                        maxLength={500}
+                      />
+                      <Button size="small" variant="outline" disabled={busy}>
+                        Reject
+                      </Button>
+                    </form>
+                  </div>
+                )}
+                {["APPROVED", "REJECTED"].includes(u.professionalStatus || "") && (
+                  <details className="admin-review-reopen">
+                    <summary>Reopen pharmacy review</summary>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        const reason = String(form.get("reason") || "");
+                        if (!window.confirm("Reopen this pharmacy’s review?"))
+                          return;
+                        void change("pharmacy-review", {
+                          id: u._id,
+                          decision: "REOPENED",
+                          reason,
+                        });
+                      }}
+                    >
+                      <label>
+                        Mandatory reopening reason
+                        <textarea name="reason" required minLength={5} maxLength={500} />
+                      </label>
+                      <Button size="small" variant="outline" disabled={busy}>
+                        Reopen review
+                      </Button>
+                    </form>
+                  </details>
+                )}
+                {!!u.events?.length && (
+                  <ul className="muted-line verification-events">
+                    {u.events.map((event, index) => (
+                      <li key={`${event.action}-${String(event.createdAt)}-${index}`}>
+                        {timestamp(event.createdAt)} · {event.action} · Administrator{" "}
+                        {event.actorId}
+                        {event.reason ? ` — ${event.reason}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </article>
             ))}
         </section>

@@ -150,7 +150,8 @@ export async function insertDoctorEvent(
       | "BMDC_REJECTED"
       | "BMDC_RESET"
       | "DOCTOR_APPROVED"
-      | "DOCTOR_REJECTED";
+      | "DOCTOR_REJECTED"
+      | "DOCTOR_REOPENED";
     previousStatus: string;
     newStatus: string;
     registrationNumber: string;
@@ -193,6 +194,7 @@ export async function decideBmdcVerification(
   input: unknown,
 ) {
   const body = doctorVerificationSchema.parse(input);
+  let changed = false;
   if (
     body.decision === "VERIFY" &&
     !(body.method && body.reference && body.attestation === true)
@@ -210,12 +212,20 @@ export async function decideBmdcVerification(
         .collection("users")
         .findOne({ _id: oid(body.id), role: "DOCTOR" }, { session });
       if (!doctor) throw new AppError(404, "Doctor not found");
+      if (doctor.status !== "ACTIVE")
+        throw new AppError(409, "Only active doctor accounts can be verified.");
       const profile = await d
         .collection("doctor_profiles")
         .findOne({ userId: body.id }, { session });
       if (!profile) throw new AppError(404, "Doctor profile not found");
       const number = normalizedProfileNumber(profile);
       const previousStatus = bmdcStatus(profile);
+      if (
+        (body.decision === "VERIFY" && previousStatus === "VERIFIED") ||
+        (body.decision === "REJECT" && previousStatus === "REJECTED") ||
+        (body.decision === "RESET" && previousStatus === "UNVERIFIED")
+      )
+        return;
       if (body.decision === "VERIFY") {
         const taken = await d.collection("doctor_profiles").findOne(
           {
@@ -247,30 +257,14 @@ export async function decideBmdcVerification(
               method: body.decision === "VERIFY" ? body.method! : null,
               reference: body.decision === "VERIFY" ? body.reference! : null,
               reason: body.decision === "VERIFY" ? null : body.reason!,
-              decidedAt: body.decision === "VERIFY" ? new Date() : null,
-              decidedBy: body.decision === "VERIFY" ? adminId : null,
+              decidedAt: new Date(),
+              decidedBy: adminId,
               automated: false,
             },
           },
         },
         { session },
       );
-      if (body.decision === "REJECT")
-        await d.collection("users").updateOne(
-          { _id: doctor._id },
-          {
-            $set: { professionalStatus: "REJECTED", updatedAt: new Date() },
-          },
-          { session },
-        );
-      if (body.decision === "RESET")
-        await d.collection("users").updateOne(
-          { _id: doctor._id },
-          {
-            $set: { professionalStatus: "PENDING", updatedAt: new Date() },
-          },
-          { session },
-        );
       await insertDoctorEvent(d, session, {
         doctorId: body.id,
         adminId,
@@ -282,63 +276,153 @@ export async function decideBmdcVerification(
         reference: body.reference ?? null,
         reason: body.reason ?? null,
       });
+      changed = true;
     });
   } finally {
     await session.endSession();
   }
-  await audit(adminId, bmdcEventAction[body.decision], body.id);
+  if (changed) await audit(adminId, bmdcEventAction[body.decision], body.id);
   return bmdcEventAction[body.decision];
 }
 
 export async function reviewDoctor(
   d: Db,
   adminId: string,
-  input: { id: string; decision: "APPROVED" | "REJECTED" },
+  input: { id: string; decision: "APPROVED" | "REJECTED"; reason?: string },
 ) {
+  const body = z
+    .object({
+      id: z.string(),
+      decision: z.enum(["APPROVED", "REJECTED"]),
+      reason: z.string().trim().min(5).max(500).optional(),
+    })
+    .parse(input);
+  if (body.decision === "REJECTED" && !body.reason)
+    throw new AppError(400, "A reason is required to reject the account.");
+  let changed = false;
   const session = connection().startSession();
   try {
     await session.withTransaction(async () => {
       const doctor = await d
         .collection("users")
-        .findOne({ _id: oid(input.id), role: "DOCTOR" }, { session });
+        .findOne({ _id: oid(body.id), role: "DOCTOR" }, { session });
       if (!doctor) throw new AppError(404, "Doctor not found");
+      if (doctor.status !== "ACTIVE")
+        throw new AppError(409, "Only active doctor accounts can be reviewed.");
       const profile = await d
         .collection("doctor_profiles")
-        .findOne({ userId: input.id }, { session });
-      if (
-        input.decision === "APPROVED" &&
-        bmdcStatus(profile) !== "VERIFIED"
-      )
+        .findOne({ userId: body.id }, { session });
+      if (doctor.professionalStatus === body.decision) return;
+      if (!["PENDING", "REOPENED"].includes(String(doctor.professionalStatus)))
         throw new AppError(
           409,
-          "Verify the doctor's BMDC registration before approving the account.",
+          "Reopen this account review before changing its decision.",
         );
-      await d.collection("users").updateOne(
-        { _id: doctor._id },
+      const now = new Date();
+      const updated = await d.collection("users").updateOne(
+        { _id: doctor._id, professionalStatus: doctor.professionalStatus },
         {
           $set: {
-            professionalStatus: input.decision,
-            reviewedAt: new Date(),
+            professionalStatus: body.decision,
+            reviewedAt: now,
             reviewedBy: adminId,
+            reviewReason: body.reason ?? null,
+            updatedAt: now,
           },
         },
         { session },
       );
+      if (!updated.matchedCount)
+        throw new AppError(409, "Doctor review changed. Refresh and retry.");
+      changed = true;
+      if (body.decision === "REJECTED")
+        await d.collection("doctor_access_grants").updateMany(
+          { doctorId: body.id, revokedAt: null },
+          {
+            $set: {
+              revokedAt: now,
+              revocationReason: "DOCTOR_ACCOUNT_REJECTED",
+            },
+          },
+          { session },
+        );
       await insertDoctorEvent(d, session, {
-        doctorId: input.id,
+        doctorId: body.id,
         adminId,
         action:
-          input.decision === "APPROVED"
+          body.decision === "APPROVED"
             ? "DOCTOR_APPROVED"
             : "DOCTOR_REJECTED",
         previousStatus: String(doctor.professionalStatus ?? ""),
-        newStatus: input.decision,
+        newStatus: body.decision,
         registrationNumber: normalizedProfileNumber(profile),
+        reason: body.reason ?? null,
       });
     });
   } finally {
     await session.endSession();
   }
-  await audit(adminId, "DOCTOR_" + input.decision, input.id);
-  return "DOCTOR_" + input.decision;
+  if (changed) await audit(adminId, "DOCTOR_" + body.decision, body.id);
+  return "DOCTOR_" + body.decision;
+}
+
+export async function reopenDoctorReview(
+  d: Db,
+  adminId: string,
+  input: unknown,
+) {
+  const body = z
+    .object({
+      id: z.string(),
+      reason: z.string().trim().min(5).max(500),
+    })
+    .parse(input);
+  const session = connection().startSession();
+  let changed = false;
+  try {
+    await session.withTransaction(async () => {
+      const doctor = await d
+        .collection("users")
+        .findOne({ _id: oid(body.id), role: "DOCTOR" }, { session });
+      if (!doctor) throw new AppError(404, "Doctor not found");
+      if (doctor.status !== "ACTIVE")
+        throw new AppError(409, "Only active doctor accounts can be reopened.");
+      if (doctor.professionalStatus === "REOPENED") return;
+      if (!["APPROVED", "REJECTED"].includes(String(doctor.professionalStatus)))
+        throw new AppError(409, "Only a decided account review can be reopened.");
+      const profile = await d
+        .collection("doctor_profiles")
+        .findOne({ userId: body.id }, { session });
+      const now = new Date();
+      const updated = await d.collection("users").updateOne(
+        { _id: doctor._id, professionalStatus: doctor.professionalStatus },
+        {
+          $set: {
+            professionalStatus: "REOPENED",
+            reviewReopenedAt: now,
+            reviewReopenedBy: adminId,
+            reviewReopenReason: body.reason,
+            updatedAt: now,
+          },
+        },
+        { session },
+      );
+      if (!updated.matchedCount)
+        throw new AppError(409, "Doctor review changed. Refresh and retry.");
+      changed = true;
+      await insertDoctorEvent(d, session, {
+        doctorId: body.id,
+        adminId,
+        action: "DOCTOR_REOPENED",
+        previousStatus: String(doctor.professionalStatus ?? ""),
+        newStatus: "REOPENED",
+        registrationNumber: normalizedProfileNumber(profile),
+        reason: body.reason,
+      });
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (changed) await audit(adminId, "DOCTOR_REOPENED", body.id);
+  return "DOCTOR_REOPENED";
 }

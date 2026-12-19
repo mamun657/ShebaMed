@@ -8,6 +8,10 @@ test("workspace navigation cancels stale data, omits upload requests and redirec
   let expired = false;
   await page.route("**/api/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/api/auth/heartbeat") {
+      await route.fulfill({ json: { lastSeenAt: new Date().toISOString() } });
+      return;
+    }
     if (endpoint === "/api/medadhere/notifications") {
       await route.fulfill({ json: { notifications: [], unreadCount: 0 } });
       return;

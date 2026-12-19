@@ -2,7 +2,7 @@
 
 Use Node.js 22.13+ or 24 LTS, npm ci, MongoDB Atlas or another replica set, private server-side environment variables and a separate worker. Run `npm run db:setup` as a controlled deployment migration before serving traffic, then run `npm run db:check` to verify connectivity and schema readiness (current schema version: 3). Both commands use `.env.local` when it exists and otherwise use environment variables injected by the deployment environment. Normal production medication requests only check the recorded schema version; they do not create collections or indexes. Native OCR dependencies need a compatible Linux/macOS/Windows environment.
 
-Development: `npm run dev:all` starts the server and the worker together, or `npm run dev` and `npm run worker` in separate terminals. Production: `npm run build`, `npm start` and a supervised `npm run worker`. Use HTTPS and set NEXT_PUBLIC_APP_URL to the exact origin; mismatches are rejected as CSRF attempts. Never put database or AI keys in NEXT_PUBLIC variables.
+Development: `npm run dev:all` starts the server and the worker together, or `npm run dev` and `npm run worker` in separate terminals. Production: `npm run build`, `npm start` and a supervised `npm run worker`. Public production origins must use HTTPS and NEXT_PUBLIC_APP_URL must match the exact origin; HTTP is permitted only for localhost/loopback testing. Mismatches are rejected as CSRF attempts. Never put database or AI keys in NEXT_PUBLIC variables.
 
 ## Production environment and services
 

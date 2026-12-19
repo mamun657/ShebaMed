@@ -17,6 +17,7 @@ import {
   normalizeBmdcNumber,
   unverifiedBmdc,
 } from "./doctor-verification";
+import { assertLoginAllowed, assertRegistrationAllowed, getPlatformSettings } from "./platform-control";
 export const SESSION_COOKIE_NAME = "shebamed_session";
 const PERSISTENT_SESSION_SECONDS = 7 * 24 * 60 * 60;
 const SESSION_ONLY_SECONDS = 8 * 60 * 60;
@@ -85,6 +86,7 @@ export async function register(input: unknown) {
   await ensureSchemaForRuntime();
   const data = registrationSchema.parse(input),
     d = await db();
+  assertRegistrationAllowed(await getPlatformSettings(d));
   const codes = Array.from({ length: 6 }, () => randomToken());
   const user = {
     name: data.name,
@@ -268,6 +270,7 @@ export async function currentUser(now = new Date()) {
     .collection("users")
     .findOne({ _id: new ObjectId(session.userId), status: "ACTIVE" });
   if (!user) throw new AppError(401, "Account is unavailable");
+  assertLoginAllowed(await getPlatformSettings(d), user.role);
   return user;
 }
 export function publicUser(user: Document) {
@@ -281,6 +284,10 @@ export function publicUser(user: Document) {
     professionalStatus: user.professionalStatus,
     phoneOwnership: user.phoneOwnership,
     createdAt: user.createdAt,
+    profilePictureUpdatedAt:
+      user.profilePicture?.updatedAt instanceof Date
+        ? user.profilePicture.updatedAt.toISOString()
+        : null,
   };
 }
 export async function recover(phone: string, code: string, password: string) {

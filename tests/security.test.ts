@@ -270,7 +270,7 @@ describe("Request boundaries", () => {
         }),
       ),
     ).not.toThrow());
-  it("requires the configured HTTPS origin for production mutations", () => {
+  it("allows same-origin HTTP mutations on localhost in production mode", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
     try {
@@ -279,6 +279,22 @@ describe("Request boundaries", () => {
           new Request("http://localhost:3000/api/access", {
             method: "POST",
             headers: { origin: "http://localhost:3000" },
+          }),
+        ),
+      ).not.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("requires HTTPS for non-loopback production mutations", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://shebamed.example");
+    try {
+      expect(() =>
+        checkOrigin(
+          new Request("http://shebamed.example/api/access", {
+            method: "POST",
+            headers: { origin: "http://shebamed.example" },
           }),
         ),
       ).toThrow(/HTTPS/);
