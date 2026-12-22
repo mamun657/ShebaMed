@@ -1,11 +1,107 @@
-# Security and privacy
+# Security and privacy overview
 
-Implemented: password hashing, random hashed sessions/recovery/sharing tokens, server authorization, scoped grants, exact-Origin mutation protection, persisted rate limits, schema validation, private GridFS downloads, audit metadata and environment-only credentials.
+This document describes controls visible in the repository. It is not a
+security certification, legal opinion, or production-readiness statement.
 
-No owner phone is verified. No claim of clinical certification, HIPAA certification, regulatory verification or production readiness is made. The manual doctor label is admin-reviewed. Admins view account and operational metadata rather than medical records.
+## Identity and sessions
 
-Source evidence and questions may leave the deployment for Groq. Upload UI discloses this processing; use synthetic reports. Provider retention, terms, jurisdiction and operator obligations require review before real data. Review summaries against originals.
+- Passwords are hashed with Argon2id. Session, recovery, and sharing tokens are
+  random; the database stores keyed digests rather than the bearer tokens.
+- Session cookies are HTTP-only and SameSite=Lax, with production Secure
+  behavior and server-side expiry. Logout, password changes, and recovery can
+  invalidate sessions server-side.
+- Public registration supports patient, doctor, and pharmacy roles. Phone
+  ownership is **not verified**; there is no SMS OTP.
+- Doctor and pharmacy accounts require administrator review. BMDC verification
+  is a manual administrative check and is not an automated connection to
+  BMDC.
+- Mutating requests use exact-Origin checks, request schemas, and persisted
+  rate limits. Patient ownership is derived from the authenticated session
+  rather than trusted from caller-supplied patient IDs.
 
-Known operational gaps: account deletion/export policy, backups/restore, audit retention, administrative MFA/recovery, session-management UI, full localization, malware scanning, robust adversarial document resource isolation, crash-safe upload reconciliation, and independent penetration/clinical testing. Do not expose this demo publicly with real data.
+See [authentication](./authentication.md) for token, cookie, and recovery
+details.
 
-Credentials supplied in the conversation are not saved in the project and should be rotated. .env.local, build products and dependencies are excluded from the ZIP.
+## Patient records and access permissions
+
+- Medical originals are stored in MongoDB GridFS, not a public static folder.
+  The download handler authorizes each request.
+- Patient-created sharing codes are short-lived and single-use. Patient
+  approval records an explicit scope, capabilities, and expiry for the doctor
+  or pharmacy. Server checks enforce those permissions on protected operations.
+- Patients can revoke grants. Revocation blocks subsequent authorized
+  requests but cannot erase information already viewed or downloaded, nor
+  necessarily stop a download already authorized and in progress.
+- Booking a telemedicine appointment does not give the doctor record access.
+- Medical records, patient measurements, and medication schedules are private
+  API responses and are returned with no-store cache policy where implemented.
+- Audit events record access and administrative actions; they are not a
+  complete medical-record retention or compliance program.
+
+See [doctor and pharmacy access](./doctor-access.md) and
+[database design](./database-design.md).
+
+## Telemedicine controls
+
+- The server creates appointment-bound rooms and signs 60-second LiveKit
+  tokens. Callers cannot select their own room or role.
+- Token issuance checks the appointment participant, doctor approval and
+  verification, appointment status and join window, and patient consent.
+- LiveKit API credentials remain server-side. Join tokens are limited to
+  camera/microphone permissions; the browser does not receive API secrets.
+- Room termination is persisted and retried by the worker after terminal
+  appointment actions. LiveKit JWTs are stateless; this lifecycle is not
+  equivalent to general token revocation.
+- The application does not configure consultation recording or egress.
+
+These are application controls, not proof of end-to-end security of a
+particular deployment. Production configuration, TLS/TURN, external service
+security, and legal requirements remain to be verified. See
+[telemedicine](./telemedicine.md).
+
+## AI and external data processing
+
+Groq is called by server/worker code. Patient questions, bounded source text,
+selected observations, and relevant limited conversation context may be sent
+to the configured provider. Document extraction sends extracted text; an
+optional vision model can receive source images when configured. The
+application validates model output and citation quotes but cannot guarantee
+that a clinically plausible answer is correct.
+
+Use synthetic documents for demonstrations. Before any real-data deployment,
+the operator must review provider terms, retention, jurisdiction, access
+controls, data residency, consent language, and applicable law. Review AI
+summaries against original records. No HIPAA certification or Bangladesh
+regulatory approval is claimed.
+
+The AI answer cache has an expiry check but no configured MongoDB TTL deletion
+policy; expiry is not physical deletion. See [AI and RAG](./ai-rag.md).
+
+## Data handling and operational limitations
+
+- Pulse camera frames are processed in the browser; the server receives the
+  accepted BPM and quality metadata, not the camera video stream.
+- Telemedicine media is routed through LiveKit; appointment, consent, and
+  consultation metadata are stored by the application. No recording is
+  configured.
+- MedAdhere stores patient-managed schedules and self-reported dose events.
+  Push-service acceptance does not prove a notification was displayed.
+- MongoDB access is controlled by deployment credentials and database network
+  configuration, which must be secured by the operator. The repository does
+  not provision a production database or hosting environment.
+- Backups, restoration exercises, record deletion/export policies, retention
+  schedules, administrative MFA, and independent monitoring/security review
+  require operational decisions beyond the application code.
+- File signature and size checks exist; malware scanning and comprehensive
+  resource isolation for hostile documents are not implemented.
+
+## Known gaps and assurance status
+
+No independent penetration test, clinical safety review, medical-device
+validation, regulatory certification, or production deployment verification
+is present in the repository. Phone ownership remains unverified. Full
+account-deletion/export workflows and a complete retention policy are not
+implemented. These gaps should be resolved before real patient operations.
+
+Do not commit credentials or secrets. Inject environment values through the
+deployment's secret manager; do not expose private keys using `NEXT_PUBLIC_*`.

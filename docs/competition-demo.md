@@ -1,5 +1,10 @@
 # Three-minute synthetic demo
 
+This is a presentation outline, not a test result or production readiness
+claim. Use only synthetic accounts and records; do not display recovery codes
+or patient information. For evidence and test scope, see
+[benchmark and validation](./benchmark-and-validation.md).
+
 0:00–0:20 — Explain fragmented outpatient records without invented statistics. Show the black–orange landing page.
 
 0:20–0:40 — Register using mobile/password; show the permanent ShebaMed ID. Save recovery codes privately; never display them in the recording.
@@ -14,4 +19,8 @@
 
 2:35–3:00 — Revoke access and demonstrate a denied new file request. State the unverified-phone, synthetic-data, AI and clinical-validation limits.
 
-Before recording, run the database integration and live-AI workflow tests in a disposable database. Delivery-time verification did not complete these network-dependent steps.
+Before recording, verify the current build, worker status, and any network
+services in an isolated environment. The final sentence in the original demo
+outline referred to a prior delivery-time run and is not a current test status;
+see the dated [testing results](./testing-results.md) and
+[benchmark and validation](./benchmark-and-validation.md).

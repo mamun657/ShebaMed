@@ -1,65 +1,53 @@
-# Frontend demo modules: future integration plan
+# Guest preview and remaining frontend integrations
 
-All current module data is typed, synthetic, and held in component state. The
-following contracts are planning notes only; no endpoint, collection, or
-external service is implemented by the demo UI.
+This note distinguishes the **Guest Workspace preview** from authenticated
+application modules. It replaces the earlier plan that described appointments,
+telemedicine, and medication workflows as unimplemented; those workflows now
+exist in the authenticated application.
 
-## MedAdhere
+## Guest Workspace boundary
 
-MedAdhere is now implemented for authenticated patients with MongoDB persistence,
-an in-app and Web Push reminder worker, and adherence summaries. See
-`docs/medadhere.md`. The Guest Workspace medication preview remains synthetic.
+The guest workspace is a visual preview built from fictional fixtures. It does
+not read or write authenticated patient records, appointments, prescriptions,
+medication plans, pharmacy data, or clinical encounters. The static demo
+features and current status are tested in `tests/frontend-demo.test.ts` and
+documented in [competition-demo.md](./competition-demo.md).
 
-## ShebaMed Pulse
+## Authenticated modules already implemented
 
-- Future API: separately consented wellness measurements and user-controlled
-  history export, with provenance and device metadata.
-- Candidate collection: `wellnessMeasurements`, isolated from clinical
-  diagnoses and clearly marked as non-diagnostic.
-- External services: compatible device/browser support and a clinically
-  validated PPG implementation. Camera/torch access, privacy review, clinical
-  validation, and safety escalation rules are prerequisites; the demo makes no
-  device requests.
+- Patient records, document processing, patient-controlled doctor/pharmacy
+  access, doctor and pharmacy workspaces, outpatient encounters, and
+  consultation appointments are implemented in the authenticated app.
+- Telemedicine uses LiveKit behind server-issued tokens and appointment
+  authorization. See [telemedicine](./telemedicine.md).
+- MedAdhere has MongoDB-backed plans, dose history, in-app reminders, optional
+  Web Push, and bounded offline queueing. See [MedAdhere](./medadhere.md).
+- Pulse captures and analyzes rear-camera frames in the browser, then saves
+  accepted measurements through a patient-only API. It is not clinically
+  validated.
+- The patient dashboard includes patient-entered health logs and related
+  summaries. See [patient dashboard](./patient-dashboard.md).
+- Pharmacy workflows record authorized assistance and dispensing provenance;
+  they do not represent commerce or prescribing.
 
-## Connect appointments and consultations
+## Genuinely unimplemented or incomplete integrations
 
-- Future API: searchable clinician profiles, slot availability, appointment
-  requests/status transitions, consented history summaries, and consultation
-  notes.
-- Candidate collections: `doctorAvailability`, `appointments`, and
-  `consultationSummaries`, with audit events and existing role/consent checks.
-- External services: a video provider such as LiveKit or a reviewed WebRTC
-  service, plus separately authorized notification delivery. No video, chat,
-  appointment, or clinical write is sent by this preview.
+The repository does not implement a pharmacy catalogue with verified live
+inventory, prescription-backed purchase/order flow, payment processing, or
+medicine delivery. Pharmacy assistance and dispensing records are separate
+from those future commerce capabilities.
 
-## Patient pharmacy discovery and orders
+There is no FHIR API/export, conformance-certified mapping, national EHR
+connection, or external hospital-system synchronization. Candidate resource
+mappings are described in [interoperability readiness](./interoperability.md).
 
-- Future API: pharmacy directory, pharmacy profile, prescription-backed order
-  requests, availability checks, and patient-visible order status.
-- Candidate collections: `pharmacyProfiles`, `medicineCatalog`,
-  `pharmacyInventory`, and `medicineOrders`, with explicit consent and audit
-  history.
-- External services: verified pharmacy catalogues and live inventory feeds.
-  Payment, purchasing, and medicine dispensing require separate product,
-  regulatory, and security review.
+Native Android/iOS applications and guaranteed exact medication alarms are
+also absent. Browser Web Push and IndexedDB are not substitutes for native
+alarm/reboot behavior; see [MedAdhere](./medadhere.md).
 
-## Pharmacy workspace
+## Integration rule
 
-- Future API: scoped prescription requests, order status transitions,
-  patient-pharmacy messages, synthetic inventory replaced by pharmacy-owned
-  stock, and dispensing history.
-- Candidate collections: `pharmacyOrders`, `pharmacyMessages`, and
-  `pharmacyInventory`, protected by the existing pharmacy access grants.
-- External services: verified fulfilment, secure communication, and any
-  regulatory reporting or dispensing integration. The real Medicine
-  Dispensing Records workflow remains separate from this demo.
-
-## Doctor workspace
-
-- Future API: clinician availability, appointment management, consultation
-  notes, and a separately authorized prescription workflow.
-- Candidate collections: `doctorAvailability`, `appointments`,
-  `consultationSummaries`, and clinician-authored prescription records with
-  audit history.
-- External services: real-time video, notifications, and any e-prescribing
-  network. No clinical note or prescription is issued by the current preview.
+Future UI integrations must use the authenticated API and preserve existing
+role, ownership, consent, and provenance checks. Never connect guest fixtures
+to patient collections or represent synthetic preview data as real clinical
+records.

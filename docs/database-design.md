@@ -1,12 +1,83 @@
 # Database design
 
-`users` owns role, immutable random ShebaMed ID, canonical phone, Argon2id password hash, account status and unverified phone ownership. Patient, doctor and pharmacy profiles are separated from this common identity. Doctor and pharmacy approval states are kept on the user record.
+MongoDB stores application state in separate collections by domain and
+ownership boundary. Medical originals are stored in the GridFS bucket
+`medical_files`. The application uses transactions for related state changes
+that require atomicity; MongoDB therefore must be a replica set.
 
-`medical_documents` holds patient and author IDs, original GridFS reference, report date, category, processing state, separate extracted/confirmed structures and verification label. `document_chunks` contains page-numbered original text with a MongoDB text index. `medical_observations` holds AI-extracted values and provenance; confirmed corrections remain separately on the document.
+## Identity, access, and audit
 
-`sharing_codes`, separate doctor/pharmacy access-request and grant collections, and `consent_records` implement role-specific explicit consent. Pharmacy grants bind a staff account and pharmacy profile identity to the patient, scope, capabilities and expiry. `medical_documents` also stores pharmacy upload provenance and pharmacy-assistance/dispensing timeline entries; pharmacy-created records retain UNREVIEWED verification. `sessions`, `recovery_codes` and `rate_limits` protect accounts. `processing_jobs` stores durable leases/attempts. `storage_usage` reserves bytes atomically by patient and globally. `audit_events` stores non-clinical actions. `organizations` and `medical_encounters` support outpatient workflow. `ai_messages` stores short-lived answer-cache records. `ai_conversations` and `system_settings` are reserved collections with no conversation-browser or configuration-editor feature yet.
+- `users` stores the common identity, role, immutable random ShebaMed ID,
+  canonical phone, Argon2id password hash, and account status. Patient, doctor,
+  and pharmacy profiles are in `patient_profiles`, `doctor_profiles`, and
+  `pharmacy_profiles`.
+- `sessions`, `recovery_codes`, and `rate_limits` support authentication,
+  recovery, and request throttling.
+- `sharing_codes`, separate doctor/pharmacy access-request and grant
+  collections, and `consent_records` represent patient-controlled,
+  role-specific permissions. Pharmacy grants bind a staff user and pharmacy
+  identity to patient, scope, capabilities, and expiry.
+- `doctor_verification_events` and `audit_events` preserve administrative
+  verification decisions and non-clinical audit metadata.
+- `organizations` and `medical_encounters` support outpatient workflow.
 
-Unique indexes: users.phoneE164, users.shebamedId, session token hashes, recovery-code hashes, sharing-code hashes, storage_usage.key, processing_jobs.documentId. TTL cleanup is not an authorization boundary; expiry is checked explicitly.
-`pharmacy_profiles.registrationNumber` is unique. Pharmacy requests and grants have patient, provider/pharmacy and expiry lookup indexes.
+## Medical records and AI processing
 
-Setup is idempotent, and registration ensures schema initialization. Transactions require a replica set. GridFS upload itself is outside the metadata transaction; a crash-reconciliation process remains a production requirement.
+- `medical_documents` stores patient/author IDs, GridFS reference, report date,
+  category, processing state, extracted and patient-confirmed structures,
+  verification label, and provenance.
+- `document_chunks` stores page-numbered text and has a MongoDB text index;
+  `medical_observations` stores extracted structured results and provenance.
+- `processing_jobs` stores durable leases, attempts, and retry state.
+  `storage_usage` supports atomic patient/global storage reservations.
+- `ai_messages` stores answer-cache entries. Cache reads check `expiresAt`, but
+  there is no TTL deletion index for that collection; expiry is not a deletion
+  guarantee.
+- `ai_conversations` and `system_settings` are initialized collections, but
+  the repository does not implement a conversation browser or general
+  configuration editor.
+- `ai_usage_metrics` and `extraction_cache` store usage and extraction cache
+  metadata with TTL-related indexes.
+
+## Health, medication, and telemedicine
+
+- `health_measurements` stores patient-entered measurements and versioned
+  corrections.
+- `pulse_measurements` stores patient-scoped BPM, capture metadata, quality
+  metrics, algorithm version, and idempotency key. Raw camera frames are not
+  uploaded by the Pulse client.
+- `medication_plans` stores patient medication plans; `medication_dose_events`
+  stores scheduled/PRN self-reports; reminder preferences,
+  push subscriptions, and notifications are stored separately.
+- `doctor_availability`, `appointments`, `telemedicine_consents`,
+  `consultation_sessions`, and `prescriptions` support booking, consent,
+  consultation state, and doctor-issued prescriptions. LiveKit carries media;
+  these collections do not store call recordings.
+- `worker_heartbeats` reports persistent worker status. It does not prove that
+  every external delivery (such as phone notification display) succeeded.
+
+## Indexes and lifecycle
+
+Unique constraints include `users.phoneE164`, `users.shebamedId`, session,
+recovery-code and sharing-code digests, `storage_usage.key`,
+`processing_jobs.documentId`, pharmacy registration number, selected
+verification IDs, appointment slot keys, medication idempotency keys, and
+prescription numbers. Domain lookup indexes cover patient ownership, dates,
+status, grant expiry, and document/page relationships.
+
+TTL indexes are used for selected expiring data, but access authorization checks
+expiry explicitly; TTL cleanup delay is not an authorization boundary. The
+`ai_messages` expiry has no TTL deletion index.
+
+`npm run db:setup` creates collections and indexes idempotently and records
+schema readiness. Production endpoints do not create or migrate schema during
+normal requests. GridFS upload and metadata writes are not one atomic operation;
+crash reconciliation and backup/restore operations remain deployment
+responsibilities. See [deployment](./deployment.md).
+
+## Interoperability boundary
+
+Some data structures are candidates for FHIR R4 mapping, as described in
+[interoperability readiness](./interoperability.md). The internal MongoDB
+schema is not proof of FHIR conformance; there is no FHIR endpoint, certified
+export, or national EHR connection.

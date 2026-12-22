@@ -2,6 +2,11 @@
 
 ## Status
 
+The committed JSON result is a historical snapshot generated with algorithm
+version `camera-ppg-1.0.0`. On 22 December 2026 the deterministic benchmark was
+rerun against the current `camera-ppg-1.1.0` code; it produced the same summary
+metrics shown below. The historical JSON was not overwritten.
+
 | Validation layer | Status |
 |---|---|
 | Synthetic algorithm verification | PASS |

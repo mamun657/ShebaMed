@@ -36,9 +36,9 @@ manual/patient-reported provenance, an idempotency key, and a version. The
 database setup creates patient/time and patient/submission-key indexes.
 
 Run `npm run db:setup` against the intended database to install the new
-collection/indexes. The schema marker is version 2; production requires the
-database setup to have completed before serving these endpoints. The setup is
-idempotent and does not delete existing data.
+collection/indexes. The application currently requires schema marker version
+5; production requires database setup to have completed before serving these
+endpoints. The setup is idempotent and does not delete existing data.
 
 BMI is calculated from the latest independently recorded height and weight:
 `weightKg / ((heightCm / 100) ** 2)`. The unrounded value is retained until

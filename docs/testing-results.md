@@ -2,6 +2,12 @@
 
 Delivery date: 14 November 2026 (Asia/Dhaka).
 
+> **Historical snapshot.** This report records a specific workspace run on the
+> date above. It is not a statement that these commands were rerun against the
+> current repository or that a production deployment exists. See
+> [benchmark and validation](./benchmark-and-validation.md) for newer,
+> evidence-qualified summaries.
+
 Every result below was produced by executing the command in this workspace against the configured MongoDB Atlas cluster and the configured Groq account.
 
 ## Executed successfully
@@ -30,7 +36,7 @@ The full 21-step scenario was executed against live MongoDB and live Groq:
 
 | Step | Result |
 |---|---|
-| Register with mobile + password | 201, ShebaMed ID `SM-P-6664675000F14E0CE3B5` |
+| Register with mobile + password | 201, a ShebaMed ID was issued (identifier omitted) |
 | Duplicate phone, international form `+880…` | 409 |
 | Same phone, different role | 409 |
 | Phone ownership state | `UNVERIFIED` |
@@ -65,7 +71,7 @@ Citations are validated server-side against the retrieved passage text and exact
 | Independent security audit | NOT PERFORMED | Controlled synthetic-data MVP only |
 | Clinical validation or certification | NOT PERFORMED | No clinical validation is claimed |
 | Bengali OCR | NOT INCLUDED | English OCR data ships with npm. Bengali assets require a local traineddata source via `OCR_LANG_PATH` |
-| Full application localization | PARTIAL | Bangla landing hero and Bangla/English AI answers implemented; the rest of the UI is English |
+| Full application localization | PARTIAL | Bangla landing content, selected dashboard strings, and Bangla/English AI responses are implemented; other UI areas remain English |
 | FHIR export and validation | NOT IMPLEMENTED | The internal model is FHIR-shaped; no exporter is claimed |
 | Malware scanning of uploads | NOT IMPLEMENTED | Signature and size validation are implemented |
 | Full account deletion workflow | NOT IMPLEMENTED | Documented as an operational gap |
