@@ -1,8 +1,9 @@
 # ShebaMed documentation
 
 ShebaMed is an integrated digital health platform built around patient-held
-medical records and patient-authorized care. This index separates implemented
-workflows from experiments, test fixtures, and deployment requirements.
+medical records and patient-authorized care. This index presents the implemented, integrated application and keeps
+automated-test evidence, synthetic benchmarks, and project-owner-reported
+real-world demonstrations in distinct categories.
 
 ## Start here
 
@@ -20,11 +21,12 @@ workflows from experiments, test fixtures, and deployment requirements.
 - [Telemedicine](./telemedicine.md) — booking, authorization, LiveKit
   configuration, and deployment constraints.
 - [Telemedicine pilot validation](./telemedicine-pilot-validation.md) —
-  owner-reported pilot context, evidence inventory, and verification boundaries.
+  project-owner-confirmed real website pilot, workflow, and evidence boundaries.
 - [AI and RAG](./ai-rag.md) — record retrieval, bilingual responses, grounding,
   and model-processing limits.
 - [Pulse monitoring](./pulse-monitoring.md) — camera PPG capture, signal
-  processing, rejection criteria, persistence, and validation status.
+  processing, rejection criteria, doctor-supervised owner-reported evaluation,
+  and synthetic benchmark boundaries.
 - [Document processing](./document-processing.md) — uploads, OCR, extraction,
   review states, and worker behavior.
 - [MedAdhere](./medadhere.md) — schedules, dose history, reminders, and offline
@@ -60,5 +62,6 @@ workflows from experiments, test fixtures, and deployment requirements.
 
 Synthetic fixtures and fake browser media are not patient or device evidence.
 Passing unit, integration, or browser tests demonstrate only the behavior those
-tests exercise. No clinical validation, regulatory certification, independent
-security audit, or production deployment is claimed in this documentation.
+tests exercise. The project-owner-reported website pilot is not, by itself,
+evidence of production readiness. No clinical validation, regulatory
+certification, or independent security audit is claimed in this documentation.

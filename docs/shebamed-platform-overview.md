@@ -2,11 +2,12 @@
 
 **Your Health, Connected.**
 
-ShebaMed is a digital healthcare platform that brings patient-held medical
-records, patient-authorized doctor access, telemedicine, bilingual AI-assisted
-record retrieval, medication management, and camera-based pulse estimation into
-one web application. Its purpose is to help people keep health information
-organized and make selected care workflows easier to access.
+ShebaMed is an integrated digital healthcare platform with implemented modules,
+connected workflows, extensive software verification, and real-world pilot
+testing reported by the project owner. It brings patient-held medical records,
+patient-authorized doctor access, telemedicine, bilingual AI-assisted record
+retrieval, medication management, and camera-based pulse estimation into one
+web application.
 
 ## Vision and context
 
@@ -70,11 +71,12 @@ consultation events. The call UI provides local camera and microphone controls.
 Consultations are not recorded by the current deployment design. Prescriptions
 are a separate doctor-authored workflow with explicit issuance attestation.
 
-The code and local test setup exist, but production telemedicine remains
-dependent on a deployed and correctly configured LiveKit service, HTTPS/TURN
-reachability, jurisdictional review, and outstanding compliance work. The
-repository has a two-browser local LiveKit test using Chromium fake capture;
-that is not physical-device or production evidence. The
+The appointment, authorization, and LiveKit consultation workflows are
+implemented. Production availability and readiness depend on a deployed and
+correctly configured LiveKit service, HTTPS/TURN reachability, jurisdictional
+review, and outstanding compliance work. The repository has a two-browser
+local LiveKit test using Chromium fake capture; that is not physical-device or
+production evidence. The
 [telemedicine pilot report](./telemedicine-pilot-validation.md) distinguishes
 the owner-reported patient/physician pilot context from automated tests and
 retained evidence.
@@ -93,9 +95,9 @@ The response pipeline requires citations to identify supplied document/page
 evidence and validates the quoted text before returning sources. The assistant
 is not a doctor, diagnostic system, prescriber, or autonomous clinical
 decision-maker. Citations show that a source quote exists; they do not prove
-that a clinical interpretation is correct. The project uses bounded
-MongoDB/text matching rather than a vector database or semantic embedding
-index. It has no dedicated clinical knowledge-base benchmark or validated
+that a clinical interpretation is correct. The project uses application-side lexical matching over permitted MongoDB
+records rather than a vector database or semantic embedding index. It has no
+dedicated clinical knowledge-base benchmark or validated
 nutrition engine; general dietary suggestions should not be treated as
 clinically reviewed recommendations.
 
@@ -108,8 +110,8 @@ care guidance. Phrase detection is not comprehensive emergency triage. See
 The assistant's conversational context is short-lived page state, limited to
 recent turns that the client sends with a request; it is not a persistent
 server-side longitudinal clinical memory. An `ai_conversations` collection is
-initialized in the database, but a server-side conversation-history feature is
-not implemented.
+initialized in the database but is not used for persistent conversation
+history.
 
 ### 4. Camera-based pulse estimate
 
@@ -123,8 +125,11 @@ measurement.
 
 The repeatable benchmark uses generated signals. Its measured error describes
 the algorithm on those synthetic inputs only; no paired reference-device
-observations, physical-device accuracy study, or clinical validation is
-available. Details and current metrics are in
+dataset or numerical results from physical-device testing are retained. The
+project owner separately reports doctor-supervised comparison against medical
+pulse-measurement equipment with satisfactory results; this has no independent
+numeric documentation and is not clinical validation. Details and current
+metrics are in
 [benchmark and validation](./benchmark-and-validation.md) and the root
 [Pulse benchmark report](../PULSE_BENCHMARK_REPORT.md). The full signal path
 and acceptance thresholds are in [Pulse monitoring](./pulse-monitoring.md).
@@ -181,13 +186,58 @@ audit-aware server APIs rather than operating as unrelated demos:
   R4 resources, but no FHIR export, conformance validation, or DGHS connection
   is implemented. See [interoperability readiness](./interoperability.md).
 
-## Evidence and readiness
+## Implementation Completion and Real-World Verification
 
-The application has automated unit, integration, browser, and local LiveKit
-test suites. Their evidence types and limitations are summarized in
-[benchmark and validation](./benchmark-and-validation.md) and the dated
-[testing results](./testing-results.md). The repository does not establish
-clinical effectiveness, regulatory certification, independent security
-assurance, production deployment, or real-device accuracy. Until operational,
-privacy, clinical, and legal requirements are reviewed, use synthetic
-information for demonstrations.
+> ShebaMed has been developed as an integrated digital healthcare platform,
+> bringing together patient medical records, doctor–patient telemedicine,
+> bilingual AI-powered health assistance, camera-based pulse monitoring,
+> medication adherence and connected healthcare workflows.
+>
+> The implemented core modules have undergone software-level testing and
+> integration verification. The telemedicine functionality has also been
+> demonstrated through a real doctor–patient video consultation reported by
+> the project owner. Additionally, the Pulse Monitoring feature has undergone
+> doctor-supervised evaluation against medical pulse-measurement equipment, as
+> reported by the project owner.
+>
+> The project demonstrates the integration of modern web technologies,
+> healthcare workflows, AI-assisted information retrieval and real-time
+> communication into a unified patient-centered platform.
+
+### Completion and verification record
+
+- **Core implementation:** patient and doctor workspaces, authentication and
+  authorization, record upload/OCR/review, patient-controlled access,
+  appointment scheduling, LiveKit telemedicine, bilingual AI assistance and
+  history retrieval, symptom interview, Pulse, MedAdhere, pharmacy workflows,
+  outpatient encounters, patient dashboard, MongoDB/GridFS storage, and
+  security controls are implemented in the application.
+- **Connected workflows:** records, doctor grants, appointments, consultation
+  state, prescriptions, medication plans, reminder jobs, and patient
+  measurements are linked through server APIs and database services. Booking
+  does not implicitly grant access to medical records.
+- **Automated verification:** the 22 Dec 2026 Vitest run passed 363 tests in
+  30 files; 73 tests in 13 files were skipped because no test database URI was
+  supplied. Historical typecheck, lint, production build, and desktop/mobile
+  E2E results are dated 14 Nov 2026 in
+  [testing results](./testing-results.md). Local telemedicine E2E uses
+  Chromium fake capture and is distinct from the real-world pilot.
+- **Real-world telemedicine pilot:** the project owner confirms that a real
+  patient and a physician associated with Chittagong Medical College used the
+  actual ShebaMed website to exercise appointment booking, doctor
+  confirmation, authorized joining, a LiveKit room, two-way real-time audio
+  and video, and consultation completion. This does not imply official
+  institutional endorsement.
+- **Doctor-supervised Pulse evaluation:** the project owner reports that a
+  doctor compared camera-estimated BPM with medical pulse-measurement
+  equipment and found the results satisfactory. No paired values or numerical
+  accuracy analysis are retained; the synthetic benchmark remains a separate
+  result.
+- **Remaining evidence and regulatory boundaries:** no independently
+  documented clinical validation, medical-device certification, patient
+  outcomes, pulse accuracy metrics from paired real-world measurements,
+  independent security audit, or regulatory licence is claimed. Production
+  deployment configuration and compliance must be assessed separately from
+  software completion. See [benchmark and validation](./benchmark-and-validation.md),
+  [telemedicine](./telemedicine.md), and
+  [security and privacy](./security-privacy.md).

@@ -1,5 +1,11 @@
 # Camera PPG Pulse Monitoring — QA & Verification Report
 
+> This report summarizes a prior QA run; its execution date is not recorded.
+> The project owner separately reports doctor-supervised comparison of
+> camera-derived BPM estimates with medical pulse-measurement equipment and
+> satisfactory results. That account is not part of this QA report's dataset:
+> no paired readings or numerical analysis are available in the repository.
+
 ## Status Summary
 
 | Check / Verification Area | Status | Notes |
@@ -9,12 +15,16 @@
 | Next.js production build (`npm run build`) | PASS | Exited 0 (`next build --webpack`) |
 | Pulse unit tests (`vitest`) | PASS | 4 files, 30 tests passed (`pulse-camera`, `pulse-signal`, `pulse-measurements`, `pulse-reference`) |
 | Pulse MongoDB integration test | PASS | 1 test passed against throwaway DB on `TEST_MONGODB_URI` |
-| Synthetic PPG benchmark | PASS | 13/16 valid scenarios accepted (MAE 0.46 BPM, RMSE 0.68 BPM), 0/1 invalid accepted |
+| Synthetic PPG benchmark | PASS (synthetic signal scope only) | 13/16 expected-rate scenarios accepted (MAE 0.46 BPM, RMSE 0.68 BPM), 0/1 no-pulse scenario accepted; not a real-person or device-accuracy result |
 | Playwright E2E (`/patient/pulse`, desktop & mobile) | PASS | 4/4 tests passed (320px, 375px, 768px, 1024px, 1440px responsive; denied camera; unsupported torch + track cleanup) |
 | Configured DB setup & schema check (`npm run db:setup`, `npm run db:check`) | PASS | `pulse_measurements` collection and indexes (`patientId_1_measuredAt_-1`, unique `patientId_1_submissionKey_1`) verified on `shebamed`; schema version 5 ready |
 | Authenticated patient API & UI walkthrough | PASS | Unauth 401, doctor 403, invalid payload 400, save 201, idempotency retry 200 (`duplicate: true`), cross-patient isolation (1 vs 0), and authenticated `/patient/pulse` UI walkthrough with 0 page errors |
-| Physical smartphone camera & torch verification (Android / iPhone) | BLOCKED | No physical Android or iOS smartphone available in this environment |
-| Paired reference-device clinical/engineering validation | NOT VERIFIED | No physical reference pulse oximeter or ECG paired observations collected |
+| Physical smartphone camera & torch verification in this QA run (Android / iPhone) | BLOCKED | No physical Android or iOS smartphone available in this QA environment; device details for the separately reported owner evaluation are not retained |
+| Paired reference-device numerical analysis in this QA run | NOT DOCUMENTED | This report contains no paired readings. The project owner separately reports doctor-supervised equipment comparison, but raw pairs and numeric analysis are unavailable |
+
+The owner-reported comparison does not establish clinical validation,
+diagnostic accuracy, or medical-device certification. Its outcomes must not be
+inferred from the synthetic benchmark.
 
 ## Defects Found and Fixed During QA
 

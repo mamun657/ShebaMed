@@ -1,6 +1,34 @@
 # Telemedicine (video consultations, appointments, digital prescriptions)
 
-Status: implemented and tested locally with a real LiveKit server and simulated (Chromium fake) camera and microphone. **Not production-ready**: no HTTPS deployment, no physical-device testing (Android/iOS), no external security test, and the licensing and data-residency items below are unresolved.
+Status: the appointment and LiveKit consultation workflows are implemented
+and locally tested with a local LiveKit server and simulated (Chromium fake)
+camera and microphone. The project owner also reports a real-world pilot
+through the actual website; the evidence categories are distinct. Production
+deployment configuration, independent physical-device/network verification,
+external security testing, and the licensing/data-residency requirements
+below remain unverified or unresolved.
+
+See [telemedicine pilot validation](./telemedicine-pilot-validation.md) for
+the reported workflow and the separation between the real-world account and
+local automated tests.
+
+## Real-world pilot reported by the project owner
+
+The project owner confirms that a real patient and a physician associated with
+Chittagong Medical College used the actual ShebaMed website. They exercised
+the appointment and consultation workflow, joined a LiveKit room, and
+communicated through two-way real-time audio and video through consultation
+completion. The reported sequence was:
+
+**Patient booking → doctor confirmation → authorized joining → LiveKit room →
+real-time audio/video → consultation completion.**
+
+This is an owner-reported pilot, not an independently verified study. The
+physician's association does not establish official institutional
+participation or endorsement. No pilot date, call duration, clinical outcome,
+or call log is claimed. See the linked
+[pilot validation record](./telemedicine-pilot-validation.md) for evidence
+limits.
 
 ## Architecture
 
@@ -63,7 +91,7 @@ While signed in as a patient, reload `/api/appointments` in browser Network tool
    ```
    The local config sets `rtc.enable_loopback_candidate: true` so browsers on the same machine can connect over 127.0.0.1. Do not use that setting in production.
 2. Set `room.auto_create: false` in `.tools/livekit/livekit.yaml`, then start the server. Put the values from `.tools/livekit/dev.env` and `TELEMEDICINE_ENABLED=true` into your own `.env.local` if you want calls in `npm run dev`. Camera/microphone work on `http://localhost`; any other origin needs HTTPS.
-3. Real-call test (isolated database, separate server on :3100, two browsers with fake devices): `npm run test:e2e:telemedicine`. It refuses to run unless the database name starts with `shebamed_e2e_` and drops that database at the end.
+3. Local two-browser E2E test (isolated database, separate server on :3100, Chromium fake devices): `npm run test:e2e:telemedicine`. It refuses to run unless the database name starts with `shebamed_e2e_` and drops that database at the end.
 
 ## Production deployment
 

@@ -10,8 +10,9 @@ metrics shown below. The historical JSON was not overwritten.
 | Validation layer | Status |
 |---|---|
 | Synthetic algorithm verification | PASS |
-| Physical-device engineering validation | NOT VERIFIED |
-| Paired reference-device comparison | NOT VERIFIED |
+| Doctor-supervised real-world evaluation | Reported by project owner; numerical data not documented |
+| Physical-device engineering validation | Owner-reported evaluation; device details and reproducible evidence not retained |
+| Paired reference-device comparison | No paired dataset or numerical analysis available for independent verification |
 | Clinical validation / certification | NOT VERIFIED |
 
 ## Reproducible algorithm benchmark
@@ -72,11 +73,19 @@ noise, motion, and frame drops are generated signals, not patient measurements.
 The MAE/bias/RMSE are calculated only for accepted expected-rate cases; the
 rejected-rate metric separately includes accepted-but-unreliable scenarios.
 
-## Paired physical-reference workflow
+## Doctor-supervised real-world evaluation and paired-reference workflow
 
-No reference measurements were supplied or collected, so reference accuracy
-results are **NOT VERIFIED**. To analyze real, consented, paired observations,
-prepare a local JSON array with these fields per observation:
+The project owner reports that a doctor examined Pulse estimates and compared
+them with medical pulse-measurement equipment, with satisfactory results
+reported. No paired readings, observation count, device model, measurement
+conditions, or numerical analysis are included in this repository. Therefore
+no accuracy metrics can be independently reported from that evaluation. This
+owner account is not a clinical validation or medical-device certification.
+
+The automated reference-analysis workflow below accepts actual, consented,
+paired observations. No such dataset is currently retained in the repository.
+To analyze one when available, prepare a local JSON array with these fields
+per observation:
 
 ```json
 [

@@ -10,6 +10,13 @@ Delivery date: 14 November 2026 (Asia/Dhaka).
 
 Every result below was produced by executing the command in this workspace against the configured MongoDB Atlas cluster and the configured Groq account.
 
+The project owner separately reports a real doctor–patient consultation on the
+actual ShebaMed website and a doctor-supervised Pulse comparison with medical
+pulse-measurement equipment. These owner-reported activities are not part of
+the 14 November automated test snapshot; see
+[telemedicine pilot validation](./telemedicine-pilot-validation.md) and
+[Pulse monitoring](./pulse-monitoring.md).
+
 ## Executed successfully
 
 | Check | Command | Result | What it demonstrates |
@@ -77,6 +84,41 @@ Citations are validated server-side against the retrieved passage text and exact
 | Full account deletion workflow | NOT IMPLEMENTED | Documented as an operational gap |
 | Original-report inline preview | NOT IMPLEMENTED | Originals download; inline preview is not implemented |
 | Real patient deployment readiness | NOT CLAIMED | Phone ownership is deliberately unverified |
+
+## Subsequent verification evidence
+
+These are later results recorded separately from the 14 November snapshot;
+they do not imply that every historical command was rerun.
+
+| Date | Check and scope | Result | Limits |
+|---|---|---|---|
+| 22 Dec 2026 | Direct Vitest run: `node .\node_modules\vitest\vitest.mjs run`; 30 test files completed | 363 passed; 73 skipped across 13 files; no failures reported | No `.env.local` loading or test MongoDB URI; skipped DB-dependent tests mean this is not a complete integration run |
+| 22 Dec 2026 | Current Pulse signal benchmark (`camera-ppg-1.1.0`) | 16 expected-rate synthetic cases; 13 accepted and 3 rejected (18.75% rejection); accepted-case MAE 0.46 BPM, mean error +0.31 BPM, RMSE 0.68 BPM, 13/13 within ±5 BPM; no-pulse accepted 0/1 | Generated signals only; not camera recordings or real-patient/reference-device accuracy |
+| 13 Dec 2026 | OCR benchmark over 15 synthetic labeled documents | 41/43 medicine names, 40/43 strengths, 35/43 frequencies, 37/43 durations | Synthetic fixtures and model run; not a clinical adjudication |
+| Date not retained | Project-owner-reported telemedicine pilot | Real patient and physician associated with Chittagong Medical College reportedly used the actual website for booking, confirmation, authorized joining, LiveKit, two-way audio/video, and consultation completion | No retained pilot log, date, duration, institutional endorsement, or independent verification |
+| Date not retained | Project-owner-reported doctor-supervised Pulse evaluation | Doctor reportedly compared camera BPM estimates with medical pulse-measurement equipment and found results satisfactory | No paired observations or numerical accuracy metrics are independently documented |
+
+### Coverage interpretation
+
+- **Unit tests:** the 22 December run includes current unit suites for RAG
+  retrieval/citations, medication-plan and reminder logic, Pulse signal/API
+  behavior, and authorization. The overall 363-pass count is the run result;
+  it is not a module-specific score.
+- **Database/integration tests:** MongoDB-dependent suites were skipped in
+  that run because no test URI was configured. The separate 14 November
+  snapshot reports 3 live database tests passed against an Atlas replica set.
+- **Telemedicine:** local Playwright scenarios use two browser contexts,
+  local LiveKit, and Chromium fake media; they are not real-person evidence.
+  The owner-reported actual website pilot is a distinct evidence category.
+- **Medication reminders:** unit tests verify scheduling, transitions,
+  idempotency, retries, and push payload handling; they do not prove that a
+  real device displayed a notification.
+- **RAG:** the 14 November six-question live-Groq smoke test and the unit tests
+  are distinct from a standardized retrieval/answer-quality benchmark, which
+  has not been conducted.
+- **Pulse:** the deterministic synthetic benchmark and the separately
+  reported doctor-supervised equipment comparison are distinct. No clinical
+  validation or device-accuracy claim is made.
 
 ## Defects found and fixed during this verification pass
 

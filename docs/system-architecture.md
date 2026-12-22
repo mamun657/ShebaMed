@@ -35,6 +35,11 @@ replace a persistent worker; the worker must be separately deployed and
 supervised. Static-only hosting is not sufficient. See
 [deployment](./deployment.md).
 
+The architecture represents integrated application code and connected
+workflows, not proof of a particular production topology. The project owner
+separately reports that the actual website was used for a real doctor–patient
+telemedicine pilot; see [telemedicine pilot validation](./telemedicine-pilot-validation.md).
+
 ## Overall platform architecture
 
 ```mermaid
@@ -137,11 +142,13 @@ sequenceDiagram
   Guard-->>User: Answer, validated source links and safety boundary
 ```
 
-The current retrieval uses MongoDB text matching and application-side scoring;
-it does not use embeddings, a vector database, or an indexed medical-literature
-corpus. The model output is not treated as trusted until schema and citation
-checks pass. Citation validation establishes that a quote matches supplied
-text, not that an answer is clinically correct.
+The current retrieval reads authorized observations and page chunks from
+MongoDB, then applies application-side lexical matching and ranking. Although
+the schema defines a text index, this request path does not use MongoDB `$text`,
+embeddings, a vector database, or an indexed medical-literature corpus. The
+model output is not treated as trusted until schema and citation checks pass.
+Citation validation establishes that a quote matches supplied text, not that
+an answer is clinically correct.
 
 ## Pulse measurement processing pipeline
 

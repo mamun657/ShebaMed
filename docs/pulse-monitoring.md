@@ -117,13 +117,36 @@ records.
 Pulse history is kept separate from diagnoses and is not sent to the AI record
 assistant. The value is not interpreted as a diagnosis.
 
+## Doctor-Supervised Real-World Pulse Evaluation
+
+The project owner reports that a participating doctor examined ShebaMed Pulse
+camera measurements and compared the estimated BPM with medical
+pulse-measurement equipment. The stated purpose was to assess whether the
+camera-derived estimates were consistent with reference measurements. The
+owner reports satisfactory results.
+
+This is a **project-owner-reported doctor-supervised evaluation**. No paired
+readings, reference-device make/model, observation count, measurement
+conditions, dates, or analysis report are present in the repository.
+Accordingly, numerical accuracy metrics from this evaluation have not been
+independently documented and must not be inferred. The report does not
+establish clinical validation, diagnostic accuracy, or medical-device
+certification.
+
+This account is separate from the reproducible synthetic algorithm benchmark
+below. The synthetic benchmark must not be used as a substitute for the
+doctor-supervised evaluation, nor should the owner-reported evaluation be used
+to relabel synthetic measurements as real-patient results.
+
 ## Validation and limitations
 
 The deterministic benchmark uses generated 30-second RGB traces, not camera
 frames or measured people. Its current run and accepted/rejected scenario
 counts are in [benchmark and validation](./benchmark-and-validation.md).
-There are no paired reference-device observations, physical Android/iPhone
-validation, or clinical accuracy results. The
+Although doctor-supervised comparison is reported above, no paired reference
+dataset or numerical analysis is retained. Device model, capture conditions,
+and a reproducible physical-device accuracy study are not documented. Clinical
+accuracy results are not independently established. The
 [Pulse QA report](../PULSE_QA_REPORT.md) records historical unit, API,
 database-integration, and browser-test evidence; test-environment results do
 not fill the physical-device or clinical-evidence gap.
