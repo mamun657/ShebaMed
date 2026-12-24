@@ -275,6 +275,15 @@ describe("camera PPG signal analysis", () => {
     expect(fingerSample?.exposure).toBe("ok");
     expect(fingerSample?.roi).toMatchObject({ x: 40, y: 30, width: 80, height: 60 });
 
+    const deepRedData = makeFrame(95, 4, 2);
+    const deepRedCtx = {
+      drawImage: () => {},
+      getImageData: () => ({ data: deepRedData }),
+    } as unknown as CanvasRenderingContext2D;
+    const deepRedSample = extractPpgFrame(video, canvas, deepRedCtx, 150);
+    expect(deepRedSample?.coverage).toBe(1);
+    expect(deepRedSample?.exposure).toBe("ok");
+
     const glareData = makeFrame(255, 252, 249);
     const glareCtx = {
       drawImage: () => {},

@@ -820,13 +820,15 @@ export function extractPpgFrame(
     region.saturationFraction > 0.35 ||
     (region.redClippedFraction > 0.5 && green < 20);
 
+  const isDark = luminance < 20 && red < 45;
+
   return {
     timestampMs,
     red,
     green,
     blue,
     coverage: region.coverage,
-    exposure: luminance < 25 ? "dark" : isSaturated ? "saturated" : "ok",
+    exposure: isDark ? "dark" : isSaturated ? "saturated" : "ok",
     saturationFraction: region.saturationFraction,
     redClippedFraction: region.redClippedFraction,
     greenClippedFraction: region.greenClippedFraction,
