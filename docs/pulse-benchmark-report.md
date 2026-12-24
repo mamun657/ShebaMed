@@ -2,10 +2,11 @@
 
 ## Status
 
-The committed JSON result is a historical snapshot generated with an older
-algorithm version. On 24 December 2026 the deterministic benchmark was run
-against `camera-ppg-1.2.0`; its output is stored separately so the historical
-baseline remains unchanged.
+The committed JSON files (`synthetic-baseline.json` for `camera-ppg-1.0.0`
+and `camera-ppg-1.2.0.json` for `camera-ppg-1.2.0`) are preserved as historical
+snapshots. On 25 December 2026 the deterministic benchmark was run against
+`camera-ppg-1.3.0`; its output is stored separately in
+[`scripts/pulse-bench-results/camera-ppg-1.3.0.json`](../scripts/pulse-bench-results/camera-ppg-1.3.0.json).
 
 | Validation layer | Status |
 |---|---|
@@ -20,51 +21,53 @@ baseline remains unchanged.
 Command:
 
 ```powershell
-node --import tsx scripts/pulse-benchmark.ts --out=scripts\pulse-bench-results\camera-ppg-1.2.0.json
+node --import tsx scripts/pulse-benchmark.ts --out=scripts\pulse-bench-results\camera-ppg-1.3.0.json
 ```
 
 The runner creates deterministic 30-second camera-like RGB sample series with
-known pulse rates, sampling-rate changes, timestamp jitter, baseline and
+known pulse rates, sampling-rate changes (including a simulated 12.1 FPS
+Samsung Galaxy M31 AE-warmup/drift trace), timestamp jitter, baseline and
 brightness drift, clipped exposure, variable pulse amplitude, noise, missed
 beats, extra oscillation, irregular intervals, movement, dropped frames, low
 amplitude, and a no-pulse invalid signal. It runs the production signal
 analyzer and writes machine-readable JSON to
-[`scripts/pulse-bench-results/camera-ppg-1.2.0.json`](../scripts/pulse-bench-results/camera-ppg-1.2.0.json).
+[`scripts/pulse-bench-results/camera-ppg-1.3.0.json`](../scripts/pulse-bench-results/camera-ppg-1.3.0.json).
 
-### Results
+### Results (`camera-ppg-1.3.0`)
 
 | Measure | Observed |
 |---|---:|
-| Scenarios with a reference rate | 21 |
-| Accepted reference-rate scenarios | 15 / 21 (71.43%) |
-| Rejected reference-rate scenarios | 6 / 21 (28.57%) |
-| MAE among accepted reference-rate scenarios | 0.47 BPM |
-| Mean error (estimate − known rate) among accepted | +0.33 BPM |
-| RMSE among accepted reference-rate scenarios | 0.68 BPM |
-| Within ±5 BPM among accepted scenarios | 15 / 15 (100%) |
-| Within ±10 BPM among accepted scenarios | 15 / 15 (100%) |
+| Scenarios with a reference rate | 22 |
+| Accepted reference-rate scenarios | 17 / 22 (77.27%) |
+| Rejected reference-rate scenarios | 5 / 22 (22.73%) |
+| MAE among accepted reference-rate scenarios | 0.24 BPM |
+| Mean error (estimate − known rate) among accepted | +0.24 BPM |
+| RMSE among accepted reference-rate scenarios | 0.49 BPM |
+| Within ±5 BPM among accepted scenarios | 17 / 17 (100%) |
+| Within ±10 BPM among accepted scenarios | 17 / 17 (100%) |
 | Invalid no-pulse signals accepted | 0 / 1 (0%) |
 
-### Per-scenario output
+### Per-scenario output (`camera-ppg-1.3.0`)
 
 | Scenario | Expected | Result |
 |---|---:|---:|
 | Clean 45 BPM | 45 | 45 |
 | Clean 60 BPM | 60 | 60 |
-| Clean 75 BPM | 75 | 76 |
-| Clean 90 BPM | 90 | 89 |
+| Clean 75 BPM | 75 | 75 |
+| Clean 90 BPM | 90 | 90 |
 | Clean 120 BPM | 120 | 121 |
 | Clean 150 BPM | 150 | 150 |
 | 8 Hz sampling | 75 | 75 |
+| 12.1 Hz M31 warmup + drift (simulated) | 75 | 75 |
 | 30 Hz sampling | 75 | 75 |
 | Sampling jitter | 75 | 75 |
-| Baseline drift | 75 | 76 |
-| Slow brightness drift | 75 | Rejected |
+| Baseline drift | 75 | 75 |
+| Slow brightness drift | 75 | 75 |
 | Exposure-step clipping | 75 | Rejected |
 | Added Gaussian noise | 75 | 75 |
-| Lower pulse amplitude | 75 | 75 |
-| Higher pulse amplitude | 75 | 76 |
-| Missed beats | 75 | 76 |
+| Lower pulse amplitude | 75 | 76 |
+| Higher pulse amplitude | 75 | 75 |
+| Missed beats | 75 | 75 |
 | Extra oscillation | 75 | 76 |
 | Irregular intervals | 75 | Rejected |
 | Sustained motion burst | 75 | Rejected |
@@ -76,7 +79,7 @@ This table reports outputs, not a clinical or device-level pass/fail. MAE,
 bias, RMSE, and the ±5/±10 results use accepted reference-rate scenarios only;
 rejections are reported separately and are not counted as accurate estimates.
 The rates, exposure changes, noise, movement, and frame drops are generated
-signals, not patient measurements. The slow-brightness-drift, clipping,
+signals, not patient measurements. The exposure-step clipping,
 irregular-interval, motion, dropped-frame, and low-amplitude scenarios were
 rejected rather than yielding BPM values.
 

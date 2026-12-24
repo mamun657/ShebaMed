@@ -15,6 +15,7 @@ type Scenario = {
   baselineDrift?: number;
   amplitude?: number;
   brightnessDrift?: number;
+  warmupSettling?: boolean;
   exposureStepMultiplier?: number;
   irregularIntervals?: number;
   lowAmplitude?: boolean;
@@ -69,7 +70,9 @@ function syntheticSignal(scenario: Scenario): PpgSample[] {
     const exposureMultiplier =
       scenario.exposureStepMultiplier && seconds >= 15
         ? scenario.exposureStepMultiplier
-        : 1;
+        : scenario.warmupSettling && seconds < 2.2
+          ? 1.65
+          : 1;
     const exposure = driftMultiplier * exposureMultiplier;
     const red = (160 + pulse + noise + drift + extra + motion) * exposure;
     const green = (145 + pulse * 0.25 + noise) * exposure;
@@ -79,6 +82,10 @@ function syntheticSignal(scenario: Scenario): PpgSample[] {
     const blueFrame = Math.min(255, blue);
     const luminance =
       redFrame * 0.2126 + greenFrame * 0.7152 + blueFrame * 0.0722;
+    const frameSaturated =
+      (red >= 253 && green >= 235 && blue >= 235) ||
+      (red >= 253 && green >= 253) ||
+      (scenario.exposureStepMultiplier !== undefined && red >= 253);
     samples.push({
       timestampMs,
       red: redFrame,
@@ -88,11 +95,11 @@ function syntheticSignal(scenario: Scenario): PpgSample[] {
       exposure:
         luminance < 25
           ? "dark"
-          : red > 250 || green > 250 || blue > 250
+          : frameSaturated
             ? "saturated"
             : "ok",
-      saturationFraction:
-        red > 250 || green > 250 || blue > 250 ? 1 : 0,
+      saturationFraction: frameSaturated ? 1 : 0,
+      redClippedFraction: red >= 253 ? 1 : 0,
       meanLuminance: luminance,
     });
 
@@ -110,6 +117,7 @@ const scenarios: Scenario[] = [
     bpm,
   })),
   { name: "sample-rate-8hz", bpm: 75, sampleRate: 8 },
+  { name: "sample-rate-12hz-m31-warmup", bpm: 75, sampleRate: 12.1, jitter: true, warmupSettling: true, brightnessDrift: 0.15 },
   { name: "sample-rate-30hz", bpm: 75, sampleRate: 30 },
   { name: "sampling-jitter", bpm: 75, jitter: true },
   { name: "baseline-drift", bpm: 75, baselineDrift: 12 },

@@ -8,6 +8,7 @@ import {
   releaseCameraStream,
   requestRearCamera,
   setCameraTorch,
+  stabilizeCameraControls,
   watchCameraTrack,
   type TorchTrack,
 } from "../components/pulse/camera/camera-controller";
@@ -228,5 +229,48 @@ describe("camera PPG device support", () => {
     removeListeners();
     target.dispatchEvent(new Event("ended"));
     expect(onInterrupted).toHaveBeenCalledTimes(1);
+  });
+
+  it("stabilizes supported exposure, white balance, and focus controls gracefully", async () => {
+    const supportedTrack = {
+      readyState: "live",
+      getCapabilities: () => ({
+        exposureMode: ["continuous", "manual"],
+        whiteBalanceMode: ["continuous", "manual"],
+        focusMode: ["continuous", "manual"],
+      }),
+      getSettings: () => ({
+        exposureMode: "manual",
+        exposureTime: 120,
+        whiteBalanceMode: "manual",
+        focusMode: "manual",
+      }),
+      applyConstraints: vi.fn().mockResolvedValue(undefined),
+    } as unknown as TorchTrack;
+
+    const locked = await stabilizeCameraControls(supportedTrack, true);
+    expect(supportedTrack.applyConstraints).toHaveBeenCalledWith({
+      advanced: [
+        {
+          exposureMode: "manual",
+          exposureTime: 120,
+          whiteBalanceMode: "manual",
+          focusMode: "manual",
+        },
+      ],
+    });
+    expect(locked).toEqual({
+      exposureMode: "manual",
+      whiteBalanceMode: "manual",
+      focusMode: "manual",
+    });
+
+    const unsupportedTrack = {
+      readyState: "live",
+      getCapabilities: () => ({}),
+      getSettings: () => ({}),
+      applyConstraints: vi.fn().mockRejectedValue(new Error("Overconstrained")),
+    } as unknown as TorchTrack;
+    await expect(stabilizeCameraControls(unsupportedTrack, true)).resolves.toEqual({});
   });
 });

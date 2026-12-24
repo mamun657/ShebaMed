@@ -11313,6 +11313,23 @@ th.actions-cell {
   border-radius: 7px;
   background: #f2f5f8;
 }
+.pulse-diagnostics-details {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e5eaf0;
+  border-radius: 9px;
+  background: #fafcff;
+}
+.pulse-diagnostics-details > summary {
+  cursor: pointer;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 700;
+}
+.pulse-diagnostics-details[open] > summary {
+  margin-bottom: 6px;
+}
 .pulse-waveform-panel {
   min-width: 0;
   padding: 12px;

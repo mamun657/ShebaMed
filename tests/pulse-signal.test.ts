@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzePpgSamples,
+  computeFrameDimensions,
   extractPpgFrame,
+  selectPpgRoi,
   type PpgSample,
 } from "../lib/pulse-signal";
 
@@ -247,5 +249,108 @@ describe("camera PPG signal analysis", () => {
     const analysis = analyzePpgSamples(samples);
 
     expect(analysis.diagnostics.brightnessVariation).toBeGreaterThan(0.4);
+  });
+
+  it("counts bright torch-lit fingertip red pixels (250-254) as coverage while rejecting white glare", () => {
+    const makeFrame = (r: number, g: number, b: number) => {
+      const data = new Uint8ClampedArray(160 * 120 * 4);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = 255;
+      }
+      return data;
+    };
+    const video = { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement;
+    const canvas = { width: 0, height: 0 } as HTMLCanvasElement;
+
+    const fingerData = makeFrame(251, 70, 40);
+    const fingerCtx = {
+      drawImage: () => {},
+      getImageData: () => ({ data: fingerData }),
+    } as unknown as CanvasRenderingContext2D;
+    const fingerSample = extractPpgFrame(video, canvas, fingerCtx, 100);
+    expect(fingerSample?.coverage).toBe(1);
+    expect(fingerSample?.exposure).toBe("ok");
+    expect(fingerSample?.roi).toMatchObject({ x: 40, y: 30, width: 80, height: 60 });
+
+    const glareData = makeFrame(255, 252, 249);
+    const glareCtx = {
+      drawImage: () => {},
+      getImageData: () => ({ data: glareData }),
+    } as unknown as CanvasRenderingContext2D;
+    const glareSample = extractPpgFrame(video, canvas, glareCtx, 200);
+    expect(glareSample?.coverage).toBe(0);
+    expect(glareSample?.exposure).toBe("saturated");
+  });
+
+  it("avoids boundary ROI locking at (0, 30) when center coverage is good and supports portrait streams", () => {
+    const data = new Uint8ClampedArray(160 * 120 * 4);
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = 200;
+      data[i + 1] = 70;
+      data[i + 2] = 50;
+      data[i + 3] = 255;
+    }
+    const roi = selectPpgRoi(data, 160, 120);
+    expect(roi).toMatchObject({ x: 40, y: 30, width: 80, height: 60 });
+    expect(computeFrameDimensions(480, 640)).toEqual({
+      frameWidth: 120,
+      frameHeight: 160,
+    });
+  });
+
+  it("does not select noisy Blue over Red with slow AE drift, and switches to Green if Red clips", () => {
+    const driftWithPulse = syntheticPpg(75).map((sample, index, arr) => {
+      const t = sample.timestampMs / 1000;
+      const drift = 1 + 0.25 * Math.sin((2 * Math.PI * t) / 22);
+      const pseudoNoise = Math.sin(index * 1.9) * 0.4;
+      const isWarmup = t < 2.2;
+      return {
+        ...sample,
+        red: isWarmup ? Math.min(255, sample.red * 1.4) : sample.red * drift,
+        green: sample.green * drift,
+        blue: 120 + pseudoNoise,
+        exposure: isWarmup && index < arr.length * 0.08 ? ("saturated" as const) : ("ok" as const),
+        saturationFraction: isWarmup ? 0.6 : 0,
+        meanLuminance: isWarmup ? 235 : 135 * drift,
+      };
+    });
+    const redWin = analyzePpgSamples(driftWithPulse);
+    expect(["red", "green"]).toContain(redWin.channel);
+    expect(redWin.channel).not.toBe("blue");
+    expect(redWin.accepted).toBe(true);
+    expect(Math.abs((redWin.bpm ?? 0) - 75)).toBeLessThanOrEqual(2);
+
+    const clippedRedCleanGreen = syntheticPpg(78).map((sample) => ({
+      ...sample,
+      red: 254,
+      redClippedFraction: 0.9,
+      green: 110 + (sample.red - 160) * 0.6,
+      greenClippedFraction: 0,
+      blue: 80,
+    }));
+    const greenWin = analyzePpgSamples(clippedRedCleanGreen);
+    expect(greenWin.channel).toBe("green");
+    expect(greenWin.accepted).toBe(true);
+    expect(Math.abs((greenWin.bpm ?? 0) - 78)).toBeLessThanOrEqual(2);
+  });
+
+  it("handles 12.1 FPS capture with jitter while rejecting zero-interval and no-pulse traces", () => {
+    const fps12 = analyzePpgSamples(syntheticPpg(72, { sampleRate: 12.1, jitter: true }));
+    expect(fps12.accepted).toBe(true);
+    expect(Math.abs((fps12.bpm ?? 0) - 72)).toBeLessThanOrEqual(2);
+
+    const flatNoise = syntheticPpg(72).map((s, i) => ({
+      ...s,
+      red: 150 + ((i % 3) - 1) * 0.08,
+      green: 120 + ((i % 2) - 0.5) * 0.05,
+      blue: 100 + ((i % 5) - 2) * 0.06,
+    }));
+    const rejected = analyzePpgSamples(flatNoise);
+    expect(rejected.accepted).toBe(false);
+    expect(rejected.bpm).toBeNull();
+    expect(rejected.metrics.validIntervals).toBe(0);
   });
 });

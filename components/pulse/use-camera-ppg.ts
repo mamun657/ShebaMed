@@ -8,6 +8,7 @@ import {
   releaseCameraStream,
   requestRearCamera,
   setCameraTorch,
+  stabilizeCameraControls,
   watchCameraTrack,
   type TorchTrack,
 } from "./camera/camera-controller";
@@ -60,12 +61,14 @@ const emptyAnalysis: PulseAnalysis = {
   },
   diagnostics: {
     sampleCount: 0,
+    warmupTrimmedSeconds: 0,
     maxFrameGapMs: 0,
     darkFraction: 0,
     saturationFraction: 0,
     meanLuminance: 0,
     brightnessVariation: 0,
     droppedFrameFraction: 0,
+    periodicity: 0,
     channelSnr: { red: 0, green: 0, blue: 0 },
     channelSpread: { red: 0, green: 0, blue: 0 },
     roi: null,
@@ -137,10 +140,16 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
   const videoFrameRef = useRef<number | null>(null);
   const samplesRef = useRef<PpgSample[]>([]);
   const roiRef = useRef<PpgRoi | null>(null);
+  const roiStableCountRef = useRef(0);
+  const poorCoverageCountRef = useRef(0);
+  const controlsLockedRef = useRef(false);
+  const postLockBadFramesRef = useRef(0);
   const illuminationModeRef = useRef<PulseIlluminationMode>("torch");
   const startTimeRef = useRef(0);
+  const segmentStartRef = useRef(0);
   const lastFrameRef = useRef(0);
   const lastVideoTimeRef = useRef(-1);
+  const lastPresentedFramesRef = useRef(-1);
   const lastAnalysisRef = useRef(0);
   const startingRef = useRef(false);
   const runningRef = useRef(false);
@@ -166,10 +175,14 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
       document.removeEventListener("visibilitychange", visibilityHandlerRef.current);
     visibilityHandlerRef.current = null;
     if (trackRef.current) {
+      if (controlsLockedRef.current) {
+        void stabilizeCameraControls(trackRef.current, false).catch(() => undefined);
+      }
       void setCameraTorch(trackRef.current, false).catch(() => undefined);
       if (illuminationModeRef.current === "torch")
         setTorchState("not-checked");
     }
+    controlsLockedRef.current = false;
     releaseCameraStream(streamRef.current);
     streamRef.current = null;
     trackRef.current = null;
@@ -243,6 +256,10 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
       setRoi(null);
       setTimestampSource(null);
       roiRef.current = null;
+      roiStableCountRef.current = 0;
+      poorCoverageCountRef.current = 0;
+      controlsLockedRef.current = false;
+      postLockBadFramesRef.current = 0;
       setTorchState(mode === "ambient" ? "unavailable" : "not-checked");
       setPhase("starting");
 
@@ -377,20 +394,36 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
 
         samplesRef.current = [];
         startTimeRef.current = performance.now();
+        segmentStartRef.current = startTimeRef.current;
         lastFrameRef.current = 0;
         lastVideoTimeRef.current = -1;
+        lastPresentedFramesRef.current = -1;
         lastAnalysisRef.current = 0;
+        roiStableCountRef.current = 0;
+        poorCoverageCountRef.current = 0;
+        controlsLockedRef.current = false;
+        postLockBadFramesRef.current = 0;
         runningRef.current = true;
         setPhase("measuring");
 
-        const captureFrame = (now: number, mediaTimeMs: number) => {
+        const captureFrame = (
+          now: number,
+          mediaTimeMs: number,
+          presentedFrames?: number,
+        ) => {
           if (!runningRef.current || !mountedRef.current) return;
           const activeVideo = videoRef.current;
+          const isNewFrame =
+            typeof presentedFrames === "number"
+              ? presentedFrames !== lastPresentedFramesRef.current
+              : activeVideo
+                ? activeVideo.currentTime !== lastVideoTimeRef.current
+                : false;
           if (
             activeVideo &&
             activeVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
-            activeVideo.currentTime !== lastVideoTimeRef.current &&
-            now - lastFrameRef.current >= 60
+            isNewFrame &&
+            now - lastFrameRef.current >= 28
           ) {
             const sample = extractPpgFrame(
               activeVideo,
@@ -400,17 +433,71 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
               roiRef.current ?? undefined,
             );
             if (sample) {
+              const sessionElapsedSec = (now - startTimeRef.current) / 1000;
+              const minCov = illuminationModeRef.current === "ambient" ? 0.75 : 0.65;
+
               if (!roiRef.current) {
-                roiRef.current = sample.roi ?? null;
-                setRoi(roiRef.current);
+                setRoi(sample.roi ?? null);
+                if (sample.coverage >= minCov && sample.exposure === "ok") {
+                  roiStableCountRef.current += 1;
+                } else {
+                  roiStableCountRef.current = 0;
+                }
+                if (
+                  roiStableCountRef.current >= 5 ||
+                  (sessionElapsedSec >= 3.5 && sample.coverage >= 0.5)
+                ) {
+                  roiRef.current = sample.roi ?? null;
+                  poorCoverageCountRef.current = 0;
+                }
+              } else {
+                if (sample.coverage < 0.45) {
+                  poorCoverageCountRef.current += 1;
+                  if (poorCoverageCountRef.current >= 15) {
+                    // Recover safely if the user shifted their fingertip away from the locked ROI.
+                    roiRef.current = null;
+                    roiStableCountRef.current = 0;
+                    poorCoverageCountRef.current = 0;
+                    samplesRef.current = [];
+                    segmentStartRef.current = now;
+                  }
+                } else {
+                  poorCoverageCountRef.current = 0;
+                }
+
+                if (
+                  !controlsLockedRef.current &&
+                  sessionElapsedSec >= 2.5 &&
+                  sample.exposure === "ok" &&
+                  sample.coverage >= minCov
+                ) {
+                  controlsLockedRef.current = true;
+                  postLockBadFramesRef.current = 0;
+                  void stabilizeCameraControls(track, true);
+                } else if (controlsLockedRef.current) {
+                  if (sample.exposure !== "ok") {
+                    postLockBadFramesRef.current += 1;
+                    if (postLockBadFramesRef.current >= 8) {
+                      controlsLockedRef.current = false;
+                      void stabilizeCameraControls(track, false);
+                    }
+                  } else {
+                    postLockBadFramesRef.current = 0;
+                  }
+                }
               }
+
               samplesRef.current.push(sample);
               lastVideoTimeRef.current = activeVideo.currentTime;
+              if (typeof presentedFrames === "number") {
+                lastPresentedFramesRef.current = presentedFrames;
+              }
               lastFrameRef.current = now;
             }
           }
 
           const elapsed = (now - startTimeRef.current) / 1000;
+          const segmentElapsed = (now - segmentStartRef.current) / 1000;
           setElapsedSeconds(Math.min(45, elapsed));
           if (now - lastAnalysisRef.current >= 700 && samplesRef.current.length >= 2) {
             lastAnalysisRef.current = now;
@@ -418,7 +505,7 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
               illuminationMode: illuminationModeRef.current,
             });
             setAnalysis(currentAnalysis);
-            if (elapsed >= 30 && currentAnalysis.accepted) {
+            if (segmentElapsed >= 30 && currentAnalysis.accepted) {
               complete(currentAnalysis);
               return;
             }
@@ -432,7 +519,11 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
           if (typeof activeVideo?.requestVideoFrameCallback === "function") {
             videoFrameRef.current = activeVideo.requestVideoFrameCallback(
               (frameNow, metadata) =>
-                captureFrame(frameNow, metadata.mediaTime * 1000),
+                captureFrame(
+                  frameNow,
+                  metadata.mediaTime * 1000,
+                  metadata.presentedFrames,
+                ),
             );
           } else {
             frameRef.current = requestAnimationFrame((frameNow) =>
@@ -444,7 +535,11 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
           setTimestampSource("video-frame");
           videoFrameRef.current = video.requestVideoFrameCallback(
             (frameNow, metadata) =>
-              captureFrame(frameNow, metadata.mediaTime * 1000),
+              captureFrame(
+                frameNow,
+                metadata.mediaTime * 1000,
+                metadata.presentedFrames,
+              ),
           );
         } else {
           setTimestampSource("animation-frame-fallback");
@@ -479,13 +574,13 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
     const result = analyzePpgSamples(samplesRef.current, {
       illuminationMode: illuminationModeRef.current,
     });
-    const elapsed = (performance.now() - startTimeRef.current) / 1000;
-    if (elapsed >= 30 && result.accepted) {
+    const segmentElapsed = (performance.now() - segmentStartRef.current) / 1000;
+    if (segmentElapsed >= 30 && result.accepted) {
       complete(result);
       return;
     }
     stopAsRejected(
-      elapsed < 30
+      segmentElapsed < 30
         ? "A reliable measurement needs at least 30 seconds. Keep your finger still or cancel and try again."
         : qualityFailureMessage(result, illuminationModeRef.current),
     );

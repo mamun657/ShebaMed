@@ -307,6 +307,102 @@ export async function setCameraTorch(track: TorchTrack, enabled: boolean) {
     : true;
 }
 
+export interface CameraControlStatus {
+  exposureMode?: string;
+  whiteBalanceMode?: string;
+  focusMode?: string;
+}
+
+export async function stabilizeCameraControls(
+  track: TorchTrack,
+  lock: boolean,
+): Promise<CameraControlStatus> {
+  if (track.readyState !== "live" || typeof track.applyConstraints !== "function") {
+    return {};
+  }
+  let capabilities: (MediaTrackCapabilities & {
+    exposureMode?: string[];
+    whiteBalanceMode?: string[];
+    focusMode?: string[];
+  }) | undefined;
+  let settings: (MediaTrackSettings & {
+    exposureMode?: string;
+    exposureTime?: number;
+    whiteBalanceMode?: string;
+    focusMode?: string;
+  }) | undefined;
+  try {
+    capabilities =
+      typeof track.getCapabilities === "function"
+        ? (track.getCapabilities() as MediaTrackCapabilities & {
+            exposureMode?: string[];
+            whiteBalanceMode?: string[];
+            focusMode?: string[];
+          })
+        : undefined;
+    settings =
+      typeof track.getSettings === "function"
+        ? (track.getSettings() as MediaTrackSettings & {
+            exposureMode?: string;
+            exposureTime?: number;
+            whiteBalanceMode?: string;
+            focusMode?: string;
+          })
+        : undefined;
+  } catch {
+    return {};
+  }
+
+  const advancedSet: Record<string, unknown> = {};
+  if (
+    lock &&
+    capabilities?.exposureMode?.includes("manual") &&
+    typeof settings?.exposureTime === "number" &&
+    Number.isFinite(settings.exposureTime) &&
+    settings.exposureTime > 0
+  ) {
+    advancedSet.exposureMode = "manual";
+    advancedSet.exposureTime = settings.exposureTime;
+  } else if (!lock && capabilities?.exposureMode?.includes("continuous")) {
+    advancedSet.exposureMode = "continuous";
+  }
+
+  if (lock && capabilities?.whiteBalanceMode?.includes("manual")) {
+    advancedSet.whiteBalanceMode = "manual";
+  } else if (!lock && capabilities?.whiteBalanceMode?.includes("continuous")) {
+    advancedSet.whiteBalanceMode = "continuous";
+  }
+
+  if (lock && capabilities?.focusMode?.includes("manual")) {
+    advancedSet.focusMode = "manual";
+  } else if (!lock && capabilities?.focusMode?.includes("continuous")) {
+    advancedSet.focusMode = "continuous";
+  }
+
+  if (Object.keys(advancedSet).length === 0) return {};
+
+  try {
+    await track.applyConstraints({
+      advanced: [advancedSet as MediaTrackConstraintSet],
+    });
+    const updated =
+      typeof track.getSettings === "function"
+        ? (track.getSettings() as MediaTrackSettings & {
+            exposureMode?: string;
+            whiteBalanceMode?: string;
+            focusMode?: string;
+          })
+        : undefined;
+    return {
+      exposureMode: updated?.exposureMode,
+      whiteBalanceMode: updated?.whiteBalanceMode,
+      focusMode: updated?.focusMode,
+    };
+  } catch {
+    return {};
+  }
+}
+
 export function releaseCameraStream(stream: MediaStream | null) {
   stream?.getTracks().forEach((track) => track.stop());
 }

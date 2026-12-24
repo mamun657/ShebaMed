@@ -223,15 +223,15 @@ export function PulseMeasurement({
           <div className="pulse-live-details" aria-live="polite">
             <span>
               {fingerDetected
-                ? `Fingertip coverage ${Math.round(analysis.metrics.coverage * 100)}%`
-                : `Coverage ${Math.round(analysis.metrics.coverage * 100)}% · cover lens and torch`}
+                ? `Fingertip placed (${Math.round(analysis.metrics.coverage * 100)}%)`
+                : `Position finger (${Math.round(analysis.metrics.coverage * 100)}%)`}
             </span>
             <span>
               {exposureGood
-                ? `Exposure usable · ${Math.round(analysis.diagnostics.saturationFraction * 100)}% clipped`
+                ? "Exposure stable"
                 : analysis.diagnostics.saturationFraction > 0.3
-                  ? `Exposure clipped · ${Math.round(analysis.diagnostics.saturationFraction * 100)}% pixels`
-                  : `Usable exposure ${Math.round(analysis.metrics.exposureFraction * 100)}%`}
+                  ? "Highlights clipped · ease pressure"
+                  : "Adjusting camera exposure"}
             </span>
             <span>
               {illuminationMode === "ambient"
@@ -239,61 +239,94 @@ export function PulseMeasurement({
                 : "Torch-assisted PPG"}
             </span>
             <span>
-              {analysis.diagnostics.sampleCount} frames · {analysis.metrics.sampleRateHz.toFixed(1)} frames/s
-            </span>
-            <span>Largest frame gap {analysis.diagnostics.maxFrameGapMs.toFixed(0)} ms</span>
-            <span>Selected channel {analysis.channel} · SNR {analysis.metrics.signalToNoiseRatio.toFixed(2)}</span>
-            <span>{analysis.metrics.validIntervals} valid intervals</span>
-            <span>
-              Brightness variation {(analysis.diagnostics.brightnessVariation * 100).toFixed(1)}%
-            </span>
-            <span>
-              {roi
-                ? `Locked ROI ${roi.width}×${roi.height} at ${roi.x},${roi.y}`
-                : "Selecting fingertip region"}
-            </span>
-            <span>
-              Frame timing: {timestampSource === "video-frame"
-                ? "camera presentation timestamps"
-                : timestampSource === "animation-frame-fallback"
-                  ? "browser animation fallback"
-                  : "waiting"}
+              {analysis.signalState === "good-signal"
+                ? "Waveform stable"
+                : analysis.signalState === "signal-stabilizing"
+                  ? "Waveform stabilizing"
+                  : "Checking pulse waveform"}
             </span>
           </div>
-          {analysis.diagnostics.rejectionReasons.length > 0 ? (
-            <p className="pulse-progress-hint" role="status">
-              {analysis.diagnostics.rejectionReasons
-                .map((reason) => {
-                  switch (reason) {
-                    case "collecting-frames":
-                      return "Collecting camera frames";
-                    case "low-frame-rate":
-                      return "Camera frame rate is too low";
-                    case "frame-gaps":
-                      return "Camera frames are delayed";
-                    case "finger-coverage":
-                      return "Cover the camera lens and torch together";
-                    case "poor-lighting":
-                      return "Frames are too dark";
-                    case "camera-overexposure":
-                      return "Camera highlights are clipped";
-                    case "unstable-exposure":
-                      return "Camera exposure is unstable";
-                    case "movement":
-                      return "Movement artifacts detected";
-                    case "low-signal-to-noise":
-                      return "Pulse variation is not above camera noise";
-                    case "low-pulse-amplitude":
-                      return "Pulse variation is too weak";
-                    case "too-few-intervals":
-                      return "More valid pulse intervals are needed";
-                    case "irregular-intervals":
-                      return "Pulse intervals are inconsistent";
-                  }
-                })
-                .join(" · ")}
-            </p>
-          ) : null}
+
+          <details className="pulse-diagnostics-details">
+            <summary>Technical signal diagnostics</summary>
+            <div className="pulse-live-details">
+              <span>
+                {analysis.diagnostics.sampleCount} frames ·{" "}
+                {analysis.metrics.sampleRateHz.toFixed(1)} frames/s
+              </span>
+              <span>
+                Largest frame gap{" "}
+                {analysis.diagnostics.maxFrameGapMs.toFixed(0)} ms
+              </span>
+              <span>
+                Channel {analysis.channel} · SNR{" "}
+                {analysis.metrics.signalToNoiseRatio.toFixed(2)} · Periodicity{" "}
+                {(analysis.diagnostics.periodicity * 100).toFixed(0)}%
+              </span>
+              <span>{analysis.metrics.validIntervals} valid intervals</span>
+              <span>
+                Brightness variation{" "}
+                {(analysis.diagnostics.brightnessVariation * 100).toFixed(1)}%
+              </span>
+              <span>
+                Usable exposure{" "}
+                {Math.round(analysis.metrics.exposureFraction * 100)}%
+              </span>
+              <span>
+                {roi
+                  ? `ROI ${roi.width}×${roi.height} at (${roi.x}, ${roi.y})`
+                  : "Selecting fingertip region"}
+              </span>
+              {analysis.diagnostics.warmupTrimmedSeconds > 0 ? (
+                <span>
+                  Warmup trimmed{" "}
+                  {analysis.diagnostics.warmupTrimmedSeconds.toFixed(1)} s
+                </span>
+              ) : null}
+              <span>
+                Timing:{" "}
+                {timestampSource === "video-frame"
+                  ? "camera presentation timestamps"
+                  : timestampSource === "animation-frame-fallback"
+                    ? "animation-frame fallback"
+                    : "waiting"}
+              </span>
+            </div>
+            {analysis.diagnostics.rejectionReasons.length > 0 ? (
+              <p className="pulse-progress-hint" role="status">
+                {analysis.diagnostics.rejectionReasons
+                  .map((reason) => {
+                    switch (reason) {
+                      case "collecting-frames":
+                        return "Collecting camera frames";
+                      case "low-frame-rate":
+                        return "Camera frame rate is too low";
+                      case "frame-gaps":
+                        return "Camera frames are delayed";
+                      case "finger-coverage":
+                        return "Cover the camera lens and torch together";
+                      case "poor-lighting":
+                        return "Frames are too dark";
+                      case "camera-overexposure":
+                        return "Camera highlights are clipped";
+                      case "unstable-exposure":
+                        return "Camera exposure is unstable";
+                      case "movement":
+                        return "Movement artifacts detected";
+                      case "low-signal-to-noise":
+                        return "Pulse variation is not above camera noise";
+                      case "low-pulse-amplitude":
+                        return "Pulse variation is too weak";
+                      case "too-few-intervals":
+                        return "More valid pulse intervals are needed";
+                      case "irregular-intervals":
+                        return "Pulse intervals are inconsistent";
+                    }
+                  })
+                  .join(" · ")}
+              </p>
+            ) : null}
+          </details>
 
           <div className="pulse-waveform-panel">
             <div className="pulse-waveform-heading">
