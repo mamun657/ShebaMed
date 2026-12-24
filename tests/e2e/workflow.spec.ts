@@ -143,7 +143,10 @@ test("synthetic patient-doctor authorization workflow", async ({
     ).toBe(403);
     const secondCode = (await (await post(patient, "access/code", {})).json())
       .code;
-    await post(doctor, "access/request", { code: secondCode });
+    await post(doctor, "access/request", {
+      code: secondCode,
+      requestedCapabilities: ["READ_RECORDS", "CREATE_OUTPATIENT_ENCOUNTER"],
+    });
     const secondRequest = (
       await (await patient.get("/api/access")).json()
     ).requests.find((r: { status: string }) => r.status === "PENDING");

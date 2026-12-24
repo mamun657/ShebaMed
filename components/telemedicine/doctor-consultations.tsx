@@ -214,6 +214,7 @@ export function DoctorConsultationCall({
           <ConsultationRoom
             appointmentId={appointmentId}
             waitingFor="patient"
+            role="doctor"
             onExit={() => router.push("/doctor/consultations")}
           />
         </div>

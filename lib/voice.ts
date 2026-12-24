@@ -1,17 +1,30 @@
+import { fileTypeFromBuffer } from "file-type";
 import { z } from "zod";
 import { AppError } from "./security";
 
 export const MAX_TRANSCRIPTION_BYTES = 10 * 1024 * 1024;
-export const MAX_TTS_CHARS = 1500;
+export const MAX_TTS_CHARS = 10000;
 const transcriptionSchema = z.object({ text: z.string().max(8000) });
-const supportedAudioTypes = new Map([
-  ["audio/webm", "webm"],
-  ["audio/ogg", "ogg"],
-  ["audio/mp4", "m4a"],
-  ["audio/mpeg", "mp3"],
-  ["audio/wav", "wav"],
-  ["audio/x-wav", "wav"],
-  ["audio/flac", "flac"],
+const supportedAudioTypes = new Map<
+  string,
+  { extension: string; detectedMimes: string[] }
+>([
+  ["audio/webm", { extension: "webm", detectedMimes: ["video/webm"] }],
+  [
+    "audio/ogg",
+    {
+      extension: "ogg",
+      detectedMimes: ["audio/ogg", "audio/ogg; codecs=opus"],
+    },
+  ],
+  [
+    "audio/mp4",
+    { extension: "m4a", detectedMimes: ["audio/mp4", "video/mp4"] },
+  ],
+  ["audio/mpeg", { extension: "mp3", detectedMimes: ["audio/mpeg"] }],
+  ["audio/wav", { extension: "wav", detectedMimes: ["audio/wav"] }],
+  ["audio/x-wav", { extension: "wav", detectedMimes: ["audio/wav"] }],
+  ["audio/flac", { extension: "flac", detectedMimes: ["audio/flac"] }],
 ]);
 
 const silenceArtifacts = /^(?:\[?\s*(?:blank_audio|silence|no speech|inaudible)\s*\]?|[.\s,!?-]+)$/iu;
@@ -23,12 +36,11 @@ export function isGroqTranscriptionEnabled() {
 }
 
 export function isGroqTtsEnabled() {
-  return (
-    (process.env.GROQ_TTS_ENABLED === "true" && !!process.env.GROQ_API_KEY) ||
-    (process.env.AZURE_SPEECH_ENABLED === "true" &&
-      !!process.env.AZURE_SPEECH_KEY &&
-      !!process.env.AZURE_SPEECH_REGION)
-  );
+  return process.env.GROQ_TTS_ENABLED === "true" && !!process.env.GROQ_API_KEY;
+}
+
+export function isExternalTtsEnabled() {
+  return isGroqTtsEnabled() || isAzureTtsEnabled();
 }
 
 export function isAzureTtsEnabled() {
@@ -53,16 +65,21 @@ export async function transcribeAudio(
     throw new AppError(413, "Recording must be between 1 byte and 10 MB.");
 
   const normalizedType = mimeType.split(";", 1)[0].trim().toLowerCase();
-  const extension = supportedAudioTypes.get(normalizedType);
-  if (!extension) throw new AppError(415, "This recording format is not supported.");
+  const audioType = supportedAudioTypes.get(normalizedType);
+  if (!audioType) throw new AppError(415, "This recording format is not supported.");
+  const detectedType = await fileTypeFromBuffer(new Uint8Array(audio));
+  if (!detectedType || !audioType.detectedMimes.includes(detectedType.mime))
+    throw new AppError(415, "Recording contents do not match the declared audio format.");
 
   const preferredLanguage = options?.language ?? "Auto";
-  const model =
-    process.env.GROQ_STT_MODEL ||
-    (preferredLanguage === "English" ? "whisper-large-v3-turbo" : "whisper-large-v3");
+  const model = process.env.GROQ_STT_MODEL?.trim() || "whisper-large-v3";
 
   const form = new FormData();
-  form.append("file", new Blob([audio], { type: normalizedType }), `recording.${extension}`);
+  form.append(
+    "file",
+    new Blob([audio], { type: normalizedType }),
+    `recording.${audioType.extension}`,
+  );
   form.append("model", model);
   form.append("response_format", "json");
   form.append("temperature", "0");
@@ -70,7 +87,7 @@ export async function transcribeAudio(
   else if (preferredLanguage === "Bangla") form.append("language", "bn");
   form.append(
     "prompt",
-    "Preserve the patient's language and meaning exactly. This may be conversational Bangla, Banglish, or English. Preserve Bengali Unicode script and standard Bangla spellings, including মাথা ব্যথা, মাথা ঘোরা, বুক ব্যথা, শ্বাসকষ্ট, রক্তচাপ, ডায়াবেটিস, জ্বর, বমি, ওষুধ, হচ্ছে, ঘুরছে. Preserve English medical terms such as HbA1c, CBC, MRI, ECG, BP, diabetes, hypertension, fever, nausea, and chest pain. Do not translate, summarize, infer symptoms, correct ambiguous words by guessing, or add facts.",
+    "Transcribe this healthcare conversation verbatim in its spoken language. For Bangla, use Bengali script; preserve spoken English medical terms in Latin script and natural Bangla-English code-switching. Common terms include HbA1c, CBC, MRI, ECG, BP, diabetes, and hypertension, but include them only when clearly spoken. Do not translate, summarize, infer, complete unclear speech, or add words.",
   );
 
   let response: Response;

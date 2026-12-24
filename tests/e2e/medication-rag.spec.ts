@@ -46,7 +46,7 @@ test("uploaded medicine correction becomes searchable with its original document
   await expect(names.first()).toHaveValue("Aceta Extend");
 
   await page.goto("/patient/ai-assistant");
-  await page.getByRole("textbox", { name: "Ask a question about your medical history" }).fill("Does this patient use Aceta Extend?");
+  await page.getByRole("textbox", { name: "Ask a health or medical-record question" }).fill("Does this patient use Aceta Extend?");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText(/Patient-confirmed, not clinician-verified/i)).toBeVisible();
   const source = page.locator(".citation").filter({ hasText: filename });
@@ -62,7 +62,7 @@ test("uploaded medicine correction becomes searchable with its original document
   expect(originalHref).toBeTruthy();
   expect((await page.request.get(originalHref!)).status()).toBe(200);
 
-  await page.getByRole("textbox", { name: "Ask a question about your medical history" }).fill("Does this patient have Aceta Extend?");
+  await page.getByRole("textbox", { name: "Ask a health or medical-record question" }).fill("Does this patient have Aceta Extend?");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText(/The patient's confirmed record lists Aceta Extend/)).toBeVisible();
   await expect(page.locator(".chat-message.assistant").last()).not.toContainText(/Napa|Paracetamol/i);
@@ -78,7 +78,7 @@ test("uploaded medicine correction becomes searchable with its original document
   await expect(medicine).toHaveValue("Aceta Extend Revised");
 
   await page.goto("/patient/ai-assistant");
-  const question = page.getByRole("textbox", { name: "Ask a question about your medical history" });
+  const question = page.getByRole("textbox", { name: "Ask a health or medical-record question" });
   await question.fill("Does this patient use Aceta Extend Revised?");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText(/The patient's confirmed record lists Aceta Extend Revised/)).toBeVisible();

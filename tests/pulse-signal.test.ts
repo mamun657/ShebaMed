@@ -125,13 +125,21 @@ describe("camera PPG signal analysis", () => {
     expect(analysis.quality).toBe("POOR");
   });
 
-  it("measures a center-region camera frame using actual image pixels", () => {
-    const pixelData = new Uint8ClampedArray(80 * 60 * 4);
+  it("selects and locks the best covered fingertip region in an actual camera frame", () => {
+    const pixelData = new Uint8ClampedArray(160 * 120 * 4);
     for (let index = 0; index < pixelData.length; index += 4) {
-      pixelData[index] = 170;
-      pixelData[index + 1] = 70;
-      pixelData[index + 2] = 55;
+      pixelData[index] = 35;
+      pixelData[index + 1] = 55;
+      pixelData[index + 2] = 95;
       pixelData[index + 3] = 255;
+    }
+    for (let y = 30; y < 90; y += 1) {
+      for (let x = 80; x < 160; x += 1) {
+        const index = (y * 160 + x) * 4;
+        pixelData[index] = 170;
+        pixelData[index + 1] = 70;
+        pixelData[index + 2] = 55;
+      }
     }
     const video = { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement;
     const canvas = {
@@ -151,6 +159,7 @@ describe("camera PPG signal analysis", () => {
       blue: 55,
       coverage: 1,
       exposure: "ok",
+      roi: { x: 80, y: 30, width: 80, height: 60 },
     });
   });
 
@@ -166,7 +175,7 @@ describe("camera PPG signal analysis", () => {
     ).toBe("poor-lighting");
     expect(
       analyzePpgSamples(syntheticPpg(75).map((s) => ({ ...s, exposure: "saturated" as const }))).signalState,
-    ).toBe("adjust-pressure");
+    ).toBe("camera-overexposed");
     expect(
       analyzePpgSamples(syntheticPpg(75, { motionBurst: true })).signalState,
     ).toBe("excessive-movement");
@@ -210,5 +219,33 @@ describe("camera PPG signal analysis", () => {
     });
     expect(weakAnalysis.accepted).toBe(false);
     expect(weakAnalysis.bpm).toBeNull();
+  });
+
+  it("reports clipping separately from fingertip pressure and never accepts clipped frames", () => {
+    const samples = syntheticPpg(75).map((sample) => ({
+      ...sample,
+      exposure: "saturated" as const,
+      saturationFraction: 0.8,
+      darkFraction: 0,
+    }));
+    const analysis = analyzePpgSamples(samples);
+
+    expect(analysis.accepted).toBe(false);
+    expect(analysis.bpm).toBeNull();
+    expect(analysis.signalState).toBe("camera-overexposed");
+    expect(analysis.diagnostics.saturationFraction).toBeCloseTo(0.8, 6);
+    expect(analysis.diagnostics.rejectionReasons).toContain(
+      "camera-overexposure",
+    );
+  });
+
+  it("surfaces global brightness changes as exposure diagnostics", () => {
+    const samples = syntheticPpg(75).map((sample, index) => ({
+      ...sample,
+      meanLuminance: index < 225 ? 45 : 165,
+    }));
+    const analysis = analyzePpgSamples(samples);
+
+    expect(analysis.diagnostics.brightnessVariation).toBeGreaterThan(0.4);
   });
 });

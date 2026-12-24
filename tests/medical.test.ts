@@ -29,6 +29,19 @@ describe("Answer intent routing", () => {
     expect(classifyIntent("Do I have diabetes?")).toBe("UNSAFE");
     expect(classifyIntent("What medication should I take?")).toBe("UNSAFE");
     expect(classifyIntent("should I stop taking my medicine")).toBe("UNSAFE");
+    expect(classifyIntent("জ্বর হলে কোন ওষুধ খাব?")).toBe("UNSAFE");
+    expect(classifyIntent("Jor hole kon oshudh khabo?")).toBe("UNSAFE");
+  });
+  it("routes general health education without treating disease names as unsafe intent", () => {
+    expect(classifyIntent("What fruits are good for me to eat?")).toBe(
+      "HEALTH_INFO",
+    );
+    expect(classifyIntent("What does HbA1c mean?")).toBe("HEALTH_INFO");
+    expect(classifyIntent("How can I sleep better?")).toBe("HEALTH_INFO");
+    expect(classifyIntent("কি ফল খাব?")).toBe("HEALTH_INFO");
+    expect(classifyIntent("What fruits should I eat with diabetes?")).toBe(
+      "HEALTH_INFO",
+    );
   });
   it("routes history questions to retrieval", () => {
     expect(classifyIntent("Have I done an HbA1c test before?")).toBe(
@@ -43,6 +56,14 @@ describe("Answer intent routing", () => {
     expect(classifyIntent("Show me the original report.")).toBe("HISTORY");
     expect(
       classifyIntent("Has this patient previously been prescribed this medicine?"),
+    ).toBe("HISTORY");
+    expect(classifyIntent("Which medicines did my doctor prescribe?")).toBe(
+      "HISTORY",
+    );
+    expect(
+      classifyIntent(
+        "How many times should I take Paracetamol according to my prescription?",
+      ),
     ).toBe("HISTORY");
     expect(
       classifyIntent(

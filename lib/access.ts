@@ -10,6 +10,20 @@ import {
   capabilities,
 } from "./security";
 import { isVerifiedDoctor } from "./doctor-verification";
+export const doctorRequestedCapabilities = [
+  "READ_RECORDS",
+  "QUERY_MEDICAL_HISTORY",
+  "ADD_CLINICAL_DOCUMENT",
+  "CREATE_OUTPATIENT_ENCOUNTER",
+] as const;
+export const doctorRequestedCapabilitiesSchema = z
+  .array(z.enum(doctorRequestedCapabilities))
+  .min(1)
+  .max(doctorRequestedCapabilities.length);
+const defaultDoctorCapabilities = [
+  "READ_RECORDS",
+  "QUERY_MEDICAL_HISTORY",
+] as const;
 export async function createSharingCode(user: Document) {
   if (user.role !== "PATIENT")
     throw new AppError(403, "Patient account required");
@@ -26,12 +40,20 @@ export async function createSharingCode(user: Document) {
     });
   return { code, expiresInMinutes: 10 };
 }
-export async function requestAccess(user: Document, code: string) {
+export async function requestAccess(
+  user: Document,
+  code: string,
+  requestedCapabilitiesInput?: unknown,
+) {
   if (user.role !== "DOCTOR" || user.professionalStatus !== "APPROVED")
     throw new AppError(
       403,
       "Admin review is required before requesting access",
     );
+  const requestedCapabilities =
+    requestedCapabilitiesInput === undefined
+      ? defaultDoctorCapabilities
+      : doctorRequestedCapabilitiesSchema.parse(requestedCapabilitiesInput);
   const d = await db(),
     session = connection().startSession(),
     doctorProfile = await d
@@ -68,6 +90,9 @@ export async function requestAccess(user: Document, code: string) {
             doctorId: String(user._id),
             doctorName: user.name,
             doctorShebamedId: user.shebamedId,
+            doctorBmdcNumber: doctorProfile?.registrationNumber,
+            doctorVerificationStatus: doctorProfile?.bmdcVerification?.status,
+            requestedCapabilities,
             status: "PENDING",
             createdAt: new Date(),
           },
@@ -202,6 +227,15 @@ export async function decideAccess(user: Document, input: unknown) {
           ];
       if (body.capabilities.some((capability) => !allowed.includes(capability)))
         throw new AppError(400, "Permission is not available for this provider role");
+      if (
+        body.decision === "APPROVE" &&
+        !pharmacyRequest &&
+        Array.isArray(request.requestedCapabilities) &&
+        body.capabilities.some(
+          (capability) => !request.requestedCapabilities.includes(capability),
+        )
+      )
+        throw new AppError(400, "A grant cannot include unrequested capabilities");
       if (body.decision === "APPROVE") {
         const grant = {
           patientId,

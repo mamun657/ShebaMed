@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
 import { ObjectId, type Db, type Document } from "mongodb";
-import { assertSchemaReady, ConfigurationError, connection, db, setup } from "../lib/db";
+import { assertSchemaReady, ConfigurationError, db, setup } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { handleMedAdhere } from "../lib/medadhere-api";
 import { endpointHash, ensureDoseEvents, getSchedule, recordDose, snoozeDose } from "../lib/medadhere-service";
 import { dispatchDueReminders, sendTestNotification, type PushDeliveryOptions } from "../lib/medadhere-reminders";
@@ -77,21 +81,16 @@ describe.skipIf(!enabled)("MedAdhere on a real MongoDB replica set", () => {
   };
 
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME = "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
     delete process.env.WEB_PUSH_VAPID_PUBLIC_KEY;
     delete process.env.WEB_PUSH_VAPID_PRIVATE_KEY;
     delete process.env.WEB_PUSH_SUBJECT;
-    await setup();
     d = await db();
     await d.collection("users").insertMany([patient, other, doctor].map((user, index) => ({ ...user, phoneE164: "+88017000000" + index, shebamedId: "SM-MEDTEST-" + index })));
   });
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
 
   it("reports missing deployment schema without creating it in a request", async () => {

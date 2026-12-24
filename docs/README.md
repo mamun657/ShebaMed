@@ -27,6 +27,10 @@ real-world demonstrations in distinct categories.
 - [Pulse monitoring](./pulse-monitoring.md) — camera PPG capture, signal
   processing, rejection criteria, doctor-supervised owner-reported evaluation,
   and synthetic benchmark boundaries.
+- [Pulse benchmark report](./pulse-benchmark-report.md),
+  [implementation progress](./pulse-implementation-progress.md), and
+  [QA report](./pulse-qa-report.md) — benchmark output, implementation notes,
+  and verification evidence.
 - [Document processing](./document-processing.md) — uploads, OCR, extraction,
   review states, and worker behavior.
 - [MedAdhere](./medadhere.md) — schedules, dose history, reminders, and offline

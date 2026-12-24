@@ -13,8 +13,10 @@ import {
   PhoneOff,
   Play,
   RotateCcw,
+  Send,
   ShieldCheck,
   Square,
+  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import type { ChatSource } from "./ai-assistant";
@@ -26,6 +28,7 @@ export type VoiceSessionPhase =
   | "listening"
   | "hearing"
   | "transcribing"
+  | "review"
   | "thinking"
   | "speaking"
   | "paused"
@@ -63,6 +66,7 @@ export function VoiceConversationPanel({
   liveTranscript,
   errorMessage,
   speechNotice,
+  transcriptDraft,
   messages,
   canRetryTurn,
   onGrantConsentAndStart,
@@ -76,6 +80,9 @@ export function VoiceConversationPanel({
   onEndConversation,
   onRetryTurn,
   onLanguageChange,
+  onTranscriptDraftChange,
+  onSubmitTranscript,
+  onDiscardTranscript,
 }: {
   phase: VoiceSessionPhase;
   durationSeconds: number;
@@ -91,6 +98,7 @@ export function VoiceConversationPanel({
   liveTranscript: string;
   errorMessage: string;
   speechNotice: string;
+  transcriptDraft: string;
   messages: VoiceMessagePreview[];
   canRetryTurn: boolean;
   onGrantConsentAndStart: () => void;
@@ -104,6 +112,9 @@ export function VoiceConversationPanel({
   onEndConversation: () => void;
   onRetryTurn: () => void;
   onLanguageChange: (language: "Auto" | "English" | "Bangla") => void;
+  onTranscriptDraftChange: (text: string) => void;
+  onSubmitTranscript: () => void;
+  onDiscardTranscript: () => void;
 }) {
   const transcriptScrollRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
@@ -160,6 +171,12 @@ export function VoiceConversationPanel({
           badge: "Transcribing speech…",
           hint: "Converting your voice securely into text.",
           tone: "busy",
+        };
+      case "review":
+        return {
+          badge: "Review your transcription",
+          hint: "Edit the recognized text before sending it to the assistant.",
+          tone: "neutral",
         };
       case "thinking":
         return {
@@ -349,6 +366,33 @@ export function VoiceConversationPanel({
           Voice transcription is disabled on this server until an operator
           completes the privacy review (`GROQ_STT_ENABLED=true`). You can still
           listen to responses or switch to text chat to type.
+        </div>
+      )}
+
+      {phase === "review" && (
+        <div className="ai-voice-transcript-review">
+          <label htmlFor="voice-transcript-draft">
+            Recognized text — review and edit before sending
+          </label>
+          <textarea
+            id="voice-transcript-draft"
+            value={transcriptDraft}
+            onChange={(event) => onTranscriptDraftChange(event.target.value)}
+            rows={3}
+            aria-label="Review and edit recognized speech"
+          />
+          <div className="ai-voice-error-actions">
+            <Button type="button" onClick={onSubmitTranscript}>
+              <Send size={14} /> Send to assistant
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onDiscardTranscript}
+            >
+              <X size={14} /> Discard
+            </Button>
+          </div>
         </div>
       )}
 

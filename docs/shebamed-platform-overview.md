@@ -131,7 +131,7 @@ pulse-measurement equipment with satisfactory results; this has no independent
 numeric documentation and is not clinical validation. Details and current
 metrics are in
 [benchmark and validation](./benchmark-and-validation.md) and the root
-[Pulse benchmark report](../PULSE_BENCHMARK_REPORT.md). The full signal path
+[Pulse benchmark report](./pulse-benchmark-report.md). The full signal path
 and acceptance thresholds are in [Pulse monitoring](./pulse-monitoring.md).
 
 ### 5. MedAdhere medication management

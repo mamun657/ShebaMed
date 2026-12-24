@@ -8,6 +8,7 @@ import {
   requirePulsePatient,
   type PulseMeasurementDocument,
 } from "../lib/pulse-measurements";
+import { PULSE_ALGORITHM_VERSION } from "../lib/pulse-signal";
 
 const validInput = {
   submissionKey: "0caab36a-2064-4c45-87bb-1f5769fb3d39",
@@ -24,7 +25,7 @@ const validInput = {
     intervalVariation: 0.04,
     validIntervals: 6,
   },
-  algorithmVersion: "camera-ppg-1.1.0",
+  algorithmVersion: PULSE_ALGORITHM_VERSION,
   measurementMethod: "CAMERA_PPG",
 } as const;
 
@@ -156,7 +157,7 @@ describe("camera pulse measurement validation and persistence", () => {
         durationSeconds: 30,
         signalQuality: "GOOD",
         qualityMetrics: validInput.qualityMetrics,
-        algorithmVersion: "camera-ppg-1.1.0",
+        algorithmVersion: PULSE_ALGORITHM_VERSION,
         measurementMethod: "CAMERA_PPG",
       }],
     });

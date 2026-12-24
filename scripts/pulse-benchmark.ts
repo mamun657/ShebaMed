@@ -13,6 +13,10 @@ type Scenario = {
   jitter?: boolean;
   noise?: number;
   baselineDrift?: number;
+  amplitude?: number;
+  brightnessDrift?: number;
+  exposureStepMultiplier?: number;
+  irregularIntervals?: number;
   lowAmplitude?: boolean;
   missedBeat?: boolean;
   extraOscillation?: boolean;
@@ -37,11 +41,15 @@ function syntheticSignal(scenario: Scenario): PpgSample[] {
     const seconds = timestampMs / 1000;
     const noise = (random() - 0.5) * (scenario.noise ?? 0.25);
     const drift = Math.sin((2 * Math.PI * seconds) / 75) * (scenario.baselineDrift ?? 1.5);
+    const phaseSeconds =
+      seconds +
+      (scenario.irregularIntervals ?? 0) *
+        Math.sin((2 * Math.PI * seconds) / 7);
     const phase = scenario.bpm
-      ? (2 * Math.PI * scenario.bpm * seconds) / 60
+      ? (2 * Math.PI * scenario.bpm * phaseSeconds) / 60
       : 0;
     const beat = scenario.bpm ? Math.floor(seconds / (60 / scenario.bpm)) : 0;
-    const amplitude = scenario.lowAmplitude ? 0.12 : 3.2;
+    const amplitude = scenario.lowAmplitude ? 0.12 : scenario.amplitude ?? 3.2;
     const missedBeat = scenario.missedBeat && beat % 5 === 3;
     const pulse = scenario.bpm
       ? (missedBeat ? amplitude * 0.08 : amplitude) *
@@ -54,13 +62,38 @@ function syntheticSignal(scenario: Scenario): PpgSample[] {
       scenario.motionBurst && seconds >= 11 && seconds <= 17
         ? 28 * Math.sin((2 * Math.PI * seconds) / 0.7)
         : 0;
+    const driftMultiplier =
+      1 +
+      (scenario.brightnessDrift ?? 0) *
+        Math.sin((2 * Math.PI * seconds) / 20);
+    const exposureMultiplier =
+      scenario.exposureStepMultiplier && seconds >= 15
+        ? scenario.exposureStepMultiplier
+        : 1;
+    const exposure = driftMultiplier * exposureMultiplier;
+    const red = (160 + pulse + noise + drift + extra + motion) * exposure;
+    const green = (145 + pulse * 0.25 + noise) * exposure;
+    const blue = (130 + pulse * 0.1 - noise) * exposure;
+    const redFrame = Math.min(255, red);
+    const greenFrame = Math.min(255, green);
+    const blueFrame = Math.min(255, blue);
+    const luminance =
+      redFrame * 0.2126 + greenFrame * 0.7152 + blueFrame * 0.0722;
     samples.push({
       timestampMs,
-      red: 160 + pulse + noise + drift + extra + motion,
-      green: 145 + pulse * 0.25 + noise,
-      blue: 130 + pulse * 0.1 - noise,
+      red: redFrame,
+      green: greenFrame,
+      blue: blueFrame,
       coverage: 0.95,
-      exposure: "ok",
+      exposure:
+        luminance < 25
+          ? "dark"
+          : red > 250 || green > 250 || blue > 250
+            ? "saturated"
+            : "ok",
+      saturationFraction:
+        red > 250 || green > 250 || blue > 250 ? 1 : 0,
+      meanLuminance: luminance,
     });
 
     let intervalMs = 1000 / sampleRate;
@@ -80,9 +113,14 @@ const scenarios: Scenario[] = [
   { name: "sample-rate-30hz", bpm: 75, sampleRate: 30 },
   { name: "sampling-jitter", bpm: 75, jitter: true },
   { name: "baseline-drift", bpm: 75, baselineDrift: 12 },
+  { name: "slow-brightness-drift", bpm: 75, brightnessDrift: 0.35 },
+  { name: "exposure-step-clipping", bpm: 75, exposureStepMultiplier: 1.8 },
   { name: "gaussian-noise", bpm: 75, noise: 3 },
+  { name: "lower-pulse-amplitude", bpm: 75, amplitude: 1.2 },
+  { name: "higher-pulse-amplitude", bpm: 75, amplitude: 5.5 },
   { name: "missed-beats", bpm: 75, missedBeat: true },
   { name: "extra-oscillation", bpm: 75, extraOscillation: true },
+  { name: "irregular-intervals", bpm: 75, irregularIntervals: 0.35 },
   { name: "motion-burst", bpm: 75, motionBurst: true },
   { name: "dropped-frames", bpm: 75, droppedFrames: true },
   { name: "low-amplitude-invalid", bpm: 75, lowAmplitude: true },
@@ -122,6 +160,8 @@ const report = {
   summary: {
     validScenarioCount: valid.length,
     acceptedValidCount: accepted.length,
+    acceptedMeasurementRate:
+      valid.length === 0 ? null : accepted.length / valid.length,
     rejectedValidCount: valid.length - accepted.length,
     rejectedMeasurementRate:
       valid.length === 0 ? null : (valid.length - accepted.length) / valid.length,
@@ -142,6 +182,7 @@ const report = {
       accepted.length === 0
         ? null
         : absoluteErrors.filter((error) => error <= 10).length / accepted.length,
+    accuracyDenominator: "accepted valid-rate synthetic scenarios only",
   },
   results,
 };

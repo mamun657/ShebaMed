@@ -1,8 +1,15 @@
-export const PULSE_ALGORITHM_VERSION = "camera-ppg-1.1.0";
+export const PULSE_ALGORITHM_VERSION = "camera-ppg-1.2.0";
 
 export type PpgExposure = "ok" | "dark" | "saturated";
 export type PpgChannel = "red" | "green" | "blue";
 export type PulseIlluminationMode = "torch" | "ambient";
+
+export interface PpgRoi {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface PpgSample {
   timestampMs: number;
@@ -11,6 +18,10 @@ export interface PpgSample {
   blue: number;
   coverage: number;
   exposure: PpgExposure;
+  saturationFraction?: number;
+  darkFraction?: number;
+  meanLuminance?: number;
+  roi?: PpgRoi;
 }
 
 export interface PulseQualityMetrics {
@@ -27,11 +38,40 @@ export type PulseSignalState =
   | "position-finger"
   | "insufficient-coverage"
   | "poor-lighting"
-  | "adjust-pressure"
+  | "camera-overexposed"
+  | "camera-exposure-changing"
   | "excessive-movement"
   | "collecting-signal"
   | "signal-stabilizing"
   | "good-signal";
+
+export type PulseRejectionReason =
+  | "collecting-frames"
+  | "low-frame-rate"
+  | "frame-gaps"
+  | "finger-coverage"
+  | "poor-lighting"
+  | "camera-overexposure"
+  | "unstable-exposure"
+  | "movement"
+  | "low-signal-to-noise"
+  | "low-pulse-amplitude"
+  | "too-few-intervals"
+  | "irregular-intervals";
+
+export interface PulseSignalDiagnostics {
+  sampleCount: number;
+  maxFrameGapMs: number;
+  darkFraction: number;
+  saturationFraction: number;
+  meanLuminance: number;
+  brightnessVariation: number;
+  droppedFrameFraction: number;
+  channelSnr: Record<PpgChannel, number>;
+  channelSpread: Record<PpgChannel, number>;
+  roi: PpgRoi | null;
+  rejectionReasons: PulseRejectionReason[];
+}
 
 export interface PulseAnalysis {
   bpm: number | null;
@@ -40,6 +80,7 @@ export interface PulseAnalysis {
   quality: "GOOD" | "FAIR" | "POOR";
   signalState: PulseSignalState;
   metrics: PulseQualityMetrics;
+  diagnostics: PulseSignalDiagnostics;
   elapsedSeconds: number;
   accepted: boolean;
 }
@@ -183,6 +224,78 @@ function measureNoise(normalized: number[], filtered: number[]) {
   return noise > 0 ? signal / noise : signal > 0 ? 20 : 0;
 }
 
+const FRAME_WIDTH = 160;
+const FRAME_HEIGHT = 120;
+const ROI_WIDTH = 80;
+const ROI_HEIGHT = 60;
+const CENTER_ROI: PpgRoi = {
+  x: (FRAME_WIDTH - ROI_WIDTH) / 2,
+  y: (FRAME_HEIGHT - ROI_HEIGHT) / 2,
+  width: ROI_WIDTH,
+  height: ROI_HEIGHT,
+};
+
+function measureRegion(data: Uint8ClampedArray, roi: PpgRoi) {
+  let redTotal = 0;
+  let greenTotal = 0;
+  let blueTotal = 0;
+  let warmPixels = 0;
+  let saturatedPixels = 0;
+  let darkPixels = 0;
+  let count = 0;
+
+  for (let y = roi.y; y < roi.y + roi.height; y += 2) {
+    for (let x = roi.x; x < roi.x + roi.width; x += 2) {
+      const index = (y * FRAME_WIDTH + x) * 4;
+      const red = data[index];
+      const green = data[index + 1];
+      const blue = data[index + 2];
+      const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
+      redTotal += red;
+      greenTotal += green;
+      blueTotal += blue;
+      if (red > green * 1.08 && red > blue * 1.08 && red > 35 && red < 250)
+        warmPixels += 1;
+      if (red > 250 || green > 250 || blue > 250) saturatedPixels += 1;
+      if (luminance < 25) darkPixels += 1;
+      count += 1;
+    }
+  }
+
+  return {
+    red: redTotal / count,
+    green: greenTotal / count,
+    blue: blueTotal / count,
+    coverage: warmPixels / count,
+    saturationFraction: saturatedPixels / count,
+    darkFraction: darkPixels / count,
+  };
+}
+
+export function selectPpgRoi(data: Uint8ClampedArray): PpgRoi {
+  const candidates: PpgRoi[] = [];
+  for (const y of [CENTER_ROI.y, 0, FRAME_HEIGHT - ROI_HEIGHT]) {
+    for (const x of [CENTER_ROI.x, 0, FRAME_WIDTH - ROI_WIDTH]) {
+      const candidate = { x, y, width: ROI_WIDTH, height: ROI_HEIGHT };
+      if (!candidates.some((roi) => roi.x === x && roi.y === y))
+        candidates.push(candidate);
+    }
+  }
+
+  let selected = CENTER_ROI;
+  let bestScore = -Infinity;
+  for (const candidate of candidates) {
+    const region = measureRegion(data, candidate);
+    const score = region.coverage - region.saturationFraction * 0.8;
+    if (score > bestScore) {
+      bestScore = score;
+      selected = candidate;
+    }
+  }
+
+  return bestScore > 0 ? selected : CENTER_ROI;
+}
+
 export function analyzePpgSamples(
   samples: PpgSample[],
   options: { illuminationMode?: PulseIlluminationMode } = {},
@@ -222,6 +335,26 @@ export function analyzePpgSamples(
   const exposureFraction = samples.length
     ? samples.filter((sample) => sample.exposure === "ok").length / samples.length
     : 0;
+  const saturationFraction = average(
+    samples.map(
+      (sample) =>
+        sample.saturationFraction ??
+        (sample.exposure === "saturated" ? 1 : 0),
+    ),
+  );
+  const darkFraction = average(
+    samples.map(
+      (sample) => sample.darkFraction ?? (sample.exposure === "dark" ? 1 : 0),
+    ),
+  );
+  const luminanceValues = samples.map(
+    (sample) =>
+      sample.meanLuminance ??
+      sample.red * 0.2126 + sample.green * 0.7152 + sample.blue * 0.0722,
+  );
+  const meanLuminance = average(luminanceValues);
+  const brightnessVariation =
+    meanLuminance > 0 ? standardDeviation(luminanceValues) / meanLuminance : 0;
   const deltas = samples
     .slice(1)
     .map((sample, index) =>
@@ -248,11 +381,36 @@ export function analyzePpgSamples(
 
   const channels = (["red", "green", "blue"] as const).map((channel) => {
     const signal = channelSignal(samples, channel);
-    return { channel, ...signal, signalToNoiseRatio: measureNoise(signal.normalized, signal.filtered) };
+    const filteredValues = signal.filtered.slice(
+      Math.floor(signal.filtered.length * 0.08),
+    );
+    const spread = filteredValues.length
+      ? Math.max(...filteredValues) - Math.min(...filteredValues)
+      : 0;
+    return {
+      channel,
+      ...signal,
+      spread,
+      signalToNoiseRatio: measureNoise(signal.normalized, signal.filtered),
+    };
   });
   const selected = channels.reduce((best, candidate) =>
     candidate.signalToNoiseRatio > best.signalToNoiseRatio ? candidate : best,
   );
+  const channelSnr: Record<PpgChannel, number> = {
+    red: 0,
+    green: 0,
+    blue: 0,
+  };
+  const channelSpread: Record<PpgChannel, number> = {
+    red: 0,
+    green: 0,
+    blue: 0,
+  };
+  for (const candidate of channels) {
+    channelSnr[candidate.channel] = candidate.signalToNoiseRatio;
+    channelSpread[candidate.channel] = candidate.spread;
+  }
   const { peaks, spread } = detectPeaks(
     selected.filtered,
     samples.map((sample) => sample.timestampMs),
@@ -287,18 +445,47 @@ export function analyzePpgSamples(
     metrics.motionArtifactFraction <= 0.25 &&
     spread >= 0.0015;
 
-  const saturatedFraction = samples.length
-    ? samples.filter((sample) => sample.exposure === "saturated").length / samples.length
-    : 0;
+  let roi: PpgRoi | null = null;
+  for (let index = samples.length - 1; index >= 0; index -= 1) {
+    if (samples[index].roi) {
+      roi = samples[index].roi ?? null;
+      break;
+    }
+  }
+  const rejectionReasons: PulseRejectionReason[] = [];
+  if (!enoughSamples) rejectionReasons.push("collecting-frames");
+  if (sampleRateHz < thresholds.minSampleRateHz)
+    rejectionReasons.push("low-frame-rate");
+  if (maxGapMs > thresholds.maxGapMs) rejectionReasons.push("frame-gaps");
+  if (coverage < thresholds.minCoverage)
+    rejectionReasons.push("finger-coverage");
+  if (darkFraction > 0.4) rejectionReasons.push("poor-lighting");
+  if (saturationFraction > 0.3)
+    rejectionReasons.push("camera-overexposure");
+  if (exposureFraction < thresholds.minExposureFraction)
+    rejectionReasons.push("unstable-exposure");
+  if (metrics.motionArtifactFraction > thresholds.maxMotionFraction)
+    rejectionReasons.push("movement");
+  if (metrics.signalToNoiseRatio < thresholds.minSnr)
+    rejectionReasons.push("low-signal-to-noise");
+  if (spread < thresholds.minSpread)
+    rejectionReasons.push("low-pulse-amplitude");
+  if (intervals.intervalCount < thresholds.minValidIntervals)
+    rejectionReasons.push("too-few-intervals");
+  if (intervals.variation > thresholds.maxIntervalVariation)
+    rejectionReasons.push("irregular-intervals");
+
   let signalState: PulseSignalState;
-  if (coverage < 0.25) signalState = "position-finger";
+  if (saturationFraction > 0.3) signalState = "camera-overexposed";
+  else if (coverage < 0.25) signalState = "position-finger";
   else if (coverage < thresholds.minCoverage) signalState = "insufficient-coverage";
+  else if (darkFraction > 0.4) signalState = "poor-lighting";
   else if (
-    saturatedFraction > 0.3 ||
-    (exposureFraction >= 0.6 && exposureFraction < thresholds.minExposureFraction)
+    !goodQuality &&
+    (exposureFraction < thresholds.minExposureFraction ||
+      brightnessVariation > 0.12)
   )
-    signalState = "adjust-pressure";
-  else if (exposureFraction < 0.6) signalState = "poor-lighting";
+    signalState = "camera-exposure-changing";
   else if (metrics.motionArtifactFraction > thresholds.maxMotionFraction)
     signalState = "excessive-movement";
   else if (!enoughSamples) signalState = "collecting-signal";
@@ -312,6 +499,19 @@ export function analyzePpgSamples(
     quality: goodQuality ? "GOOD" : fairQuality ? "FAIR" : "POOR",
     signalState,
     metrics,
+    diagnostics: {
+      sampleCount: samples.length,
+      maxFrameGapMs: maxGapMs,
+      darkFraction,
+      saturationFraction,
+      meanLuminance,
+      brightnessVariation,
+      droppedFrameFraction: dropFraction,
+      channelSnr,
+      channelSpread,
+      roi,
+      rejectionReasons: goodQuality ? [] : rejectionReasons,
+    },
     elapsedSeconds,
     accepted: goodQuality && intervals.bpm !== null,
   };
@@ -322,50 +522,34 @@ export function extractPpgFrame(
   canvas: HTMLCanvasElement,
   context: CanvasRenderingContext2D,
   timestampMs: number,
+  lockedRoi?: PpgRoi,
 ): PpgSample | null {
   if (!video.videoWidth || !video.videoHeight) return null;
-  const width = 160;
-  const height = 120;
-  canvas.width = width;
-  canvas.height = height;
-  context.drawImage(video, 0, 0, width, height);
+  canvas.width = FRAME_WIDTH;
+  canvas.height = FRAME_HEIGHT;
+  context.drawImage(video, 0, 0, FRAME_WIDTH, FRAME_HEIGHT);
 
-  const region = context.getImageData(40, 30, 80, 60);
-  let redTotal = 0;
-  let greenTotal = 0;
-  let blueTotal = 0;
-  let covered = 0;
-  let saturated = 0;
-  let count = 0;
-  for (let index = 0; index < region.data.length; index += 16) {
-    const red = region.data[index];
-    const green = region.data[index + 1];
-    const blue = region.data[index + 2];
-    redTotal += red;
-    greenTotal += green;
-    blueTotal += blue;
-    if (red > green * 1.08 && red > blue * 1.08 && red > 35 && red < 250)
-      covered += 1;
-    if (red > 250 || green > 250 || blue > 250) saturated += 1;
-    count += 1;
-  }
-  const red = redTotal / count;
-  const green = greenTotal / count;
-  const blue = blueTotal / count;
+  const frame = context.getImageData(0, 0, FRAME_WIDTH, FRAME_HEIGHT);
+  const roi = lockedRoi ?? selectPpgRoi(frame.data);
+  const region = measureRegion(frame.data, roi);
+  const { red, green, blue } = region;
   const luminance = red * 0.2126 + green * 0.7152 + blue * 0.0722;
-  const saturationFraction = saturated / count;
 
   return {
     timestampMs,
     red,
     green,
     blue,
-    coverage: covered / count,
+    coverage: region.coverage,
     exposure:
       luminance < 25
         ? "dark"
-        : saturationFraction > 0.35
+        : region.saturationFraction > 0.35
           ? "saturated"
           : "ok",
+    saturationFraction: region.saturationFraction,
+    darkFraction: region.darkFraction,
+    meanLuminance: luminance,
+    roi,
   };
 }

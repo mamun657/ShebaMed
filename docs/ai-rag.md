@@ -9,6 +9,10 @@ ShebaMed provides two related but distinct patient-facing AI flows:
 2. **Conversational health interview** gathers symptom context over bounded
    turns, may reference authorized records, and includes a phrase-based
    emergency response path.
+3. **General health information** answers common wellness, symptom, prevention,
+   sleep, hydration, and nutrition questions. Groq generates the answer; the
+   existing record-retrieval path is used only when a patient asks for
+   personalized information.
 
 Both support Bangla and English responses. Banglish input detection and
 follow-up context are implemented in the conversational layer. These features
@@ -58,6 +62,27 @@ external curated medical literature corpus. The schema does define a text
 index for chunks, but the history-ranking path described here does not use it.
 Synonyms, misspellings, and very large histories may not be retrieved
 reliably.
+
+## General health information
+
+The general-health flow is available to authenticated patient accounts. For a
+non-personal question, the request does not retrieve medical records and the
+model receives an empty authorized-evidence list. A personalized question
+retrieves only records the patient is permitted to query; citations must match
+the selected record text. If useful evidence is unavailable, the answer must
+remain general and must not imply that records were checked. This does not add
+a medical-literature corpus or make the response a diagnosis, prescription, or
+clinician-approved care plan. Patients should consult a qualified clinician for
+individual care; emergency symptoms should be handled through local emergency
+services, not delayed for an assistant response.
+
+Groq is the sole answer-generation provider. Voice input is a separate,
+consent-gated path: supported recordings are sent to Groq Whisper only after
+the patient approves transcription, and recognized text remains reviewable
+before it is submitted. English spoken responses can use Groq TTS; Bangla
+spoken responses can use Azure Speech. Sending answer text to those speech
+providers requires separate explicit consent. Device-local voices remain a
+fallback. Speech uses only Groq and, when configured, Azure Speech.
 
 ## Ingestion and evidence quality
 
@@ -137,4 +162,5 @@ evidence categories.
 - Symptom interview and emergency phrase response: `lib/medical-interview.ts`
 - OCR/extraction and Groq worker path: `lib/processing.ts`
 - [Document processing](./document-processing.md)
+- [Voice conversations](./speech-recognition.md)
 - [Security and privacy](./security-privacy.md)

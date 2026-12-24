@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { connection, db, setup } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { queryHistory } from "../lib/rag";
 
 const uri = process.env.TEST_MONGODB_URI;
@@ -11,15 +15,12 @@ describe.skipIf(!uri)("medical history comparisons", () => {
   const patientId = String(user._id);
 
   beforeAll(async () => {
-    vi.stubEnv("MONGODB_URI", uri!);
-    vi.stubEnv("MONGODB_DB_NAME", "shebamed_test_" + randomBytes(6).toString("hex"));
     vi.stubEnv("AUTH_SECRET", randomBytes(32).toString("hex"));
-    await setup();
+    await prepareTestDatabase();
   });
 
   afterAll(async () => {
-    await (await db()).dropDatabase();
-    await connection().close();
+    await cleanupTestDatabase();
     vi.unstubAllEnvs();
   });
 

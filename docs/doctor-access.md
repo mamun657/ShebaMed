@@ -2,7 +2,11 @@
 
 Only an active, admin-reviewed doctor can redeem a sharing code. A patient creates a random 16-character base64url code (96 random bits), valid ten minutes. Only its keyed hash is stored. Redemption atomically consumes the code and creates a PENDING request; no access is granted.
 
-Patient approval chooses 30 or 60 minutes, scope (all, selected documents, lab, prescription or clinical notes), and separate READ_RECORDS, QUERY_MEDICAL_HISTORY, ADD_CLINICAL_DOCUMENT and CREATE_OUTPATIENT_ENCOUNTER capabilities. Approval and consent insertion are transactional. Duration starts at approval.
+Doctor Access works independently of appointments and video calls, so patients can share in person or remotely. Patients may display a QR code containing only the one-time credential, copy it, or use the device share sheet. Doctors can scan it where camera support is available or enter the code manually. Camera access is optional. Every route still redeems through the same `/api/access/request` endpoint and follows the same patient approval and grant checks.
+
+Doctors may request READ_RECORDS, QUERY_MEDICAL_HISTORY, ADD_CLINICAL_DOCUMENT and CREATE_OUTPATIENT_ENCOUNTER capabilities. The patient sees the request and can approve only a subset; unrequested capabilities cannot be added to the grant. Patient approval also chooses 30 or 60 minutes and scope (all, selected documents, lab, prescription or clinical notes). Approval and consent insertion are transactional. Duration starts at approval.
+
+Patient request cards show the requesting doctor's name and ShebaMed ID, plus the BMDC verification snapshot and registration number when available. Patients review and set the actual permissions; request submission or code generation never grants access.
 
 Each protected request checks the authenticated role, doctor review status, patient ID, active grant, scope, capability, expiration and revocation. Read and query scopes are matched within the same grant, preventing capability borrowing across differently scoped grants. Write permissions authorize adding new records to the patient; document read scope does not automatically reveal newly added records.
 

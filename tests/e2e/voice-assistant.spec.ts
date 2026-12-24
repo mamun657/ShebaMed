@@ -80,13 +80,9 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     });
 
     await page.goto("/patient/ai-assistant");
-    await expect(
-      page.getByText(/Voice input is not enabled/i),
-    ).toBeVisible();
-
-    // Composer has Voice button directly beside Send button
-    const voiceBtn = page.getByRole("button", { name: "Start voice conversation" });
+    const voiceBtn = page.getByRole("button", { name: "Open voice conversation mode" });
     await expect(voiceBtn).toBeVisible();
+    await expect(voiceBtn).toBeEnabled();
     await voiceBtn.click();
 
     await expect(page.getByRole("region", { name: "Real-time voice medical conversation" })).toBeVisible();
@@ -114,7 +110,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     await expect(page.getByText("Hello!", { exact: true })).toHaveCount(1);
     expect(sessionStartCount).toBe(1);
 
-    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await page.getByRole("button", { name: "Open voice conversation mode" }).click();
     await expect(page.getByRole("region", { name: "Real-time voice medical conversation" })).toBeVisible();
     await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
     expect(sessionStartCount).toBe(1);
@@ -139,7 +135,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     }
 
     await page.setViewportSize({ width: 1366, height: 768 });
-    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await page.getByRole("button", { name: "Open voice conversation mode" }).click();
     await expect(
       page.getByRole("region", { name: "Real-time voice medical conversation" }),
     ).toBeVisible();
@@ -317,7 +313,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     });
 
     await page.goto("/patient/ai-assistant");
-    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await page.getByRole("button", { name: "Open voice conversation mode" }).click();
 
     // Consent card must gate microphone activation
     await expect(page.getByText("Microphone & transcription consent")).toBeVisible();
@@ -573,6 +569,278 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     expect(errors).toEqual([]);
   });
 
+  test("transcribes, reviews, answers, speaks, and resumes listening across Bangla and English turns", async ({
+    page,
+  }) => {
+    let transcriptionCount = 0;
+    const submittedQuestions: string[] = [];
+
+    await page.addInitScript(() => {
+      const context = new AudioContext();
+      const destination = context.createMediaStreamDestination();
+      let processor: ScriptProcessorNode | null = null;
+      const createScriptProcessor =
+        AudioContext.prototype.createScriptProcessor;
+      AudioContext.prototype.createScriptProcessor = function (
+        ...args: Parameters<typeof createScriptProcessor>
+      ) {
+        processor = createScriptProcessor.apply(this, args);
+        return processor;
+      };
+      const windowState = window as unknown as {
+        __setMicSignal: (enabled: boolean) => void;
+        __spoken: { text: string; language: string }[];
+        __frameCount: number;
+      };
+      windowState.__frameCount = 0;
+      windowState.__setMicSignal = (enabled) => {
+        if (!processor?.onaudioprocess) return;
+        const sample = new Float32Array(4096).fill(enabled ? 0.25 : 0);
+        const frames = enabled ? 10 : 12;
+        for (let index = 0; index < frames; index += 1) {
+          windowState.__frameCount += 1;
+          processor.onaudioprocess({
+            inputBuffer: {
+              getChannelData: () => sample,
+            },
+          } as unknown as AudioProcessingEvent);
+        }
+      };
+      windowState.__spoken = [];
+
+      class MockSpeechUtterance extends EventTarget {
+        lang = "";
+        voice: SpeechSynthesisVoice | null = null;
+        rate = 1;
+        onstart: ((event: Event) => void) | null = null;
+        onend: ((event: Event) => void) | null = null;
+
+        constructor(readonly text: string) {
+          super();
+        }
+      }
+
+      Object.defineProperty(window, "SpeechSynthesisUtterance", {
+        configurable: true,
+        value: MockSpeechUtterance,
+      });
+      Object.defineProperty(window.speechSynthesis, "getVoices", {
+        configurable: true,
+        value: () => [
+          {
+            name: "Test English",
+            lang: "en-US",
+            localService: true,
+            default: true,
+            voiceURI: "Test English",
+          },
+          {
+            name: "Test Bengali",
+            lang: "bn-BD",
+            localService: true,
+            default: false,
+            voiceURI: "Test Bengali",
+          },
+        ],
+      });
+      Object.defineProperty(window.speechSynthesis, "speak", {
+        configurable: true,
+        value: (utterance: SpeechSynthesisUtterance) => {
+          const mocked = utterance as unknown as MockSpeechUtterance;
+          windowState.__spoken.push({
+            text: mocked.text,
+            language: mocked.lang,
+          });
+          window.setTimeout(() => {
+            mocked.onstart?.(new Event("start"));
+            window.setTimeout(() => mocked.onend?.(new Event("end")), 600);
+          }, 0);
+        },
+      });
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: {
+          getUserMedia: async () => {
+            await context.resume();
+            return destination.stream;
+          },
+        },
+      });
+    });
+
+    await page.route("**/api/**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/api/auth/me")) {
+        await route.fulfill({ json: { user: syntheticPatient, profile: {} } });
+        return;
+      }
+      if (url.pathname.endsWith("/api/access")) {
+        await route.fulfill({ json: { requests: [], grants: [] } });
+        return;
+      }
+      if (url.pathname.endsWith("/api/records")) {
+        await route.fulfill({ json: { records: [] } });
+        return;
+      }
+      if (url.pathname.endsWith("/api/ai/voice-status")) {
+        await route.fulfill({
+          json: { available: true, ttsAvailable: false },
+        });
+        return;
+      }
+      if (url.pathname.endsWith("/api/ai/transcribe")) {
+        transcriptionCount += 1;
+        await route.fulfill({
+          json: {
+            text:
+              transcriptionCount === 1
+                ? "আমার তিন দিন ধরে মাথাব্যথা।"
+                : "I have chest discomfort since this morning.",
+          },
+        });
+        return;
+      }
+      if (url.pathname.endsWith("/api/ai/stream")) {
+        const body = route.request().postDataJSON() as {
+          question: string;
+          sessionStart?: boolean;
+        };
+        if (!body.sessionStart) submittedQuestions.push(body.question);
+        const answer = body.sessionStart
+          ? "Hello, I am ready to help."
+          : /[\u0980-\u09ff]/u.test(body.question)
+            ? "আপনার তথ্য বুঝেছি। আগের প্রতিবেদনটি দেখে বলছি।"
+            : "I understand. I can review your authorized records.";
+        const language = /[\u0980-\u09ff]/u.test(answer)
+          ? "Bangla"
+          : "English";
+        const events = [
+          `data: ${JSON.stringify({
+            type: "sentence",
+            text: answer,
+            language,
+            index: 0,
+          })}\n\n`,
+          `data: ${JSON.stringify({
+            type: "answer",
+            answer: {
+              answer,
+              sources: [],
+              intent: body.sessionStart ? "GREETING" : "HISTORY",
+              pendingDocuments: 0,
+              usedModel: false,
+            },
+          })}\n\n`,
+        ];
+        await route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: events.join(""),
+        });
+        return;
+      }
+      await route.fulfill({ json: {} });
+    });
+
+    await page.goto("/patient/ai-assistant");
+    await page.getByRole("button", { name: "Open voice conversation mode" }).click();
+    await page.getByRole("button", { name: /Agree & start voice conversation/i }).click();
+    await expect(
+      page.locator(".ai-voice-transcript").getByText(
+        "Hello, I am ready to help.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as {
+              __spoken: { text: string; language: string }[];
+            }).__spoken.length,
+        ),
+      )
+      .toBe(1);
+    await expect(page.getByText("AI Speaking", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    const speakAndWaitForReview = async (turn: number) => {
+      await page.evaluate(() => {
+        (window as unknown as { __setMicSignal: (enabled: boolean) => void })
+          .__setMicSignal(true);
+      });
+      await page.waitForTimeout(700);
+      await page.evaluate(() => {
+        (window as unknown as { __setMicSignal: (enabled: boolean) => void })
+          .__setMicSignal(false);
+      });
+      await expect.poll(() => transcriptionCount).toBe(turn);
+      await expect(page.getByRole("textbox", { name: "Review and edit recognized speech" }))
+        .toHaveValue(
+          turn === 1
+            ? "আমার তিন দিন ধরে মাথাব্যথা।"
+            : "I have chest discomfort since this morning.",
+          { timeout: 15_000 },
+        );
+    };
+
+    await speakAndWaitForReview(1);
+    await page.getByRole("button", { name: "Send to assistant" }).click();
+    await expect(
+      page.locator(".ai-voice-transcript").getByText(
+        "আপনার তথ্য বুঝেছি। আগের প্রতিবেদনটি দেখে বলছি।",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("AI Speaking", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    await speakAndWaitForReview(2);
+    await page.getByRole("button", { name: "Send to assistant" }).click();
+    await expect(
+      page.locator(".ai-voice-transcript").getByText(
+        "I understand. I can review your authorized records.",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("AI Speaking", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    expect(transcriptionCount).toBe(2);
+    expect(submittedQuestions).toEqual([
+      "আমার তিন দিন ধরে মাথাব্যথা।",
+      "I have chest discomfort since this morning.",
+    ]);
+    const spokenMessages = await page.evaluate(
+      () =>
+        (window as unknown as {
+          __spoken: { text: string; language: string }[];
+        }).__spoken,
+    );
+    expect(
+      spokenMessages
+        .filter((message) => message.language === "bn-BD")
+        .map((message) => message.text)
+        .join(" "),
+    ).toBe("আপনার তথ্য বুঝেছি। আগের প্রতিবেদনটি দেখে বলছি।");
+    expect(
+      spokenMessages
+        .filter((message) => message.language === "en-US")
+        .map((message) => message.text)
+        .join(" "),
+    ).toBe("Hello, I am ready to help. I understand. I can review your authorized records.");
+  });
+
   test("handles microphone permission denial and network error gracefully", async ({
     page,
   }) => {
@@ -637,7 +905,7 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
     });
 
     await page.goto("/patient/ai-assistant");
-    await page.getByRole("button", { name: "Start voice conversation" }).click();
+    await page.getByRole("button", { name: "Open voice conversation mode" }).click();
     await page.getByRole("button", { name: /Agree & start voice conversation/i }).click();
 
     await expect(

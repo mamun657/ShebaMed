@@ -1,7 +1,12 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { connection, db, setup } from "../lib/db";
+import { db } from "../lib/db";
+import { PULSE_ALGORITHM_VERSION } from "../lib/pulse-signal";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import {
   createPulseMeasurement,
   listPulseMeasurements,
@@ -15,18 +20,14 @@ let otherPatientId = "";
 
 describe.skipIf(!enabled)("pulse measurement MongoDB integration", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME = `shebamed_pulse_test_${randomBytes(8).toString("hex")}`;
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
     patientId = new ObjectId().toHexString();
     otherPatientId = new ObjectId().toHexString();
-    await setup();
   });
 
   afterAll(async () => {
-    if (!enabled) return;
-    await (await db()).dropDatabase();
-    await connection().close();
+    if (enabled) await cleanupTestDatabase();
   });
 
   it("persists idempotently and returns only the authenticated patient's history", async () => {
@@ -46,7 +47,7 @@ describe.skipIf(!enabled)("pulse measurement MongoDB integration", () => {
         intervalVariation: 0.04,
         validIntervals: 6,
       },
-      algorithmVersion: "camera-ppg-1.1.0",
+      algorithmVersion: PULSE_ALGORITHM_VERSION,
       measurementMethod: "CAMERA_PPG",
     });
     const first = await createPulseMeasurement(collection, patientId, input);

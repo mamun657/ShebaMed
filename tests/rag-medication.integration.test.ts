@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { connection, db, setup } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { classifyIntent, queryHistory } from "../lib/rag";
 import { reconcileReviewedMedicines, type Medicine } from "../lib/prescription";
 import * as processing from "../lib/processing";
@@ -15,14 +19,11 @@ const rx = (medicines: Medicine[]) => ({ prescriber: null, unreadable: 0, medici
 
 describe.skipIf(!uri)("authorized medication history", () => {
   beforeAll(async () => {
-    vi.stubEnv("MONGODB_URI", uri);
-    vi.stubEnv("MONGODB_DB_NAME", "shebamed_test_" + randomBytes(6).toString("hex"));
     vi.stubEnv("AUTH_SECRET", randomBytes(32).toString("hex"));
-    await setup();
+    await prepareTestDatabase();
   });
   afterAll(async () => {
-    await (await db()).dropDatabase();
-    await connection().close();
+    await cleanupTestDatabase();
     vi.unstubAllEnvs();
   });
   afterEach(() => vi.restoreAllMocks());

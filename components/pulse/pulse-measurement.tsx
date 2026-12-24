@@ -15,8 +15,10 @@ function signalStateLabel(state: PulseSignalState) {
       return "Insufficient coverage";
     case "poor-lighting":
       return "Poor lighting";
-    case "adjust-pressure":
-      return "Adjust finger pressure";
+    case "camera-overexposed":
+      return "Camera exposure is too high";
+    case "camera-exposure-changing":
+      return "Camera exposure is changing";
     case "excessive-movement":
       return "Excessive movement";
     case "collecting-signal":
@@ -66,19 +68,24 @@ export function PulseMeasurement({
     analysis,
     cancel: cancelCapture,
     canvasRef,
+    cameraInfo,
     elapsedSeconds,
     error,
     illuminationMode,
     phase,
+    roi,
     start,
     stop,
     torchState,
+    timestampSource,
     videoRef,
   } = useCameraPpg(onComplete);
   const minCoverage = illuminationMode === "ambient" ? 0.75 : 0.65;
   const minExposure = illuminationMode === "ambient" ? 0.9 : 0.8;
   const fingerDetected = analysis.metrics.coverage >= minCoverage;
-  const exposureGood = analysis.metrics.exposureFraction >= minExposure;
+  const exposureGood =
+    analysis.metrics.exposureFraction >= minExposure &&
+    analysis.diagnostics.saturationFraction <= 0.3;
   const path = waveformPath(analysis.waveform);
   const progress = Math.min(100, (elapsedSeconds / 45) * 100);
 
@@ -142,6 +149,17 @@ export function PulseMeasurement({
               <span><strong>Rear-camera torch</strong><small>{torchLabel(torchState, illuminationMode)}</small></span>
               {torchState === "on" ? <Check size={17} /> : null}
             </div>
+            <div>
+              <span className="pulse-status-symbol"><Camera size={16} /></span>
+              <span>
+                <strong>Selected rear camera</strong>
+                <small>
+                  {cameraInfo
+                    ? `${cameraInfo.label} · ${cameraInfo.width}×${cameraInfo.height}${cameraInfo.frameRate ? ` · ${cameraInfo.frameRate.toFixed(0)} fps` : ""}`
+                    : "Not selected"}
+                </small>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -164,12 +182,24 @@ export function PulseMeasurement({
           </div>
           <ol>
             <li>Use a smartphone rear camera with a flashlight.</li>
-            <li>Gently cover the camera and torch with your fingertip.</li>
+            <li>
+              Gently cover both the camera lens and nearby flashlight with the
+              soft pad of your fingertip. Covering only the flashlight can leave
+              the lens pointed at the room.
+            </li>
             <li>Keep your hand steady; do not press hard.</li>
-            <li>Warm cold hands first. Stop if your finger feels uncomfortable.</li>
+            <li>
+              Warm cold hands first. The flashlight can warm your finger; cancel
+              immediately if it feels warm or uncomfortable, and let the phone
+              cool before retrying.
+            </li>
           </ol>
           <div className="pulse-compatibility-note">
-            Rear-camera torch support varies. Desktop webcams and some mobile browsers cannot provide a usable PPG signal.
+            A red preview can be normal, but does not prove usable coverage or a
+            pulse signal. The browser checks camera frames for coverage,
+            saturation, and pulse variation. Rear-camera torch support varies;
+            desktop webcams and some mobile browsers may not provide a usable
+            signal.
           </div>
         </div>
       </div>
@@ -191,16 +221,79 @@ export function PulseMeasurement({
           </div>
 
           <div className="pulse-live-details" aria-live="polite">
-            <span>{fingerDetected ? "Finger detected" : "Position finger over camera"}</span>
-            <span>{exposureGood ? "Exposure usable" : "Checking lighting"}</span>
+            <span>
+              {fingerDetected
+                ? `Fingertip coverage ${Math.round(analysis.metrics.coverage * 100)}%`
+                : `Coverage ${Math.round(analysis.metrics.coverage * 100)}% · cover lens and torch`}
+            </span>
+            <span>
+              {exposureGood
+                ? `Exposure usable · ${Math.round(analysis.diagnostics.saturationFraction * 100)}% clipped`
+                : analysis.diagnostics.saturationFraction > 0.3
+                  ? `Exposure clipped · ${Math.round(analysis.diagnostics.saturationFraction * 100)}% pixels`
+                  : `Usable exposure ${Math.round(analysis.metrics.exposureFraction * 100)}%`}
+            </span>
             <span>
               {illuminationMode === "ambient"
                 ? "Ambient-light fallback · stricter checks"
                 : "Torch-assisted PPG"}
             </span>
-            <span>{analysis.metrics.sampleRateHz.toFixed(1)} frames/s</span>
+            <span>
+              {analysis.diagnostics.sampleCount} frames · {analysis.metrics.sampleRateHz.toFixed(1)} frames/s
+            </span>
+            <span>Largest frame gap {analysis.diagnostics.maxFrameGapMs.toFixed(0)} ms</span>
+            <span>Selected channel {analysis.channel} · SNR {analysis.metrics.signalToNoiseRatio.toFixed(2)}</span>
             <span>{analysis.metrics.validIntervals} valid intervals</span>
+            <span>
+              Brightness variation {(analysis.diagnostics.brightnessVariation * 100).toFixed(1)}%
+            </span>
+            <span>
+              {roi
+                ? `Locked ROI ${roi.width}×${roi.height} at ${roi.x},${roi.y}`
+                : "Selecting fingertip region"}
+            </span>
+            <span>
+              Frame timing: {timestampSource === "video-frame"
+                ? "camera presentation timestamps"
+                : timestampSource === "animation-frame-fallback"
+                  ? "browser animation fallback"
+                  : "waiting"}
+            </span>
           </div>
+          {analysis.diagnostics.rejectionReasons.length > 0 ? (
+            <p className="pulse-progress-hint" role="status">
+              {analysis.diagnostics.rejectionReasons
+                .map((reason) => {
+                  switch (reason) {
+                    case "collecting-frames":
+                      return "Collecting camera frames";
+                    case "low-frame-rate":
+                      return "Camera frame rate is too low";
+                    case "frame-gaps":
+                      return "Camera frames are delayed";
+                    case "finger-coverage":
+                      return "Cover the camera lens and torch together";
+                    case "poor-lighting":
+                      return "Frames are too dark";
+                    case "camera-overexposure":
+                      return "Camera highlights are clipped";
+                    case "unstable-exposure":
+                      return "Camera exposure is unstable";
+                    case "movement":
+                      return "Movement artifacts detected";
+                    case "low-signal-to-noise":
+                      return "Pulse variation is not above camera noise";
+                    case "low-pulse-amplitude":
+                      return "Pulse variation is too weak";
+                    case "too-few-intervals":
+                      return "More valid pulse intervals are needed";
+                    case "irregular-intervals":
+                      return "Pulse intervals are inconsistent";
+                  }
+                })
+                .join(" · ")}
+            </p>
+          ) : null}
 
           <div className="pulse-waveform-panel">
             <div className="pulse-waveform-heading">
@@ -222,7 +315,9 @@ export function PulseMeasurement({
 
           <progress className="pulse-live-progress" max={100} value={progress} aria-label="Acquisition progress" />
           <p className="pulse-progress-hint">
-            Collecting for 30–45 seconds. Completion requires a stable signal and enough valid pulse intervals.
+            Collecting for 30–45 seconds. The 30-second minimum is unchanged;
+            completion requires a stable signal and enough valid pulse
+            intervals. Cancel immediately if the flashlight warms your finger.
           </p>
           <div className="pulse-session-actions">
             <Button variant="outline" onClick={stop}>Stop measurement</Button>

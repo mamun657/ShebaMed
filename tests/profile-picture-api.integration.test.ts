@@ -17,7 +17,11 @@ vi.mock("next/headers", () => ({
 
 import { GET, POST, DELETE } from "../app/api/[...path]/route";
 import { createSession, register, SESSION_COOKIE_NAME } from "../lib/auth";
-import { db, setup, connection } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { MAX_PROFILE_PICTURE_BYTES } from "../lib/profile-picture-constants";
 
 const enabled = !!process.env.TEST_MONGODB_URI;
@@ -58,12 +62,10 @@ describe.skipIf(!enabled)("profile picture API and private GridFS storage", () =
 
   beforeAll(async () => {
     if (!enabled) return;
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME = "smp_" + new ObjectId().toHexString();
+    initialized = true;
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = new ObjectId().toHexString() + new ObjectId().toHexString();
     process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
-    await setup();
-    initialized = true;
     const phone = "017" + String(Date.now()).slice(-8);
     const first = await register({
       name: "Synthetic Photo Owner",
@@ -92,10 +94,7 @@ describe.skipIf(!enabled)("profile picture API and private GridFS storage", () =
 
   afterAll(async () => {
     cookieJar.clear();
-    if (initialized) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (initialized) await cleanupTestDatabase();
   });
 
   it("limits access to the signed-in owner and cleans up replaced and removed photos", async () => {

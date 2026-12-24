@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { db, setup, connection } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { register } from "../lib/auth";
 import {
   bmdcStatus,
@@ -15,17 +19,11 @@ const enabled = !!process.env.TEST_MONGODB_URI;
 describe.skipIf(!enabled)("BMDC verification integration", () => {
   const adminId = String(new ObjectId());
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
-    await setup();
   });
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
   const doctorInput = (suffix: string) => ({
     name: "Synthetic Doctor",

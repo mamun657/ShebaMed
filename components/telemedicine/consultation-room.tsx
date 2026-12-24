@@ -24,6 +24,7 @@ import {
 } from "livekit-client";
 import { api } from "@/lib/client-api";
 import { Localize } from "@/lib/i18n";
+import { InCallMessaging } from "./in-call-messaging";
 
 type DeviceLists = {
   audioinput: MediaDeviceInfo[];
@@ -64,10 +65,12 @@ function initials(name: string) {
 export function ConsultationRoom({
   appointmentId,
   waitingFor,
+  role,
   onExit,
 }: {
   appointmentId: string;
   waitingFor: string;
+  role: "patient" | "doctor";
   onExit: () => void;
 }) {
   const [devices, setDevices] = useState<DeviceLists>({
@@ -96,6 +99,7 @@ export function ConsultationRoom({
   const [deviceNote, setDeviceNote] = useState("");
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [callRoom, setCallRoom] = useState<Room | null>(null);
   const roomRef = useRef<Room | null>(null);
   const previewRef = useRef<HTMLVideoElement | null>(null);
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -285,6 +289,7 @@ export function ConsultationRoom({
       },
     });
     roomRef.current = room;
+    setCallRoom(room);
     // Exposed only in e2e builds (NEXT_PUBLIC_E2E=1) for assertions; the UI never reads it.
     if (process.env.NEXT_PUBLIC_E2E === "1")
       (window as unknown as Record<string, unknown>).__shebamedRoom = room;
@@ -364,6 +369,7 @@ export function ConsultationRoom({
     } catch (error) {
       room.disconnect().catch(() => {});
       roomRef.current = null;
+      setCallRoom(null);
       // A server-side disconnect (e.g. duplicate join, deleted room) already
       // set the terminal state — don't clobber it back to the pre-call screen.
       if (!serverEnded.current) {
@@ -409,6 +415,8 @@ export function ConsultationRoom({
   const endCall = useCallback(() => {
     endedByUs.current = true;
     roomRef.current?.disconnect(true).catch(() => {});
+    roomRef.current = null;
+    setCallRoom(null);
     stopPreview();
     setState("ended");
   }, [stopPreview]);
@@ -674,6 +682,12 @@ export function ConsultationRoom({
               </button>
             </div>
             <div ref={audioSinkRef} hidden />
+            <InCallMessaging
+              room={callRoom}
+              appointmentId={appointmentId}
+              role={role}
+              connected={state === "connected"}
+            />
           </div>
         )}
 

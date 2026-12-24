@@ -5,8 +5,11 @@ import {
   db,
   ensureDoctorRegistrationNormalizedIndex,
   setup,
-  connection,
 } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import {
   createSession,
   currentUser,
@@ -43,17 +46,11 @@ vi.mock("next/headers", () => ({
 const enabled = !!process.env.TEST_MONGODB_URI;
 describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
-    await setup();
   });
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
   const input = {
     name: "Synthetic Patient",
@@ -292,6 +289,23 @@ describe.skipIf(!enabled)("Real MongoDB replica-set integration", () => {
     const request = (await d
       .collection("doctor_access_requests")
       .findOne({ patientId: p.id }))!;
+    expect(request).toMatchObject({
+      doctorName: doctor.name,
+      doctorShebamedId: doctor.shebamedId,
+      doctorBmdcNumber: "DEMO",
+      doctorVerificationStatus: "VERIFIED",
+      requestedCapabilities: ["READ_RECORDS", "QUERY_MEDICAL_HISTORY"],
+    });
+    await expect(
+      decideAccess(patient, {
+        requestId: String(request._id),
+        decision: "APPROVE",
+        minutes: 30,
+        scope: "ALL",
+        documentIds: [],
+        capabilities: ["CREATE_OUTPATIENT_ENCOUNTER"],
+      }),
+    ).rejects.toMatchObject({ status: 400 });
     await decideAccess(patient, {
       requestId: String(request._id),
       decision: "APPROVE",

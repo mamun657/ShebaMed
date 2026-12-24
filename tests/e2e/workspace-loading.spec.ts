@@ -33,6 +33,7 @@ test("workspace navigation cancels stale data, omits upload requests and redirec
     if (isMobile) await page.getByRole("button", { name: "Toggle menu" }).click();
     await page.locator(`.sidebar a[href="${link}"]`).click();
     await expect(page).toHaveURL(new RegExp(link + "$"));
+    await expect(page.locator(".header-user")).toContainText("Synthetic Patient");
   }
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -54,6 +55,30 @@ test("workspace navigation cancels stale data, omits upload requests and redirec
   await page.getByRole("button", { name: "Refresh" }).click();
   await expect(page).toHaveURL(/\/login$/);
   expect(errors).toEqual([]);
+});
+
+test("dismissing the sharing success notice keeps the one-time code and QR", async ({ page }) => {
+  await page.route("**/api/**", async (route) => {
+    const endpoint = new URL(route.request().url()).pathname;
+    if (endpoint === "/api/auth/me") {
+      await route.fulfill({ json: { user: { _id: "patient", role: "PATIENT", name: "Synthetic Patient" } } });
+    } else if (endpoint === "/api/access/code" && route.request().method() === "POST") {
+      await route.fulfill({ json: { code: "synthetic-one-time-code", expiresInMinutes: 10 } });
+    } else if (endpoint === "/api/access") {
+      await route.fulfill({ json: { requests: [], grants: [] } });
+    } else {
+      await route.fulfill({ json: { records: [] } });
+    }
+  });
+  await page.goto("/patient/doctor-access");
+  await page.getByRole("button", { name: "Create sharing code" }).click();
+  await expect(page.getByText("Sharing code created")).toBeVisible();
+  await expect(page.locator(".share-code code")).toHaveText("synthetic-one-time-code");
+  await page.getByRole("button", { name: "Dismiss notification" }).click();
+  await expect(page.getByText("Sharing code created")).toHaveCount(0);
+  await expect(page.locator(".share-code code")).toHaveText("synthetic-one-time-code");
+  await page.getByRole("button", { name: "Show QR code" }).click();
+  await expect(page.locator(".sharing-qr-image")).toHaveAttribute("src", /^data:image\/png;base64,/);
 });
 
 test("a records failure does not block sharing and permission management", async ({ page }) => {

@@ -16,7 +16,6 @@ import {
   Copy,
   FileText,
   Loader2,
-  Mic,
   Pause,
   Play,
   RotateCcw,
@@ -27,7 +26,6 @@ import {
   Square,
   Trash2,
   Volume2,
-  X,
 } from "lucide-react";
 import { Button } from "./ui/button";
 import { api, apiStream, ApiError } from "@/lib/client-api";
@@ -40,6 +38,7 @@ import {
   type ConversationTurn,
 } from "@/lib/ai-conversation";
 import {
+  deduplicateSpeechVoices,
   isSubstantiveVoiceTranscript,
   pickSpeechVoice,
   prepareSpeechSegments,
@@ -79,7 +78,6 @@ export type ChatAnswer = {
 
 type AnswerLanguage = "Auto" | "English" | "Bangla";
 type ProgressStage = "retrieving" | "analyzing" | "validating";
-type VoiceState = "idle" | "requesting" | "recording" | "transcribing" | "failed";
 type ChatMessage = {
   id: number;
   role: "user" | "assistant";
@@ -176,11 +174,13 @@ export function AiAssistant({
   const [voiceError, setVoiceError] = useState("");
   const [voiceAvailable, setVoiceAvailable] = useState(false);
   const [ttsAvailable, setTtsAvailable] = useState(false);
+  const [ttsLanguages, setTtsLanguages] = useState({
+    English: false,
+    Bangla: false,
+  });
+  const [externalTtsConsent, setExternalTtsConsent] = useState(false);
   const [voiceStatusScope, setVoiceStatusScope] = useState("");
   const [voiceConsent, setVoiceConsent] = useState(false);
-  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
-  const [recordedAudio, setRecordedAudio] = useState<Blob | null>(null);
   const [speechState, setSpeechState] = useState<SpeechPlaybackState>("idle");
   const [speechNotice, setSpeechNotice] = useState("");
   const [availableVoices, setAvailableVoices] = useState<
@@ -198,6 +198,7 @@ export function AiAssistant({
   const [waveformBins, setWaveformBins] = useState<number[]>(emptyWaveform);
   const [streamingText, setStreamingText] = useState("");
   const [liveTranscript, setLiveTranscript] = useState("");
+  const [voiceTranscriptDraft, setVoiceTranscriptDraft] = useState("");
   const [voiceSessionError, setVoiceSessionError] = useState("");
   const [lastFailedVoiceClip, setLastFailedVoiceClip] = useState<Blob | null>(
     null,
@@ -217,16 +218,9 @@ export function AiAssistant({
 
   const activeRequestRef = useRef<AbortController | null>(null);
   const voiceRequestRef = useRef<AbortController | null>(null);
-  const voiceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const voiceSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const recordingStartedAtRef = useRef(0);
-  const recordingRequestRef = useRef<object | null>(null);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
-  const discardRecordingRef = useRef(false);
   const voiceConsentRef = useRef(false);
+  const voiceTranscriptReviewRef = useRef(false);
 
   // Continuous Voice Mode Web Audio + VAD refs
   const voiceStreamRef = useRef<MediaStream | null>(null);
@@ -237,7 +231,7 @@ export function AiAssistant({
   const vadRef = useRef<VadTurnDetector | null>(null);
   const durationTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const speechQueueRef = useRef<
-    { text: string; language: "English" | "Bangla" }[]
+    { text: string; language: "English" | "Bangla"; localOnly?: boolean }[]
   >([]);
   const speechActiveRef = useRef(false);
   const speechPausedRef = useRef(false);
@@ -248,7 +242,8 @@ export function AiAssistant({
   const voiceSettingsRef = useRef<VoiceSettings>(defaultVoiceSettings);
   const externalAudioRef = useRef<HTMLAudioElement | null>(null);
   const externalAudioUrlRef = useRef<string | null>(null);
-  const ttsAvailableRef = useRef(false);
+  const ttsLanguagesRef = useRef(ttsLanguages);
+  const externalTtsConsentRef = useRef(false);
 
   const scopeKey = `${role ?? ""}:${target ?? "self"}:${suffix}`;
   const scopeKeyRef = useRef(scopeKey);
@@ -346,8 +341,8 @@ export function AiAssistant({
   }, [availableVoices]);
 
   useEffect(() => {
-    ttsAvailableRef.current = ttsAvailable;
-  }, [ttsAvailable]);
+    ttsLanguagesRef.current = ttsLanguages;
+  }, [ttsLanguages]);
 
   const stopSpeechPlayback = useCallback(() => {
     const wasOutputActive = speechActiveRef.current || voiceOutputActiveRef.current;
@@ -419,18 +414,6 @@ export function AiAssistant({
     setWaveformBins(emptyWaveform);
   }, []);
 
-  const discardActiveRecording = useCallback(() => {
-    discardRecordingRef.current = true;
-    recordingRequestRef.current = null;
-    const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") recorder.stop();
-    if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-    recordingTimerRef.current = null;
-    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-    mediaStreamRef.current = null;
-    audioChunksRef.current = [];
-  }, []);
-
   const pumpSpeechQueue = useCallback(() => {
     if (speechActiveRef.current || speechPausedRef.current) return;
     if (!speechQueueRef.current.length) {
@@ -446,7 +429,19 @@ export function AiAssistant({
     const next = speechQueueRef.current.shift()!;
     const gen = speechGenRef.current;
 
-    if (ttsAvailableRef.current) {
+    const fallBackToLocal = (message: string) => {
+      if (gen !== speechGenRef.current) return;
+      speechActiveRef.current = false;
+      setSpeechNotice(message);
+      speechQueueRef.current.unshift({ ...next, localOnly: true });
+      pumpSpeechQueue();
+    };
+
+    if (
+      !next.localOnly &&
+      externalTtsConsentRef.current &&
+      ttsLanguagesRef.current[next.language]
+    ) {
       speechActiveRef.current = true;
       voiceOutputActiveRef.current = true;
       voiceOutputEpochRef.current += 1;
@@ -491,11 +486,9 @@ export function AiAssistant({
           };
           audio.onerror = () => {
             if (gen !== speechGenRef.current) return;
-            speechActiveRef.current = false;
-            speechQueueRef.current = [];
-            setSpeechState("idle");
-            setSpeechNotice("External speech audio could not be played. Text remains available.");
-            resumeVoiceInputAfterSpeech(gen);
+            fallBackToLocal(
+              "External speech audio could not be played. Trying a device voice.",
+            );
           };
           audio.onplay = () => {
             if (gen !== speechGenRef.current) return;
@@ -507,15 +500,11 @@ export function AiAssistant({
         })
         .catch((error: unknown) => {
           if (gen !== speechGenRef.current) return;
-          speechActiveRef.current = false;
-          speechQueueRef.current = [];
-          setSpeechState("idle");
-          setSpeechNotice(
+          fallBackToLocal(
             error instanceof Error
-              ? error.message
-              : "External speech synthesis failed. Text remains available.",
+              ? `${error.message} Trying a device voice.`
+              : "External speech synthesis failed. Trying a device voice.",
           );
-          resumeVoiceInputAfterSpeech(gen);
         });
       return;
     }
@@ -606,7 +595,10 @@ export function AiAssistant({
   const speakSingleMessage = useCallback(
     (text: string, answerLanguage: "English" | "Bangla") => {
       if (!voiceSettingsRef.current.enabled) return;
-      if (ttsAvailableRef.current) {
+      if (
+        externalTtsConsentRef.current &&
+        ttsLanguagesRef.current[answerLanguage]
+      ) {
         setVoiceError("");
         stopSpeechPlayback();
         enqueueSpeech(text, answerLanguage, true);
@@ -689,25 +681,26 @@ export function AiAssistant({
     activeRequestRef.current?.abort("scope");
     activeRequestRef.current = null;
     voiceRequestRef.current?.abort("scope");
-    discardActiveRecording();
     stopSpeechPlayback();
     stopVoiceAudioPipeline();
     busyRef.current = false;
     voiceConsentRef.current = false;
+    voiceTranscriptReviewRef.current = false;
+    externalTtsConsentRef.current = false;
     setMessages([]);
     setQuestion("");
     setBusy(false);
     setFailedRequest(null);
-    setVoiceState("idle");
     setVoiceModeOpen(false);
     setVoicePhase("idle");
     setVoiceConsent(false);
-    setRecordedAudio(null);
+    setExternalTtsConsent(false);
     setVoiceError("");
     setVoiceSessionError("");
     setStreamingText("");
     setLiveTranscript("");
-  }, [scopeKey, discardActiveRecording, stopSpeechPlayback, stopVoiceAudioPipeline]);
+    setVoiceTranscriptDraft("");
+  }, [scopeKey, stopSpeechPlayback, stopVoiceAudioPipeline]);
 
   useEffect(() => {
     if (disabled || !target) return;
@@ -727,6 +720,24 @@ export function AiAssistant({
             "ttsAvailable" in result &&
             result.ttsAvailable === true,
         );
+        const providers =
+          typeof result === "object" &&
+          result !== null &&
+          "ttsLanguages" in result &&
+          typeof result.ttsLanguages === "object" &&
+          result.ttsLanguages !== null
+            ? result.ttsLanguages
+            : null;
+        setTtsLanguages({
+          English:
+            providers !== null &&
+            "English" in providers &&
+            providers.English === true,
+          Bangla:
+            providers !== null &&
+            "Bangla" in providers &&
+            providers.Bangla === true,
+        });
         setVoiceStatusScope(scopeKey);
       })
       .catch((error: unknown) => {
@@ -735,6 +746,7 @@ export function AiAssistant({
           sessionExpiredRef.current();
         setVoiceAvailable(false);
         setTtsAvailable(false);
+        setTtsLanguages({ English: false, Bangla: false });
         setVoiceStatusScope(scopeKey);
       });
     return () => request.abort();
@@ -744,7 +756,7 @@ export function AiAssistant({
     if (!("speechSynthesis" in window)) return;
     const updateVoices = () => {
       const voices = window.speechSynthesis.getVoices();
-      const sorted = [...voices].sort(
+      const sorted = deduplicateSpeechVoices(voices).sort(
         (a, b) => Number(b.localService) - Number(a.localService),
       );
       setAvailableVoices(sorted);
@@ -771,12 +783,10 @@ export function AiAssistant({
       turnSeqRef.current += 1;
       activeRequestRef.current?.abort("unmount");
       voiceRequestRef.current?.abort("unmount");
-      if (voiceTimeoutRef.current) clearTimeout(voiceTimeoutRef.current);
-      discardActiveRecording();
       stopSpeechPlayback();
       stopVoiceAudioPipeline();
     };
-  }, [discardActiveRecording, stopSpeechPlayback, stopVoiceAudioPipeline]);
+  }, [stopSpeechPlayback, stopVoiceAudioPipeline]);
 
   async function submitQuestion(
     rawQuestion: string,
@@ -1027,22 +1037,18 @@ export function AiAssistant({
         typeof result.text === "string" ? result.text.trim() : "";
       setLiveTranscript("");
       if (!isSubstantiveVoiceTranscript(transcript)) {
-        setVoicePhase(
-          voicePausedRef.current
-            ? "paused"
-            : micMutedRef.current
-              ? "muted"
-              : "listening",
+        preserveErrorPhase = true;
+        setVoiceSessionError(
+          "The transcription was empty or unclear. Retry it, speak again, or switch to text chat.",
         );
+        setVoicePhase("error");
         return;
       }
       setLastFailedVoiceClip(null);
-      await submitQuestion(
-        transcript,
-        messageHistory(messagesRef.current),
-        true,
-        { voiceMode: true },
-      );
+      voiceTranscriptReviewRef.current = true;
+      vadRef.current?.setProcessing(true);
+      setVoiceTranscriptDraft(transcript);
+      setVoicePhase("review");
     } catch (error) {
       if (!mountedRef.current || seq !== turnSeqRef.current) return;
       setLiveTranscript("");
@@ -1061,13 +1067,9 @@ export function AiAssistant({
         return;
       }
       if (error instanceof ApiError && error.status === 422) {
-        setVoicePhase(
-          voicePausedRef.current
-            ? "paused"
-            : micMutedRef.current
-              ? "muted"
-              : "listening",
-        );
+        preserveErrorPhase = true;
+        setVoiceSessionError(error.message);
+        setVoicePhase("error");
         return;
       }
       preserveErrorPhase = true;
@@ -1081,19 +1083,63 @@ export function AiAssistant({
       clearTimeout(timeoutId);
       const requestStillCurrent = voiceRequestRef.current === request;
       if (requestStillCurrent) voiceRequestRef.current = null;
-      vadRef.current?.setProcessing(false);
+      vadRef.current?.setProcessing(voiceTranscriptReviewRef.current);
       if (
         requestStillCurrent &&
         !preserveErrorPhase &&
         mountedRef.current &&
         voiceModeOpenRef.current &&
         !busyRef.current &&
+        !voiceTranscriptReviewRef.current &&
         !speechActiveRef.current &&
         !voiceOutputActiveRef.current
       ) {
         setVoicePhase(resolveIdleVoicePhase());
       }
     }
+  }
+
+  async function submitVoiceTranscript() {
+    if (!voiceTranscriptReviewRef.current || busyRef.current) return;
+    const transcript = voiceTranscriptDraft.trim();
+    if (!isSubstantiveVoiceTranscript(transcript)) {
+      setVoiceSessionError(
+        "Review the transcription and enter a complete question before sending.",
+      );
+      return;
+    }
+    if (transcript.length > 1000) {
+      setVoiceSessionError(
+        "The question is over the 1,000-character limit. Shorten it before sending.",
+      );
+      return;
+    }
+    voiceTranscriptReviewRef.current = false;
+    setVoiceTranscriptDraft("");
+    setVoiceSessionError("");
+    vadRef.current?.setProcessing(true);
+    try {
+      await submitQuestion(
+        transcript,
+        messageHistory(messagesRef.current),
+        true,
+        { voiceMode: true },
+      );
+    } finally {
+      vadRef.current?.setProcessing(false);
+      if (!voicePausedRef.current && !micMutedRef.current)
+        voiceStreamRef.current?.getAudioTracks().forEach((track) => {
+          track.enabled = true;
+        });
+    }
+  }
+
+  function discardVoiceTranscript() {
+    voiceTranscriptReviewRef.current = false;
+    setVoiceTranscriptDraft("");
+    setVoiceSessionError("");
+    vadRef.current?.setProcessing(false);
+    setVoicePhase(resolveIdleVoicePhase());
   }
 
   async function startVoiceAudioPipeline(): Promise<boolean> {
@@ -1235,8 +1281,7 @@ export function AiAssistant({
   }
 
   async function openVoiceConversation() {
-    if (disabled || !target) return;
-    discardActiveRecording();
+    if (disabled || !target || voiceStatusScope !== scopeKey) return;
     setVoiceError("");
     setVoiceSessionError("");
     setSpeechNotice("");
@@ -1303,6 +1348,8 @@ export function AiAssistant({
     setBusy(false);
     setStreamingText("");
     setLiveTranscript("");
+    voiceTranscriptReviewRef.current = false;
+    setVoiceTranscriptDraft("");
     stopSpeechPlayback();
     stopVoiceAudioPipeline();
     setVoiceModeOpen(false);
@@ -1380,6 +1427,8 @@ export function AiAssistant({
     setBusy(false);
     setStreamingText("");
     setLiveTranscript("");
+    voiceTranscriptReviewRef.current = false;
+    setVoiceTranscriptDraft("");
     setVoiceSessionError("");
     setFailedRequest(null);
     messagesRef.current = [];
@@ -1443,7 +1492,6 @@ export function AiAssistant({
     activeRequestRef.current?.abort("clear");
     activeRequestRef.current = null;
     voiceRequestRef.current?.abort("clear");
-    discardActiveRecording();
     stopSpeechPlayback();
     stopVoiceAudioPipeline();
     busyRef.current = false;
@@ -1456,221 +1504,11 @@ export function AiAssistant({
     setClearConfirmation(false);
     setVoiceModeOpen(false);
     setVoicePhase("idle");
-    setVoiceState("idle");
     setVoiceConsent(false);
-    setRecordedAudio(null);
     setVoiceError("");
     setVoiceSessionError("");
-  }
-
-  async function transcribeClip(clip: Blob) {
-    const request = new AbortController();
-    voiceRequestRef.current = request;
-    const form = new FormData();
-    form.append("audio", clip, "recording.webm");
-    form.append("consent", voiceConsentRef.current ? "true" : "false");
-    form.append("language", languageRef.current);
-    setVoiceState("transcribing");
-    setVoiceError("");
-    voiceTimeoutRef.current = setTimeout(() => request.abort(), 90000);
-    try {
-      const result = (await api(
-        `ai/transcribe${suffix}`,
-        "POST",
-        form,
-        request.signal,
-      )) as { text: string };
-      if (typeof result.text !== "string" || !result.text.trim())
-        throw new Error(
-          "No speech was recognized. Try again or type your question.",
-        );
-      setQuestion(result.text.trim());
-      setRecordedAudio(null);
-      setVoiceState("idle");
-      questionRef.current?.focus();
-    } catch (error) {
-      if (!mountedRef.current) {
-        return;
-      } else if (error instanceof ApiError && error.status === 401) {
-        sessionExpiredRef.current();
-        setVoiceState("idle");
-      } else if (
-        request.signal.reason === "clear" ||
-        request.signal.reason === "scope" ||
-        request.signal.reason === "unmount"
-      ) {
-        return;
-      } else if (request.signal.aborted) {
-        setVoiceState("idle");
-        setRecordedAudio(null);
-        setVoiceError("Transcription was cancelled or timed out.");
-      } else {
-        setVoiceState("failed");
-        setVoiceError(
-          error instanceof Error
-            ? error.message
-            : "Transcription failed. You can retry or type your question.",
-        );
-      }
-    } finally {
-      if (voiceTimeoutRef.current) clearTimeout(voiceTimeoutRef.current);
-      if (voiceRequestRef.current === request) voiceRequestRef.current = null;
-    }
-  }
-
-  async function startRecording() {
-    if (
-      !voiceInputAvailable ||
-      !voiceConsent ||
-      disabled ||
-      !target ||
-      recordingRequestRef.current
-    )
-      return;
-    if (!navigator.mediaDevices?.getUserMedia || !("MediaRecorder" in window)) {
-      setVoiceError(
-        "This browser cannot record audio. Please type your question.",
-      );
-      return;
-    }
-    setVoiceError("");
-    const attempt = {};
-    recordingRequestRef.current = attempt;
-    setVoiceState("requesting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (
-        !mountedRef.current ||
-        scopeKey !== scopeKeyRef.current ||
-        recordingRequestRef.current !== attempt
-      ) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
-      discardRecordingRef.current = false;
-      voiceConsentRef.current = true;
-      const candidates = [
-        "audio/webm;codecs=opus",
-        "audio/ogg;codecs=opus",
-        "audio/mp4",
-      ];
-      const mimeType = candidates.find((candidate) =>
-        MediaRecorder.isTypeSupported(candidate),
-      );
-      const recorder = new MediaRecorder(
-        stream,
-        mimeType ? { mimeType } : undefined,
-      );
-      recorderRef.current = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) audioChunksRef.current.push(event.data);
-      };
-      recorder.onerror = () => {
-        discardRecordingRef.current = true;
-        if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-        mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-        mediaStreamRef.current = null;
-        recorderRef.current = null;
-        audioChunksRef.current = [];
-        if (!mountedRef.current) return;
-        setVoiceError("Recording failed. Check microphone access and try again.");
-        setVoiceState("failed");
-      };
-      recorder.onstop = () => {
-        if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-        mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-        mediaStreamRef.current = null;
-        recorderRef.current = null;
-        if (!mountedRef.current) {
-          audioChunksRef.current = [];
-          return;
-        }
-        if (discardRecordingRef.current) {
-          audioChunksRef.current = [];
-          discardRecordingRef.current = false;
-          setVoiceState("idle");
-          return;
-        }
-        const clip = new Blob(audioChunksRef.current, {
-          type: recorder.mimeType || "audio/webm",
-        });
-        audioChunksRef.current = [];
-        if (!clip.size) {
-          setVoiceState("failed");
-          setVoiceError(
-            "No audio was captured. Try again or type your question.",
-          );
-          return;
-        }
-        setRecordedAudio(clip);
-        void transcribeClip(clip);
-      };
-      recorder.start(250);
-      recordingRequestRef.current = null;
-      recordingStartedAtRef.current = Date.now();
-      setRecordingSeconds(0);
-      setVoiceState("recording");
-      recordingTimerRef.current = setInterval(() => {
-        const elapsed = Math.floor(
-          (Date.now() - recordingStartedAtRef.current) / 1000,
-        );
-        setRecordingSeconds(elapsed);
-        if (elapsed >= 120) stopRecording();
-      }, 1000);
-    } catch (error) {
-      if (!mountedRef.current || recordingRequestRef.current !== attempt) return;
-      recordingRequestRef.current = null;
-      discardRecordingRef.current = true;
-      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-      recorderRef.current = null;
-      audioChunksRef.current = [];
-      const name = error instanceof DOMException ? error.name : "";
-      setVoiceError(
-        name === "NotAllowedError" || name === "SecurityError"
-          ? "Microphone permission was denied. Allow microphone access or type your question."
-          : name === "NotFoundError"
-            ? "No microphone was found. Connect a microphone or type your question."
-            : "The microphone is unavailable. Try again or type your question.",
-      );
-      setVoiceState("failed");
-    }
-  }
-
-  function stopRecording() {
-    if (recorderRef.current?.state === "recording") {
-      setVoiceState("transcribing");
-      recorderRef.current.stop();
-    }
-  }
-
-  function cancelVoice() {
-    if (voiceState === "requesting") {
-      discardActiveRecording();
-      setVoiceState("idle");
-    } else if (recorderRef.current) {
-      discardActiveRecording();
-      setVoiceState("idle");
-    } else if (voiceState === "transcribing") {
-      voiceRequestRef.current?.abort();
-      setRecordedAudio(null);
-      setVoiceError("");
-      setVoiceState("idle");
-    } else {
-      setRecordedAudio(null);
-      setVoiceState("idle");
-      setVoiceError("");
-    }
-  }
-
-  function retryTranscription() {
-    if (!recordedAudio || !voiceConsent) return;
-    voiceConsentRef.current = true;
-    void transcribeClip(recordedAudio);
+    voiceTranscriptReviewRef.current = false;
+    setVoiceTranscriptDraft("");
   }
 
   const statusText = {
@@ -1707,7 +1545,7 @@ export function AiAssistant({
                 type="button"
                 variant="outline"
                 size="small"
-                disabled={disabled || !target}
+                disabled={disabled || !target || voiceStatusScope !== scopeKey}
                 onClick={() => void openVoiceConversation()}
                 aria-label="Open voice conversation mode"
               >
@@ -1748,8 +1586,31 @@ export function AiAssistant({
                       if (!event.target.checked) stopSpeechPlayback();
                     }}
                   />
-                  Enable local voice responses
+                  Enable spoken responses for text chat
                 </label>
+                {ttsAvailable && (
+                  <>
+                    <label className="ai-toggle">
+                      <input
+                        type="checkbox"
+                        checked={externalTtsConsent}
+                        onChange={(event) => {
+                          const consent = event.target.checked;
+                          externalTtsConsentRef.current = consent;
+                          setExternalTtsConsent(consent);
+                          if (!consent) stopSpeechPlayback();
+                        }}
+                      />
+                      Allow sending answer text to speech providers
+                    </label>
+                    <small className="ai-tts-privacy-note">
+                      English answers use Groq TTS and Bangla answers use Azure
+                      Speech when configured. Answer text is sent only after
+                      you enable this setting; otherwise compatible device
+                      voices are used.
+                    </small>
+                  </>
+                )}
                 <label className="ai-toggle">
                   <input
                     type="checkbox"
@@ -1806,9 +1667,8 @@ export function AiAssistant({
                   />
                 </label>
                 <small>
-                  Only device-local voices are prioritized first. Bengali
-                  availability and pronunciation depend on voices installed on
-                  this device.
+                  Spoken responses match the detected answer language.
+                  Device-local voices remain available as a fallback.
                 </small>
                 {!speechSupported && (
                   <small role="status">
@@ -1859,6 +1719,7 @@ export function AiAssistant({
             liveTranscript={liveTranscript}
             errorMessage={voiceSessionError}
             speechNotice={speechNotice}
+            transcriptDraft={voiceTranscriptDraft}
             messages={messages}
             canRetryTurn={Boolean(lastFailedVoiceClip && voiceConsent)}
             onGrantConsentAndStart={() => void handleGrantVoiceConsentAndStart()}
@@ -1877,6 +1738,12 @@ export function AiAssistant({
                 void processVoiceUtterance(lastFailedVoiceClip);
             }}
             onLanguageChange={(nextLang) => setLanguage(nextLang)}
+            onTranscriptDraftChange={(text) => {
+              setVoiceTranscriptDraft(text);
+              setVoiceSessionError("");
+            }}
+            onSubmitTranscript={() => void submitVoiceTranscript()}
+            onDiscardTranscript={discardVoiceTranscript}
           />
         ) : (
           <>
@@ -2178,18 +2045,6 @@ export function AiAssistant({
                   placeholder="Ask about your medical history…"
                 />
                 <div className="chat-input-actions">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="ai-composer-voice-btn"
-                    disabled={disabled || busy || !target}
-                    aria-label="Start voice conversation"
-                    title="Start voice conversation"
-                    onClick={() => void openVoiceConversation()}
-                  >
-                    <Mic size={18} />
-                    <span className="ai-voice-btn-label">Voice</span>
-                  </Button>
                   {busy ? (
                     <Button
                       type="button"
@@ -2211,106 +2066,11 @@ export function AiAssistant({
                 Enter to send · Shift+Enter for a new line
               </small>
 
-              <div className="ai-voice-input">
-                {voiceInputAvailable ? (
-                  <>
-                    <label className="ai-consent">
-                      <input
-                        type="checkbox"
-                        checked={voiceConsent}
-                        disabled={
-                          voiceState === "requesting" ||
-                          voiceState === "recording" ||
-                          voiceState === "transcribing"
-                        }
-                        onChange={(event) => {
-                          voiceConsentRef.current = event.target.checked;
-                          setVoiceConsent(event.target.checked);
-                        }}
-                      />
-                      <span>
-                        I consent to send this recording to Groq for
-                        transcription. Groq may retain inference data for up to
-                        30 days for reliability and abuse monitoring unless Zero
-                        Data Retention is enabled. ShebaMed does not store raw
-                        audio.
-                      </span>
-                    </label>
-                    <div className="ai-voice-actions">
-                      {voiceState === "idle" || voiceState === "failed" ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="small"
-                          disabled={
-                            disabled || busy || !target || !voiceConsent
-                          }
-                          onClick={() => void startRecording()}
-                        >
-                          <Mic size={15} />{" "}
-                          {recordedAudio ? "Record again" : "Start voice input"}
-                        </Button>
-                      ) : voiceState === "recording" ? (
-                        <>
-                          <span
-                            className="ai-recording-indicator"
-                            role="status"
-                            aria-live="polite"
-                          >
-                            <span /> Recording · {recordingSeconds}s
-                          </span>
-                          <Button
-                            type="button"
-                            size="small"
-                            onClick={stopRecording}
-                          >
-                            <Square size={13} /> Stop and transcribe
-                          </Button>
-                        </>
-                      ) : (
-                        <span className="chat-loading" role="status">
-                          <Loader2 size={14} className="spin" />
-                          {voiceState === "requesting"
-                            ? "Waiting for microphone permission…"
-                            : "Transcribing securely…"}
-                        </span>
-                      )}
-                      {voiceState !== "idle" && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="small"
-                          onClick={cancelVoice}
-                        >
-                          <X size={14} /> Cancel
-                        </Button>
-                      )}
-                      {voiceState === "failed" && recordedAudio && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="small"
-                          disabled={!voiceConsent}
-                          onClick={retryTranscription}
-                        >
-                          <RotateCcw size={14} /> Retry transcription
-                        </Button>
-                      )}
-                    </div>
-                  </>
-                ) : (
-                  <p className="ai-voice-unavailable">
-                    Voice input is not enabled. Type your question; a server
-                    operator must complete the privacy review and enable Groq
-                    transcription first.
-                  </p>
-                )}
-                {voiceError && (
-                  <p className="ai-voice-error" role="alert">
-                    {voiceError}
-                  </p>
-                )}
-              </div>
+              {voiceError && (
+                <p className="ai-voice-error" role="alert">
+                  {voiceError}
+                </p>
+              )}
             </form>
           </>
         )}

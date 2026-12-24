@@ -19,12 +19,16 @@ avoid camera-busy conflicts. If the torch cannot be enabled, the UI can offer
 an ambient-light retry under bright, steady light. Ambient mode uses stricter
 acceptance thresholds.
 
-The camera stream is processed locally in the browser. At most one sample is
-captured per 60 ms while the video frame changes. Each frame is scaled to
-160 × 120 pixels; a central 80 × 60 region is sampled at a regular stride to
-calculate mean red, green, and blue values. A red-dominance check estimates
-finger coverage, and luminance/saturation checks classify exposure. No raw
-camera frames are sent to the server.
+The camera stream is processed locally in the browser. Camera presentation
+timestamps are used where supported; an animation-frame timestamp fallback is
+used otherwise. At most one sample is captured per 60 ms while the video frame
+changes. Each frame is scaled to 160 × 120 pixels. Overlapping 80 × 60 regions
+are scored for fingertip-like coverage and clipping, and the best region is
+locked for the measurement. A red-dominance check estimates finger coverage;
+luminance, brightness variation, and saturation checks classify exposure. The
+live screen displays camera identity/resolution, timestamp source, locked
+region, coverage, clipping, exposure stability, frame gaps/rate, and signal
+rejection reasons. No raw camera frames are sent to the server.
 
 ## Signal processing
 
@@ -141,13 +145,19 @@ to relabel synthetic measurements as real-patient results.
 ## Validation and limitations
 
 The deterministic benchmark uses generated 30-second RGB traces, not camera
-frames or measured people. Its current run and accepted/rejected scenario
-counts are in [benchmark and validation](./benchmark-and-validation.md).
+frames or measured people. The current algorithm `camera-ppg-1.2.0` covers
+variable pulse amplitudes, brightness drift, clipping, irregular intervals,
+and prior sampling/artifact cases. Its versioned result is
+[`camera-ppg-1.2.0.json`](../scripts/pulse-bench-results/camera-ppg-1.2.0.json);
+the run and accepted/rejected scenario counts are in
+[benchmark and validation](./benchmark-and-validation.md).
 Although doctor-supervised comparison is reported above, no paired reference
 dataset or numerical analysis is retained. Device model, capture conditions,
 and a reproducible physical-device accuracy study are not documented. Clinical
-accuracy results are not independently established. The
-[Pulse QA report](../PULSE_QA_REPORT.md) records historical unit, API,
+accuracy results are not independently established. The reported Samsung
+Galaxy M31 45-second rejection was not reproduced because no live device frames
+or capture diagnostics were available; its specific cause is unconfirmed. The
+[Pulse QA report](./pulse-qa-report.md) records historical unit, API,
 database-integration, and browser-test evidence; test-environment results do
 not fill the physical-device or clinical-evidence gap.
 

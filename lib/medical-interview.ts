@@ -52,8 +52,8 @@ const emergencyPatterns: { pattern: RegExp; reason: string }[] = [
   },
   {
     pattern:
-      /\b(vomiting\s+blood|coughing\s+up\s+blood|severe\s+bleeding|heavy\s+bleeding|uncontrolled\s+bleeding|throat\s+swelling|tongue\s+swelling|anaphylaxis|severe\s+allergic\s+reaction)\b|রক্তবমি|কাশির\s*সাথে\s*রক্ত|অতিরিক্ত\s*রক্তপাত|গলা\s*ফুলে/iu,
-    reason: "severe bleeding or airway swelling",
+      /\b(vomiting\s+blood|coughing\s+up\s+blood|severe\s+bleeding|heavy\s+bleeding|uncontrolled\s+bleeding|throat\s+swelling|tongue\s+swelling|anaphylaxis|severe\s+allergic\s+reaction|severe\s+dehydration|unable\s+to\s+keep\s+(?:food|fluids?)\s+down)\b|রক্তবমি|কাশির\s*সাথে\s*রক্ত|অতিরিক্ত\s*রক্তপাত|গলা\s*ফুলে|(?:তীব্র|গুরুতর|প্রচণ্ড)\s*পানিশূন্যতা/iu,
+    reason: "severe bleeding, dehydration, or airway swelling",
   },
   {
     pattern:
@@ -90,8 +90,10 @@ export function emergencyResponseText(language: "English" | "Bangla"): string {
   );
 }
 
-export function voiceGreetingText(_language: "English" | "Bangla"): string {
-  return "Hello!";
+export function voiceGreetingText(language: "English" | "Bangla"): string {
+  return language === "Bangla"
+    ? "হ্যালো! আমি শেবামেড স্বাস্থ্য সহায়ক। কীভাবে সাহায্য করতে পারি?"
+    : "Hello! How can I help with a health question or your medical records today?";
 }
 
 const symptomIndicatorPattern =

@@ -32,6 +32,8 @@ export function encodeWav16kMono(
   chunks: Float32Array[],
   sourceSampleRate: number,
 ): Blob {
+  if (!Number.isFinite(sourceSampleRate) || sourceSampleRate <= 0)
+    throw new RangeError("Source sample rate must be a positive finite number.");
   let totalSamples = 0;
   for (const chunk of chunks) totalSamples += chunk.length;
 
@@ -83,7 +85,9 @@ export function encodeWav16kMono(
     const clamped = Math.max(-1, Math.min(1, sample));
     view.setInt16(
       bytePos,
-      clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff,
+      clamped < 0
+        ? Math.round(clamped * 0x8000)
+        : Math.round(clamped * 0x7fff),
       true,
     );
     bytePos += 2;
@@ -253,8 +257,9 @@ export function pickSpeechVoice(
   language: "English" | "Bangla",
   preferredUri?: string,
 ): VoiceSelection {
+  const uniqueVoices = deduplicateSpeechVoices(voices);
   const prefix = language === "Bangla" ? "bn" : "en";
-  const matching = voices.filter((v) =>
+  const matching = uniqueVoices.filter((v) =>
     v.lang.toLowerCase().startsWith(prefix),
   );
   if (!matching.length) {
@@ -273,6 +278,19 @@ export function pickSpeechVoice(
     return { voice: localFirst, usedFallbackRemote: false };
   }
   return { voice: matching[0], usedFallbackRemote: true };
+}
+
+export function deduplicateSpeechVoices(
+  voices: SpeechSynthesisVoice[],
+): SpeechSynthesisVoice[] {
+  const unique = new Map<string, SpeechSynthesisVoice>();
+  for (const voice of voices) {
+    const identity =
+      voice.voiceURI ||
+      `${voice.name.toLowerCase()}:${voice.lang.toLowerCase()}:${voice.localService}`;
+    if (!unique.has(identity)) unique.set(identity, voice);
+  }
+  return [...unique.values()];
 }
 
 /**

@@ -10,7 +10,11 @@ import {
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { createCanvas } from "@napi-rs/canvas";
-import { db, setup, connection } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { retrieveEvidence } from "../lib/rag";
 import {
   storeDocument,
@@ -58,19 +62,13 @@ function prescriptionImage(rotate = false, variant = 0, textLines = lines) {
 
 describe.skipIf(!enabled)("Document processing lifecycle", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
     delete process.env.GROQ_API_KEY;
     delete process.env.GROQ_VISION_MODEL;
-    await setup();
   });
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
   afterEach(() => {
     vi.unstubAllGlobals();

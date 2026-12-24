@@ -4,7 +4,11 @@ import {
   textContainsAlias,
   testAliasIndex,
 } from "../lib/medical";
-import { chunkMatchScoreForTest } from "../lib/rag";
+import {
+  chunkMatchScoreForTest,
+  expandMedicalQueryTerms,
+  isPersonalizedHealthQuestion,
+} from "../lib/rag";
 import { needsAiExtraction } from "../lib/processing";
 
 describe("Medical synonym boundaries", () => {
@@ -46,6 +50,30 @@ describe("Chunk ranking resilience", () => {
       ["HbA1c"],
     );
     expect(score).toBeGreaterThan(0);
+  });
+
+  describe("Bangla and Banglish medical retrieval normalization", () => {
+    it("expands common Bangla and Banglish concepts to their English record terms", () => {
+      const terms = expandMedicalQueryTerms("amar ki fol khabo?");
+      expect(terms).toContain("fruit");
+      expect(terms).toContain("diabetes");
+      expect(terms).toContain("kidney");
+      expect(terms).toContain("allergy");
+      expect(terms).toContain("medication");
+      expect(expandMedicalQueryTerms("Amar matha betha ar jor")).toContain(
+        "fever",
+      );
+      expect(expandMedicalQueryTerms("আমার মাথা ব্যথা")).toContain("headache");
+    });
+
+    it("only requests medical context for questions framed as personal", () => {
+      expect(isPersonalizedHealthQuestion("What fruits should I eat?")).toBe(
+        true,
+      );
+      expect(isPersonalizedHealthQuestion("What are healthy fruits?")).toBe(
+        false,
+      );
+    });
   });
   it("scores a chunk with every field present", () => {
     const score = chunkMatchScoreForTest(

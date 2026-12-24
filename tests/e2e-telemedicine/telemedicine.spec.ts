@@ -343,6 +343,56 @@ test("live call: media, controls, network drop, doctor ends", async () => {
     await patientPage.screenshot({ path: join(resultsDir, "call-patient.png") });
     await doctorPage.screenshot({ path: join(resultsDir, "call-doctor.png") });
 
+    await doctorPage.getByRole("button", { name: "Request Medical Records Access" }).click();
+    await expect(patientPage.getByText(/The doctor is requesting access to your medical records/)).toBeVisible();
+    await patientPage.getByRole("button", { name: "Create and send sharing code" }).click();
+    const sharedCode = (await doctorPage.locator(".in-call-message code").last().textContent())?.trim();
+    expect(sharedCode).toBeTruthy();
+    await expect(doctorPage.getByText("Delivered").last()).toBeVisible();
+    await doctorPage.getByRole("button", { name: "Submit sharing code" }).click();
+    await expect(patientPage.getByText("The access request was sent. The patient must approve it.")).toBeVisible();
+    const accessBeforeApproval = await patientPage.evaluate(async () => {
+      const response = await fetch("/api/access");
+      if (!response.ok) throw new Error("Could not load patient access requests");
+      return response.json();
+    });
+    const expectedDoctorId = seed.doctorV.id;
+    const pendingRequest = accessBeforeApproval.requests.find(
+      (request: { status: string; doctorId: string }) =>
+        request.status === "PENDING" && request.doctorId === expectedDoctorId,
+    );
+    expect(pendingRequest).toBeTruthy();
+    expect(accessBeforeApproval.grants).toHaveLength(0);
+    await expect(patientPage.getByText("Waiting for patient approval.")).toBeVisible({ timeout: 15000 });
+    const approvalResponse = await patientPage.evaluate(async (requestId) => {
+      const response = await fetch("/api/access/decision", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId,
+          decision: "APPROVE",
+          minutes: 30,
+          scope: "ALL",
+          documentIds: [],
+          capabilities: ["READ_RECORDS"],
+        }),
+      });
+      return response.ok;
+    }, pendingRequest._id);
+    expect(approvalResponse).toBe(true);
+    const doctorAccess = await doctorPage.evaluate(async () => {
+      const response = await fetch("/api/access");
+      if (!response.ok) throw new Error("Could not load doctor access grants");
+      return response.json();
+    });
+    expect(doctorAccess.grants).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ patientId: seed.patientA.id, capabilities: ["READ_RECORDS"] }),
+      ]),
+    );
+    await expect(patientPage.getByText("Medical-record access is approved and active.")).toBeVisible({ timeout: 15000 });
+    await expect(doctorPage.getByText("Medical-record access is approved and active.")).toBeVisible({ timeout: 15000 });
+
     // Mute: doctor mic off → patient sees badge + remote audio goes silent.
     await doctorPage.getByRole("button", { name: "Mute microphone" }).click();
     await expect(patientPage.getByText("The other side muted their microphone")).toBeVisible();
@@ -715,7 +765,7 @@ test("prescription: doctor issues after the call, patient views/prints, reminder
     await patientPage.goto("/patient/ai-assistant");
     const askAssistant = async (question: string) => {
       const box = patientPage.getByLabel(
-        "Ask a question about your medical history",
+        "Ask a health or medical-record question",
       );
       await box.fill(question);
       await box.press("Enter");

@@ -284,7 +284,12 @@ test("synthetic patient-pharmacy consent and workspace workflow", async ({
       await (await post(patient, "access/code", {})).json()
     ).code as string;
     expect(
-      (await post(doctor, "access/request", { code: doctorCode })).ok(),
+      (
+        await post(doctor, "access/request", {
+          code: doctorCode,
+          requestedCapabilities: ["READ_RECORDS", "CREATE_OUTPATIENT_ENCOUNTER"],
+        })
+      ).ok(),
     ).toBe(true);
     access = await (await patient.get("/api/access")).json();
     const doctorRequest = access.requests.find(

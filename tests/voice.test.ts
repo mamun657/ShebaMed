@@ -5,8 +5,32 @@ import {
   isGroqTtsEnabled,
   MAX_TRANSCRIPTION_BYTES,
   synthesizeAzureSpeech,
+  synthesizeGroqSpeech,
   transcribeAudio,
 } from "../lib/voice";
+
+function wavAudio(): ArrayBuffer {
+  const buffer = new ArrayBuffer(46);
+  const view = new DataView(buffer);
+  const writeAscii = (offset: number, text: string) => {
+    for (let index = 0; index < text.length; index += 1)
+      view.setUint8(offset + index, text.charCodeAt(index));
+  };
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 38, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, "data");
+  view.setUint32(40, 2, true);
+  return buffer;
+}
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -38,7 +62,7 @@ describe("Groq speech transcription", () => {
     );
     vi.stubGlobal("fetch", fetch);
 
-    const text = await transcribeAudio(new ArrayBuffer(32), "audio/webm;codecs=opus");
+    const text = await transcribeAudio(wavAudio(), "audio/wav");
     expect(text).toBe("Amar HbA1c koto chilo?");
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch.mock.calls[0][0]).toBe(
@@ -61,7 +85,7 @@ describe("Groq speech transcription", () => {
 
     await expect(transcribeAudio(new ArrayBuffer(8), "application/octet-stream"))
       .rejects.toMatchObject({ status: 415 });
-    await expect(transcribeAudio(new ArrayBuffer(8), "audio/webm"))
+    await expect(transcribeAudio(wavAudio(), "audio/wav"))
       .rejects.toMatchObject({ status: 422 });
   });
 
@@ -88,7 +112,7 @@ describe("Groq speech transcription", () => {
     );
     vi.stubGlobal("fetch", fetch);
 
-    await transcribeAudio(new ArrayBuffer(32), "audio/wav", undefined, {
+    await transcribeAudio(wavAudio(), "audio/wav", undefined, {
       language: "Bangla",
     });
     const banglaRequest = fetch.mock.calls[0][1] as RequestInit;
@@ -102,14 +126,40 @@ describe("Groq speech transcription", () => {
         headers: { "Content-Type": "application/json" },
       }),
     );
-    await transcribeAudio(new ArrayBuffer(32), "audio/wav", undefined, {
+    await transcribeAudio(wavAudio(), "audio/wav", undefined, {
       language: "English",
     });
     const englishRequest = fetch.mock.calls[1][1] as RequestInit;
     expect((englishRequest.body as FormData).get("language")).toBe("en");
     expect((englishRequest.body as FormData).get("model")).toBe(
-      "whisper-large-v3-turbo",
+      "whisper-large-v3",
     );
+  });
+});
+
+describe("Groq English text-to-speech", () => {
+  it("uses the Groq speech endpoint and configured model", async () => {
+    vi.stubEnv("GROQ_TTS_ENABLED", "true");
+    vi.stubEnv("GROQ_API_KEY", "synthetic-test-key");
+    vi.stubEnv("GROQ_TTS_MODEL", "canopylabs/orpheus-v1-english");
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(new ArrayBuffer(16), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+
+    expect(isGroqTtsEnabled()).toBe(true);
+    await synthesizeGroqSpeech("A synthetic spoken response.");
+
+    const [url, request] = fetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.groq.com/openai/v1/audio/speech");
+    expect(new Headers(request.headers).get("Authorization")).toBe(
+      "Bearer synthetic-test-key",
+    );
+    expect(JSON.parse(String(request.body))).toMatchObject({
+      model: "canopylabs/orpheus-v1-english",
+      input: "A synthetic spoken response.",
+      response_format: "wav",
+    });
   });
 });
 

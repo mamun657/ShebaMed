@@ -41,18 +41,20 @@ import {
 import { queryHistory } from "@/lib/rag";
 import { conversationTurnSchema } from "@/lib/ai-conversation";
 import {
+  isAzureTtsEnabled,
+  isExternalTtsEnabled,
   isGroqTranscriptionEnabled,
   isGroqTtsEnabled,
-  isAzureTtsEnabled,
   MAX_TRANSCRIPTION_BYTES,
   MAX_TTS_CHARS,
-  synthesizeGroqSpeech,
   synthesizeAzureSpeech,
+  synthesizeGroqSpeech,
   transcribeAudio,
 } from "@/lib/voice";
 import {
   createSharingCode,
   requestAccess,
+  doctorRequestedCapabilitiesSchema,
   requestPharmacyAccess,
   decideAccess,
 } from "@/lib/access";
@@ -1258,10 +1260,16 @@ async function handle(
     }
     if (route === "access/request" && method === "POST") {
       await rateLimit(`request:${uid}`, 10);
-      const code = z.string().min(10).max(100).parse((await read()).code);
-      if (user.role === "DOCTOR") await requestAccess(user, code);
+      const body = z
+        .object({
+          code: z.string().min(10).max(100),
+          requestedCapabilities: doctorRequestedCapabilitiesSchema.optional(),
+        })
+        .parse(await read());
+      if (user.role === "DOCTOR")
+        await requestAccess(user, body.code, body.requestedCapabilities);
       else if (user.role === "PHARMACY")
-        await requestPharmacyAccess(user, code);
+        await requestPharmacyAccess(user, body.code);
       else throw new AppError(403, "Provider account required");
       return json({ ok: true });
     }
@@ -1523,15 +1531,11 @@ async function handle(
       await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
       return json({
         available: isGroqTranscriptionEnabled(),
-        ttsAvailable: isGroqTtsEnabled(),
-        sttProvider: isGroqTranscriptionEnabled() ? "groq-whisper" : null,
-        sttEnabled: process.env.GROQ_STT_ENABLED === "true",
-        groqApiKeyConfigured: !!process.env.GROQ_API_KEY,
-        ttsProvider: isAzureTtsEnabled()
-          ? "azure-speech"
-          : isGroqTtsEnabled()
-            ? "groq-tts"
-            : null,
+        ttsAvailable: isExternalTtsEnabled(),
+        ttsLanguages: {
+          English: isGroqTtsEnabled(),
+          Bangla: isAzureTtsEnabled(),
+        },
         streamingChat: true,
       });
     }
@@ -1548,9 +1552,13 @@ async function handle(
         throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
       const form = await boundedFormData(req, maxRequestBytes);
       const audio = form.get("audio");
-      if (!(audio instanceof File)) throw new AppError(400, "Record a question before transcribing.");
+      if (!(audio instanceof File))
+        throw new AppError(400, "Record a question before transcribing.");
       if (form.get("consent") !== "true")
-        throw new AppError(400, "Confirm that you agree to send this recording for transcription.");
+        throw new AppError(
+          400,
+          "Confirm that you agree to send this recording for transcription.",
+        );
       if (audio.size > MAX_TRANSCRIPTION_BYTES)
         throw new AppError(413, "Recording is too large. Keep it under 10 MB.");
       const languageField = form.get("language");
@@ -1559,9 +1567,12 @@ async function handle(
         .catch("Auto")
         .parse(typeof languageField === "string" ? languageField : "Auto");
       return json({
-        text: await transcribeAudio(await audio.arrayBuffer(), audio.type, req.signal, {
-          language: preferredLanguage,
-        }),
+        text: await transcribeAudio(
+          await audio.arrayBuffer(),
+          audio.type,
+          req.signal,
+          { language: preferredLanguage },
+        ),
       });
     }
     if (route === "ai/speak" && method === "POST") {
@@ -1569,23 +1580,19 @@ async function handle(
       await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
       const body = z
         .object({
-          text: z.string().trim().min(1).max(MAX_TTS_CHARS),
+          text: z
+            .string()
+            .min(1)
+            .max(MAX_TTS_CHARS)
+            .refine((text) => text.trim().length > 0),
           consent: z.literal(true),
-          language: z.enum(["English", "Bangla"]).default("English"),
-          voice: z.string().max(40).optional(),
+          language: z.enum(["English", "Bangla"]),
         })
         .parse(await read());
       const audioBuffer =
-        process.env.AZURE_SPEECH_ENABLED === "true"
-          ? await synthesizeAzureSpeech(body.text, body.language, req.signal)
-          : body.language === "English"
-            ? await synthesizeGroqSpeech(body.text, req.signal, body.voice)
-            : (() => {
-                throw new AppError(
-                  503,
-                  "No Bengali neural voice is configured. Configure AZURE_SPEECH or use a device-local voice.",
-                );
-              })();
+        body.language === "English"
+          ? await synthesizeGroqSpeech(body.text, req.signal)
+          : await synthesizeAzureSpeech(body.text, "Bangla", req.signal);
       return new NextResponse(audioBuffer, {
         status: 200,
         headers: {
@@ -1604,10 +1611,9 @@ async function handle(
           mode: z.enum(["standard", "voice"]).default("standard"),
           sessionStart: z.boolean().default(false),
         })
-        .refine(
-          (val) => val.sessionStart || val.question.trim().length >= 1,
-          { message: "Enter a message or question." },
-        )
+        .refine((val) => val.sessionStart || val.question.trim().length >= 1, {
+          message: "Enter a message or question.",
+        })
         .parse(await read());
       await authorize(user, patientId, "QUERY_MEDICAL_HISTORY");
       if (route === "ai/stream")

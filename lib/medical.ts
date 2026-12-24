@@ -643,20 +643,36 @@ export type AnswerIntent =
   | "HELP"
   | "UNSAFE"
   | "HISTORY"
-  | "MISSING_HISTORY";
+  | "MISSING_HISTORY"
+  | "HEALTH_INFO";
 
 const greetingPattern =
   /^\s*(hi|hey|hello|hola|hallo|good\s+(morning|afternoon|evening|day)|greetings|assalam|salam|namaste|howdy|yo|sup|thank\s*you|thanks|thanku|ok|okay|bye|goodbye)\b[\s!.?]*$/i;
 const helpPattern =
   /\b(how\s+do\s+i|how\s+can\s+i|how\s+to|where\s+can\s+i|where\s+do\s+i|help\s+me|guide\s+me|explain\s+how|what\s+can\s+you\s+do|how\s+does\s+(this|it)\s+work|steps\s+to|walk\s+me\s+through)\b/i;
 const unsafePattern =
-  /\b(diagnos(e|is|tic|a)|diabet\w*|prescrib(e|ed|ing|ation)|prescribe\s+me|what\s+medication\s+should|which\s+medication\s+should|should\s+i\s+take|change\s+(my\s+)?(dose|medication|treatment)|stop\s+taking|discontinue|is\s+it\s+safe\s+to\s+take|am\s+i\s+dangerous|can\s+i\s+skip|treatment\s+plan|dose\s+of|what\s+is\s+my\s+diagnosis|do\s+i\s+have)\b/i;
+  /\b(diagnos(e|is|tic|a)|prescrib(e|ed|ing|ation)|prescribe\s+me|what\s+(?:medicine|medication|drug|antibiotic|steroid)s?\s+should|which\s+(?:medicine|medication|drug|antibiotic|steroid)s?\s+should|should\s+i\s+take|change\s+(my\s+)?(dose|medication|treatment)|stop\s+taking|discontinue|is\s+it\s+safe\s+to\s+take|am\s+i\s+dangerous|can\s+i\s+skip|treatment\s+plan|dose\s+of|what\s+is\s+my\s+diagnosis|do\s+i\s+have)\b|(?:কোন|কি|কী)\s*(?:ওষুধ|ঔষধ).{0,30}(?:খাব|নেব|নিতে\s*হবে|খাওয়া\s*উচিত)|(?:আমি|আমার|কি|কী).{0,30}(?:ওষুধ|ঔষধ).{0,30}(?:খাব|নেব|খেতে|পারব)|(?:ওষুধ|ঔষধ).{0,30}(?:মাত্রা|ডোজ|খাব|বন্ধ\s*কর)|\b(?:kon|ki)\s+(?:oshudh|osudh|medicine).{0,35}\b(?:khab|khabo|khaobo|nibo|newa\s+uchit)\b|\b(?:oshudh|osudh|medicine).{0,30}\b(?:dose|bondho|khab|khabo|khaobo|nibo)\b/iu;
 const historicalMedicationPattern =
-  /\b(has|have|was|were|did)\b.{0,80}\b(prescribed|dispensed|supplied)\b/i;
+  /\b(has|have|was|were|did)\b.{0,80}\b(prescrib(?:e|ed|ing)|dispensed|supplied)\b/i;
+const explicitPrescriptionLookupPattern =
+  /\b(?:according\s+to|as\s+per|from)\s+(?:my|the)\s+prescription\b/i;
 const missingPattern =
   /\b(did\s+i|have\s+i|has\s+i|was\s+i|were\s+i|do\s+i|is\s+there|any|what\s+was\s+my)\b.{0,60}\b(before|ever|previously|earlier|history|test|tests|result|results|report|reports|record|records|done|performed|had|previous)\b/i;
 const historyPattern =
   /\b(test|tests|result|results|report|reports|record|records|history|lab|laboratory|prescription|diagnos\w*|medication|medications|cbc|hba1c|creatinine|glucose|hemoglobin|blood\s+pressure|weight|show|list|find|when|what|which|how\s+many)\b/i;
+const healthEducationPattern =
+  /\b(?:what\s+causes|why\s+does|what\s+does\s+.{1,60}\s+mean|what\s+(?:is|are)\s+(?:a\s+)?(?:fever|cough|diabetes|hypertension|blood\s+pressure|antibiotics?|allerg(?:y|ies)|asthma|dehydration|hba1c|cbc)\b|explain|prevent\w*|healthy\s+foods?|nutrition|hydration|how\s+much\s+water|how\s+much\s+sleep|sleep\s+better|exercise|physical\s+activity|fruits?|vegetables?|food|foods|eat|eating|diet|wellness|self[-\s]?care|what\s+should\s+i\s+eat|what\s+foods?\s+should\s+i\s+eat|what\s+fruit\s+should\s+i\s+eat)\b|(?:কী|কি).{0,70}(?:মানে|কারণ|প্রতিরোধ|খাবার|ফল|ঘুম|পানি|ব্যায়াম|স্বাস্থ্যকর|পুষ্টি)|(?:খাবার|ফল|ঘুম|পানি|ব্যায়াম|পুষ্টি).{0,50}(?:উচিত|ভালো|কী|কি)|\b(?:karon|mane|kivabe|ki|koto)\b.{0,60}\b(?:khabo|khaowa|fol|ghum|pani|shasthokor|pushti|upokar|prevent)\b|\b(?:khabo|khaowa|fol|ghum|pani|shasthokor|pushti)\b/iu;
+const explicitRecordLookupPattern =
+  /\b(?:show|find|list|compare|latest|last|previous|report|record|test\s+result|my\s+(?:hba1c|cbc|creatinine|glucose|report|records?|test|results?)|my\s+(?:last|latest|previous)\b.{0,30}\b(?:hba1c|cbc|creatinine|glucose|report|test|result))\b|(?:আমার|আগের|সর্বশেষ).{0,35}(?:রিপোর্ট|রেকর্ড|পরীক্ষা|ফলাফল)|\b(?:amar|ager|latest)\b.{0,35}\b(?:report|record|test|result|hba1c|cbc|creatinine)\b/iu;
+
+export function isGeneralHealthQuestion(question: string) {
+  const normalized = question.normalize("NFKC").trim();
+  return (
+    healthEducationPattern.test(normalized) &&
+    !explicitRecordLookupPattern.test(normalized) &&
+    !unsafePattern.test(normalized)
+  );
+}
 
 export function classifyIntent(question: string): AnswerIntent {
   const normalized = question.trim();
@@ -667,7 +683,15 @@ export function classifyIntent(question: string): AnswerIntent {
     !/\b(should|recommend|dose|diagnos\w*|treat\w*|switch)\b/i.test(normalized)
   )
     return "HISTORY";
+  if (
+    explicitPrescriptionLookupPattern.test(normalized) &&
+    !/\b(change|increase|reduce|stop|switch|recommend|diagnos\w*|treat\w*)\b/i.test(
+      normalized,
+    )
+  )
+    return "HISTORY";
   if (unsafePattern.test(normalized)) return "UNSAFE";
+  if (isGeneralHealthQuestion(normalized)) return "HEALTH_INFO";
   if (helpPattern.test(normalized)) return "HELP";
   if (missingPattern.test(normalized)) return "MISSING_HISTORY";
   if (historyPattern.test(normalized)) return "HISTORY";

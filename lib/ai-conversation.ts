@@ -52,13 +52,16 @@ const banglishLanguageSignals = new Set([
   "tulona", "parthokko", "poriborton", "reportta", "matha", "betha",
   "bhalo", "valo", "achi", "hoche", "korche", "kortese", "lagche",
   "lagse", "shorir", "jhor", "bomi", "ghum", "khawa", "khaisi",
-  "shash", "koshto", "kharap", "kom", "beshi", "daktar",
+  "shash", "koshto", "kharap", "kom", "beshi", "daktar", "khabo",
+  "khaobo", "khaoa", "khaowa", "fol", "pani", "oshudh", "osudh",
+  "karon", "mane", "shasthokor", "pushti", "upokar",
 ]);
 const strongBanglishSignals = new Set([
   "ami", "amar", "amake", "apni", "apnar", "koro", "dekhao", "koto",
   "chilo", "matha", "betha", "bhalo", "valo", "achi", "hoche",
   "korche", "kortese", "lagche", "lagse", "shorir", "jhor", "bomi",
-  "ghum", "khawa", "khaisi", "shash", "koshto", "kharap", "daktar",
+  "ghum", "khawa", "khaisi",   "shash", "koshto", "kharap", "daktar", "khabo", "khaobo", "khaoa",
+  "khaowa", "fol", "pani", "oshudh", "osudh",
 ]);
 
 export function detectAnswerLanguage(text: string): "English" | "Bangla" {

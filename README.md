@@ -98,6 +98,7 @@ The assistant uses patient-authorized medical information to provide contextual 
 
 ### 5. MedAdhere – Medication Management
 
+<<<<<<< HEAD
 - Personalized medication plans.
 - Automatic dose scheduling.
 - Upcoming, due, overdue, taken, skipped, and snoozed statuses.
@@ -106,9 +107,24 @@ The assistant uses patient-authorized medical information to provide contextual 
 - Medication history and adherence tracking.
 - Prescription-based medication plan creation.
 - Offline schedule access and synchronization support.
+=======
+- Ask questions about the patient's currently authorized records.
+- Retrieve structured observations and relevant passages from stored documents.
+- Return source-document and page references where supporting evidence is available.
+- Validate source quotations against the retrieved text before returning cited answers.
+- Answer supported medication-name questions directly against current authorized records, so saved patient corrections can be found without relying on a stale AI answer cache.
+- Support English and Bangla answer modes.
+- Detect the language of each latest patient message, including common Banglish, and match the response language automatically.
+- Keep a bounded recent conversation in browser memory for follow-up references; retrieve authorized medical evidence again for each answer.
+- Support continuous microphone conversations with explicit transcription consent, transcript review, and mute, pause, restart, and end controls.
+- Use Groq Whisper for multilingual transcription, Groq TTS for English playback, and optional Azure Speech for Bengali playback; device voices remain a fallback.
+- Re-check authorization before returning an answer and keep cached answers patient-specific.
+- Apply bounded retrieval and request limits.
+>>>>>>> 4ab7814 (add feature)
 
 ### 6. Doctor Workspace
 
+<<<<<<< HEAD
 - Doctor registration and professional profiles.
 - Manual BMDC verification workflow.
 - Appointment management.
@@ -120,6 +136,9 @@ The assistant uses patient-authorized medical information to provide contextual 
 - Telemedicine consultation management.
 
 ### 7. Pharmacy Workspace
+=======
+**Retrieval design:** the current implementation uses MongoDB structured queries and text search with bounded fallback retrieval. It is not a vector-embedding or semantic-search database. Synonym coverage, OCR quality, wording differences, and very large histories can affect retrieval completeness.
+>>>>>>> 4ab7814 (add feature)
 
 - Pharmacy registration and professional review.
 - Patient-authorized record access.
@@ -193,7 +212,33 @@ For detailed results and limitations, see [`docs/benchmark-and-validation.md`](d
 
 ## 6. Project Documentation
 
+<<<<<<< HEAD
 The `docs/` directory contains detailed technical documentation covering:
+=======
+```mermaid
+flowchart LR
+    UI[Browser / Next.js UI] --> API[Next.js Node.js API]
+    API --> AUTH[Session & capability checks]
+    AUTH --> DB[(MongoDB replica set)]
+    DB --> GRID[GridFS private originals]
+    DB --> JOBS[Persistent processing jobs]
+    JOBS --> WORKER[Separate Node.js worker]
+    WORKER --> PDF[PDF.js text / page rendering]
+    WORKER --> OCR[Tesseract OCR]
+    PDF --> TEXT[Page-level extracted text]
+    OCR --> TEXT
+    TEXT --> GROQ[Groq text model]
+    GROQ --> VALIDATE[Zod & source-grounding checks]
+    VALIDATE --> DB
+    API --> RETRIEVAL[Authorized history retrieval]
+    RETRIEVAL --> GROQ
+    RETRIEVAL --> API
+    UI -->|Consent-gated recording| STT[Groq Whisper transcription]
+    UI -->|Consented English speech| GROQ_TTS[Groq TTS]
+    UI -->|Consented Bangla speech| AZURE_TTS[Azure Speech]
+    API --> UI
+```
+>>>>>>> 4ab7814 (add feature)
 
 - System architecture and database design.
 - AI assistant and RAG implementation.
@@ -230,7 +275,64 @@ npm ci
 
 Copy `.env.example` to `.env.local` and configure the required MongoDB connection, database name, application secret, application URL, and Groq credentials.
 
+<<<<<<< HEAD
 **Initialize the database:**
+=======
+**Windows PowerShell**
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+**macOS / Linux**
+
+```bash
+cp .env.example .env.local
+```
+
+Generate a strong application secret:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Configure the following values in `.env.local`:
+
+| Variable | Required | Description |
+|---|---:|---|
+| `MONGODB_URI` | Yes | MongoDB replica-set connection string |
+| `MONGODB_DB_NAME` | Yes | Database name; the example uses `shebamed` |
+| `AUTH_SECRET` | Yes | Random secret of at least 32 characters for token and code digests |
+| `NEXT_PUBLIC_APP_URL` | Yes | Exact application origin, e.g. `http://localhost:3000` |
+| `GROQ_API_KEY` | For AI features | Server-side Groq API key |
+| `GROQ_TEXT_MODEL` | For AI features | JSON-capable text model available to your Groq account |
+| `GROQ_STT_ENABLED` | Optional | Set to `true` after privacy review to enable consent-based Groq Whisper transcription; default `false` |
+| `GROQ_STT_MODEL` | Optional | Groq Whisper model; defaults to `whisper-large-v3` |
+| `GROQ_TTS_ENABLED` | Optional | Enable Groq English TTS behind server-side credentials; default `false` |
+| `GROQ_TTS_MODEL` | Optional | Groq English speech model; defaults to `canopylabs/orpheus-v1-english` |
+| `AZURE_SPEECH_ENABLED` | Optional | Enable Azure Bengali neural TTS; default `false` |
+| `AZURE_SPEECH_REGION` / `AZURE_SPEECH_KEY` | Required with Azure TTS | Azure Speech region and server-side subscription key |
+| `AZURE_SPEECH_VOICE` | Optional | Bangla voice override: `bn-BD-NabanitaNeural` or `bn-BD-PradeepNeural` |
+| `MONGODB_DNS_SERVERS` | Optional | Comma-separated DNS resolver addresses for Atlas SRV lookup issues |
+| `MAX_FILE_MB` | Optional | Maximum upload size in MB; default `5` |
+| `MAX_PAGES` | Optional | Maximum PDF page count; default `10` |
+| `PATIENT_STORAGE_MB` | Optional | Per-patient original-file reservation; default `25` MB |
+| `TOTAL_STORAGE_MB` | Optional | Total original-file reservation; default `200` MB |
+| `OCR_LANGUAGES` | Optional | Tesseract language codes; default `eng` |
+| `OCR_LANG_PATH` | Optional | Local directory containing configured Tesseract trained-data files |
+| `WEB_PUSH_VAPID_PUBLIC_KEY` | For push reminders | MedAdhere Web Push public key; see `docs/medadhere.md` |
+| `WEB_PUSH_VAPID_PRIVATE_KEY` | For push reminders | MedAdhere Web Push private key; server and worker only |
+| `WEB_PUSH_SUBJECT` | For push reminders | `mailto:` or `https:` contact for push services |
+| `DEMO_PASSWORD` | For demo seed | Strong password used for synthetic demonstration accounts |
+
+Keep `.env.local` private. Never commit database credentials, application secrets, or AI keys. Do not expose private credentials through variables prefixed with `NEXT_PUBLIC_`.
+
+The example model name in `.env.example` is only a starting point. Confirm that the model is currently available to your Groq account and supports the required JSON response mode. Model availability and account limits can change.
+
+**Optional Bengali OCR:** Bengali OCR can be configured by setting `OCR_LANGUAGES=eng+ben` and pointing `OCR_LANG_PATH` to a local directory containing both English and Bengali Tesseract trained-data files. The required trained data is not downloaded automatically, and Bengali OCR accuracy has not been evaluated in this project.
+
+### 4. Check and Initialize MongoDB
+>>>>>>> 4ab7814 (add feature)
 
 ```bash
 npm run db:check
@@ -275,7 +377,94 @@ The project includes owner-reported real-world telemedicine testing and doctor-s
 
 The current evidence does not establish clinical validation, medical-device certification, independent security certification, or measured healthcare cost savings. The platform requires further clinical, privacy, security, and operational evaluation before being used as a production healthcare service.
 
+<<<<<<< HEAD
 See the detailed evidence and limitations in the `docs/` directory.
+=======
+Important limitations remain:
+
+- Mobile-number ownership is unverified; there is no OTP, SMS, or email verification.
+- The system has not undergone independent penetration testing, clinical evaluation, or regulatory certification.
+- There is no malware scanning for uploaded files.
+- Extracted document evidence and medical questions may be sent to Groq from server-side processing. Review provider terms, retention, jurisdiction, consent, and applicable obligations before any real-data use.
+- Voice recording is sent to Groq only after explicit transcription consent. Answer text is sent to Groq TTS or Azure Speech only after the separate speech-provider consent; browser-local speech remains available as a fallback.
+- Bengali OCR quality has not been evaluated; Bangla interface/answer support does not imply validated Bengali document extraction.
+- Account deletion/export, formal retention automation, backup/restore, monitoring, and parts of session lifecycle management require further work.
+- Upload metadata and GridFS writes are not one atomic operation; crash-safe reconciliation and operational recovery need further hardening.
+- Comprehensive hostile-document/decompression defenses and per-job operating-system resource isolation remain production work.
+- Revocation prevents future protected requests but cannot remove information already viewed or downloaded.
+- There is no FHIR endpoint/export, validator-certified FHIR conformance, DGHS connection, or hospital-system integration in this release.
+- No hosted production service is included. The current architecture requires a Node.js environment and a separately supervised long-running worker; static-only hosting is not sufficient.
+
+**Do not use real patient information with this MVP.** Use only the synthetic records supplied in `demo/` or other fictional test data while developing and evaluating the project.
+
+## 🛣️ Future Roadmap
+
+Potential areas for further development include:
+
+- Verified patient/provider identity and stronger account-recovery workflows.
+- More complete Bangla localization and evaluated Bengali OCR.
+- Stronger document security, malware scanning, resource isolation, and upload recovery.
+- Formal account export/deletion, retention, backup/restore, and operational monitoring.
+- Improved historical retrieval coverage and systematic evaluation of citation accuracy and unsupported answers.
+- FHIR R4 export with terminology mapping and independent conformance validation.
+- Real integrations for appointment scheduling, teleconsultation, SMS and email medication reminders, wellness measurements, and pharmacy inventory/order management, each with separate consent and safety review.
+- Independent security, privacy, usability, and clinical evaluation before any real-world healthcare deployment.
+
+## 📂 Repository Structure
+
+```text
+ShebaMed-main/
+├── app/
+│   ├── [role]/                  # Role-based workspace routing
+│   ├── actions/                 # Server actions, including locale preference
+│   └── api/[...path]/           # Node.js API dispatcher
+├── components/
+│   ├── connect/                 # Appointment and consultation previews
+│   ├── medications/             # MedAdhere medication plans, reminders, and adherence
+│   ├── pharmacy/                # Pharmacy workflows and preview modules
+│   ├── pulse/                   # Wellness/Pulse preview
+│   ├── ui/                      # Shared interface components
+│   └── workspace.tsx            # Main workspace experience
+├── demo/                        # Synthetic reports and fixtures
+├── docs/                        # Architecture, security, processing, and test notes
+├── images/                      # Project concept illustrations
+├── lib/                          # Authentication, access, DB, OCR, AI, and domain logic
+├── scripts/                      # Database, worker, and maintenance scripts
+├── tests/                        # Unit, integration, and Playwright tests
+├── .env.example
+├── package.json
+└── README.md
+```
+
+## 📚 Project Documentation
+
+The `docs/` directory contains deeper implementation notes:
+
+- `docs/problem-statement.md` — problem framing and evaluation hypothesis.
+- `docs/proposed-solution.md` — product approach and scope.
+- `docs/system-architecture.md` — application, database, worker, OCR, and AI flow.
+- `docs/database-design.md` — collections, indexes, provenance, and persistence model.
+- `docs/authentication.md` — registration, sessions, recovery, and rate limits.
+- `docs/doctor-access.md` — doctor/pharmacy consent and access rules.
+- `docs/document-processing.md` — upload validation, PDF extraction, OCR, and processing jobs.
+- `docs/ai-rag.md` — retrieval, evidence validation, caching, and AI guardrails.
+- `docs/medadhere.md` — medication plans, dose events, reminders, Web Push, and adherence.
+- `docs/security-privacy.md` — implemented controls and outstanding privacy work.
+- `docs/interoperability.md` — candidate FHIR R4 mappings and current gaps.
+- `docs/deployment.md` — local setup, worker requirements, and hosting constraints.
+- `docs/testing-results.md` — dated verification report and reproduction guidance.
+- `docs/frontend-integration-plan.md` — preview modules and possible future integrations.
+- `docs/pulse-monitoring.md` — camera-based Pulse behavior, quality gates, and limitations.
+- `docs/pulse-benchmark-report.md` — synthetic benchmark results and evidence boundaries.
+- `docs/pulse-implementation-progress.md` — Pulse implementation details and status.
+- `docs/pulse-qa-report.md` — Pulse test and verification results.
+
+## 📌 Conclusion
+
+ShebaMed is a patient-controlled medical memory project designed to make outpatient records easier to organize, review, retrieve, and share with permission. Its foundation combines private original-document storage, local OCR, AI-assisted extraction, source-aware history retrieval, and short-lived provider access grants.
+
+The project deliberately keeps extracted information and verified medical records distinct. Its current scope is a **controlled MVP for synthetic-data evaluation**, not a clinically validated healthcare product. Identity verification, privacy operations, document security, clinical evaluation, and deployment hardening must be completed before real-world use.
+>>>>>>> 4ab7814 (add feature)
 
 ---
 

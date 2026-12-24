@@ -172,7 +172,7 @@ test("patient, doctor and admin screens use the selected language", async ({
   ).toBeVisible();
 });
 
-test("records and AI controls localize while source content and answer overrides remain intact", async ({
+test("records and AI answers localize while response language follows each message", async ({
   page,
 }) => {
   const browserErrors: string[] = [];
@@ -211,7 +211,7 @@ test("records and AI controls localize while source content and answer overrides
       diagnoses: [],
     },
   };
-  let aiLanguage = "";
+  const aiLanguages: string[] = [];
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/api/auth/me")) {
@@ -236,9 +236,13 @@ test("records and AI controls localize while source content and answer overrides
       await route.fulfill({ json: { records: [record] } });
     } else if (url.pathname.endsWith("/api/records/" + record._id)) {
       await route.fulfill({ json: { record } });
+    } else if (url.pathname.endsWith("/api/ai/voice-status")) {
+      await route.fulfill({
+        json: { available: false, ttsAvailable: false },
+      });
     } else if (url.pathname.endsWith("/api/ai/stream")) {
       const request = route.request().postDataJSON() as { language: string };
-      aiLanguage = request.language;
+      aiLanguages.push(request.language);
       const answer =
         request.language === "Bangla" || request.language === "Auto"
           ? "কৃত্রিম পরীক্ষার ফল 5.4%।"
@@ -303,11 +307,13 @@ test("records and AI controls localize while source content and answer overrides
 
   await page.goto("/patient/ai-assistant");
   await page.getByLabel("ভয়েস ও ভাষার সেটিংস").click();
-  const language = page.getByLabel("উত্তরের ভাষা", { exact: true });
-  await expect(language).toHaveValue("Auto");
+  await expect(page.getByLabel("উত্তরের ভাষা", { exact: true })).toHaveValue(
+    "Auto",
+  );
   await expect(
-    page.getByText("ভয়েস ইনপুট চালু নেই।", { exact: false }),
+    page.getByRole("button", { name: "ভয়েস কথোপকথন মোড খুলুন" }),
   ).toBeVisible();
+  await page.getByLabel("ভয়েস ও ভাষার সেটিংস").click();
   await page
     .getByRole("button", { name: "আমি কি আগে HbA1c পরীক্ষা করিয়েছি?" })
     .click();
@@ -316,22 +322,19 @@ test("records and AI controls localize while source content and answer overrides
   ).toBeVisible();
   await expect(page.getByText("কৃত্রিম পরীক্ষার ফল 5.4%।")).toBeVisible();
   await expect(page.getByText("HbA1c 5.4%", { exact: true })).toBeVisible();
-  expect(aiLanguage).toBe("Bangla");
-  await language.selectOption("English");
+  expect(aiLanguages).toEqual(["Bangla"]);
+  await page.getByRole("textbox").fill("What was my HbA1c result?");
+  await page.getByRole("button", { name: /প্রশ্ন পাঠান|Send question/ }).click();
+  await expect(page.getByText("The synthetic result is 5.4%.")).toBeVisible();
+  expect(aiLanguages).toEqual(["Bangla", "English"]);
   await page
     .getByRole("button", { name: "ভাষা ইংরেজিতে পরিবর্তন করুন" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  const englishLanguage = page.getByLabel("Answer language", { exact: true });
-  await expect(englishLanguage).toHaveValue("English");
-  await englishLanguage.selectOption("Bangla");
   await page
     .getByRole("button", { name: "Switch language to Bangla" })
     .click();
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
-  await expect(
-    page.getByLabel("উত্তরের ভাষা", { exact: true }),
-  ).toHaveValue("Bangla");
   expect(browserErrors).toEqual([]);
 });
 

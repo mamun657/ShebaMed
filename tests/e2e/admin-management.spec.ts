@@ -181,9 +181,13 @@ test("admin review actions reflect independent states and hide duplicate actions
     if (width <= 900) {
       await expect(page.locator(".admin-user-cards")).toBeVisible();
       await expect(page.locator(".admin-users-table")).toBeHidden();
+      await expect(page.locator(".admin-user-card").first().getByText("+8801711111111", { exact: true })).toBeVisible();
+      await expect(page.locator(".admin-user-card").first().getByRole("button", { name: "Copy phone number" })).toBeVisible();
     } else {
       await expect(page.locator(".admin-user-cards")).toBeHidden();
       await expect(page.locator(".admin-users-table")).toBeVisible();
+      await expect(page.locator(".admin-users-table tbody tr").first().getByText("+8801711111111", { exact: true })).toBeVisible();
+      await expect(page.locator(".admin-users-table tbody tr").first().getByRole("button", { name: "Copy phone number" })).toBeVisible();
     }
     const actions = page.locator(
       width <= 900

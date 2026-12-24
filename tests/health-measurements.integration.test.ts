@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
-import { connection, db, setup } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import {
   createHealthMeasurement,
   healthSummary,
@@ -19,18 +23,14 @@ let otherPatientId = "";
 
 describe.skipIf(!enabled)("health measurement MongoDB integration", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME = `shebamed_test_${randomBytes(8).toString("hex")}`;
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
     patientId = new ObjectId().toHexString();
     otherPatientId = new ObjectId().toHexString();
-    await setup();
   });
 
   afterAll(async () => {
-    if (!enabled) return;
-    await (await db()).dropDatabase();
-    await connection().close();
+    if (enabled) await cleanupTestDatabase();
   });
 
   it("persists patient-owned entries, deduplicates retries, and resolves current summary values", async () => {

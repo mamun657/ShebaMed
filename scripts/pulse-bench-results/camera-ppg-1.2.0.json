@@ -1,0 +1,376 @@
+{
+  "benchmark": "synthetic-ppg-algorithm-verification",
+  "algorithmVersion": "camera-ppg-1.2.0",
+  "generatedAt": "2026-12-24T17:28:40.328Z",
+  "note": "Synthetic signal verification only; this output is not device-level or clinical accuracy evidence.",
+  "summary": {
+    "validScenarioCount": 21,
+    "acceptedValidCount": 15,
+    "acceptedMeasurementRate": 0.7142857142857143,
+    "rejectedValidCount": 6,
+    "rejectedMeasurementRate": 0.2857142857142857,
+    "invalidSignalCount": 1,
+    "invalidSignalAcceptedCount": 0,
+    "invalidSignalAcceptanceRate": 0,
+    "maeBpm": 0.4666666666666667,
+    "meanErrorBpm": 0.3333333333333333,
+    "rmseBpm": 0.6831300510639732,
+    "within5Bpm": 1,
+    "within10Bpm": 1,
+    "accuracyDenominator": "accepted valid-rate synthetic scenarios only"
+  },
+  "results": [
+    {
+      "name": "clean-45bpm",
+      "referenceBpm": 45,
+      "estimatedBpm": 45,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 1.906677316822797,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.043165467625899345,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "clean-60bpm",
+      "referenceBpm": 60,
+      "estimatedBpm": 60,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.482235099535137,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 2.2204460492502731e-16,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "clean-75bpm",
+      "referenceBpm": 75,
+      "estimatedBpm": 76,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.457817711053383,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.012048192771084355,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "clean-90bpm",
+      "referenceBpm": 90,
+      "estimatedBpm": 89,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.0960289862774824,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.014084507042253542,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "clean-120bpm",
+      "referenceBpm": 120,
+      "estimatedBpm": 121,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 1.4898721112083169,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.05769230769230767,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "clean-150bpm",
+      "referenceBpm": 150,
+      "estimatedBpm": 150,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 1.1572193211476172,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "sample-rate-8hz",
+      "referenceBpm": 75,
+      "estimatedBpm": 75,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 8,
+        "coverage": 0.9499999999999961,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 1.7432900522006787,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.06666666666666671,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "sample-rate-30hz",
+      "referenceBpm": 75,
+      "estimatedBpm": 75,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 30.000000000000373,
+        "coverage": 0.9500000000000135,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 3.186870735458788,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.03592814371257491,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "sampling-jitter",
+      "referenceBpm": 75,
+      "estimatedBpm": 75,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 15.11082777284216,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.4720115446765334,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.009594804030443426,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "baseline-drift",
+      "referenceBpm": 75,
+      "estimatedBpm": 76,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.457817711053383,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.012048192771084355,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "slow-brightness-drift",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "FAIR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 0.1082224278399103,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "exposure-step-clipping",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "POOR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 0.5022222222222222,
+        "signalToNoiseRatio": 0.13339734964370578,
+        "motionArtifactFraction": 0.0022271714922048997,
+        "intervalVariation": 1,
+        "validIntervals": 0
+      }
+    },
+    {
+      "name": "gaussian-noise",
+      "referenceBpm": 75,
+      "estimatedBpm": 75,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 1.9299539551408573,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.08333333333333318,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "lower-pulse-amplitude",
+      "referenceBpm": 75,
+      "estimatedBpm": 75,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.1306020582221814,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.08333333333333318,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "higher-pulse-amplitude",
+      "referenceBpm": 75,
+      "estimatedBpm": 76,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.5040979705184125,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.012048192771084355,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "missed-beats",
+      "referenceBpm": 75,
+      "estimatedBpm": 76,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.221204345954695,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.01818181818181821,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "extra-oscillation",
+      "referenceBpm": 75,
+      "estimatedBpm": 76,
+      "accepted": true,
+      "quality": "GOOD",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.457817711053383,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.012048192771084355,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "irregular-intervals",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "FAIR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.2320323061928202,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.23170731707317066,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "motion-burst",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "FAIR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.457817711053383,
+        "motionArtifactFraction": 0.14699331848552338,
+        "intervalVariation": 0.012048192771084355,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "dropped-frames",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "FAIR",
+      "metrics": {
+        "sampleRateHz": 12.19376391982175,
+        "coverage": 0.9499999999999936,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 2.2654480284592924,
+        "motionArtifactFraction": 0.03287671232876712,
+        "intervalVariation": 1.3877787807814203e-16,
+        "validIntervals": 7
+      }
+    },
+    {
+      "name": "low-amplitude-invalid",
+      "referenceBpm": 75,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "POOR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 0.9028594129423287,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 1,
+        "validIntervals": 0
+      }
+    },
+    {
+      "name": "no-pulse-invalid",
+      "referenceBpm": null,
+      "estimatedBpm": null,
+      "accepted": false,
+      "quality": "FAIR",
+      "metrics": {
+        "sampleRateHz": 14.999999999999906,
+        "coverage": 0.9499999999999926,
+        "exposureFraction": 1,
+        "signalToNoiseRatio": 0.8714509959429246,
+        "motionArtifactFraction": 0,
+        "intervalVariation": 0.3868613138686131,
+        "validIntervals": 7
+      }
+    }
+  ]
+}

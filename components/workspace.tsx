@@ -20,6 +20,9 @@ import {
   FlaskConical,
   ClipboardList,
   Copy,
+  QrCode,
+  ScanLine,
+  Share2,
   Search,
   RefreshCw,
   Users,
@@ -67,6 +70,10 @@ import { GuestWorkspace } from "./guest-workspace";
 import { NotificationBell } from "./medications/notification-center";
 import { PatientDashboard } from "./patient-dashboard/patient-dashboard";
 import { ProfilePictureManager } from "./profile-picture";
+import {
+  SharingCodeQr,
+  SharingCodeScanner,
+} from "./sharing-code-tools";
 
 function SectionLoading() {
   return <div className="panel loading" role="status">Loading…</div>;
@@ -191,6 +198,9 @@ type RequestItem = {
   providerRole?: string;
   doctorName?: string;
   doctorShebamedId?: string;
+  doctorBmdcNumber?: string;
+  doctorVerificationStatus?: string;
+  requestedCapabilities?: string[];
   pharmacyName?: string;
   pharmacyStaffName?: string;
   pharmacyShebamedId?: string;
@@ -337,6 +347,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
   const searchParams = useSearchParams();
   const { locale } = useI18n();
   const [load, setLoad] = useState<WorkspaceLoad>({ scope: "", pending: false, data: {}, errors: {} }),
+    [identity, setIdentity] = useState<WorkspaceSession>(),
     [hasSession, setHasSession] = useState(false),
     [selectedPatient, setSelectedPatient] = useState(""),
     [error, setError] = useState(""),
@@ -348,6 +359,8 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
     [category, setCategory] = useState("ALL"),
     [year, setYear] = useState("ALL"),
     [code, setCode] = useState(""),
+    [showSharingQr, setShowSharingQr] = useState(false),
+    [scannerOpen, setScannerOpen] = useState(false),
     [openRecord, setOpenRecord] = useState<{ scope: string; id: string } | null>(null),
     [modal, setModal] = useState<{ selection: typeof openRecord; record: RecordItem } | null>(null),
     [editRecord, setEditRecord] = useState<RecordItem | null>(null);
@@ -359,8 +372,8 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
   const plan = workspacePlan(role, route, patientId);
   const scope = JSON.stringify([role, route, patientId]);
   const current = load.scope === scope ? load : undefined;
-  const user = current?.session?.user;
-  const profile = current?.session?.profile ?? {};
+  const user = current?.session?.user ?? identity?.user;
+  const profile = current?.session?.profile ?? identity?.profile ?? {};
   const { access, records: recordList, detail: recordDetail, admin } = current?.data ?? {};
   const records = recordList?.records ?? [];
   const requests = access?.requests ?? [];
@@ -398,6 +411,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
     controller.current?.abort();
     accountId.current = "";
     setHasSession(false);
+    setIdentity(undefined);
     setLoad({ scope, pending: false, data: {}, errors: {} });
     setSelectedPatient("");
     setOpenRecord(null);
@@ -444,6 +458,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
           return;
         }
         accountId.current = session.user._id;
+        setIdentity(session);
         setHasSession(true);
         update((previous) => ({ ...previous, session }));
       },
@@ -936,7 +951,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                 {role === "patient" && section === "medications"
                   ? "See today's medicines, add new ones, and get reminders."
                   : role === "patient" && section === "pulse"
-                    ? "Explore a simulated wellness experience. No camera or sensor is used."
+                    ? "Estimate pulse from your smartphone camera. Raw camera frames stay on your device."
                     : role === "patient" && section === "consult"
                       ? "Book a video consultation with a BMDC-verified doctor."
                       : role === "patient" && section === "pharmacy"
@@ -975,8 +990,16 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
             <div role="alert" className="error" key={index}>{message}</div>
           ))}
           {notice && (
-            <div role="status" className="notice">
-              {notice}
+            <div role="status" className="notice notice-dismissible">
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="notice-dismiss"
+                aria-label="Dismiss notification"
+                onClick={() => setNotice("")}
+              >
+                ×
+              </button>
             </div>
           )}
           {!hasSession && waitingForPage ? (
@@ -1060,6 +1083,7 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                   <ConsultationRoom
                     appointmentId={path[2]}
                     waitingFor="doctor"
+                    role="patient"
                     onExit={() => router.push("/patient/consult")}
                   />
                 ) : role === "patient" && section === "consult" ? (
@@ -1571,25 +1595,71 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                               <button
                                 aria-label="Copy sharing code"
                                 onClick={() =>
-                                  void navigator.clipboard.writeText(code)
+                                  void navigator.clipboard.writeText(code).then(
+                                    () => setNotice("Sharing code copied"),
+                                    (reason: unknown) => reportError(reason),
+                                  )
                                 }
                               >
                                 <Copy size={18} />
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => setShowSharingQr((shown) => !shown)}
+                                aria-expanded={showSharingQr}
+                              >
+                                <QrCode size={18} /> {showSharingQr ? "Hide QR code" : "Show QR code"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (navigator.share) {
+                                    void navigator.share({ text: code }).then(
+                                      () => setNotice("Sharing code ready to share"),
+                                      (reason: unknown) => {
+                                        if (
+                                          !(reason instanceof DOMException) ||
+                                          reason.name !== "AbortError"
+                                        )
+                                          reportError(reason);
+                                      },
+                                    );
+                                  } else {
+                                    void navigator.clipboard.writeText(code).then(
+                                      () => setNotice("Sharing code copied"),
+                                      reportError,
+                                    );
+                                  }
+                                }}
+                              >
+                                <Share2 size={18} /> Share code
+                              </button>
                               <small>Expires in 10 minutes · Single use</small>
+                              {showSharingQr && <SharingCodeQr code={code} />}
                             </div>
                           )}
                         </>
                       ) : (
+                        <>
                         <form
-                          className="inline-form"
+                          className={
+                            role === "doctor"
+                              ? "inline-form access-request-form"
+                              : "inline-form"
+                          }
                           onSubmit={(e) => {
                             e.preventDefault();
-                            const data = Object.fromEntries(
-                              new FormData(e.currentTarget),
-                            );
+                            const submittedCode = code.trim();
+                            const form = new FormData(e.currentTarget);
+                            const requestedCapabilities = form.getAll("requestedCapabilities");
                             void action(
-                              () => api("access/request", "POST", data),
+                              async () => {
+                                await api("access/request", "POST", {
+                                  code: submittedCode,
+                                  ...(role === "doctor" ? { requestedCapabilities } : {}),
+                                });
+                                setCode("");
+                              },
                               "Request sent. Waiting for the patient.",
                             );
                           }}
@@ -1598,8 +1668,31 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                             name="code"
                             aria-label="Sharing code"
                             placeholder="Patient’s sharing code"
+                            value={code}
+                            onChange={(event) => setCode(event.target.value)}
                             required
                           />
+                          {role === "doctor" && (
+                            <fieldset className="requested-capabilities">
+                              <legend>Requested permissions (you decide what to allow)</legend>
+                              {[
+                                ["READ_RECORDS", "Read medical records"],
+                                ["QUERY_MEDICAL_HISTORY", "Search medical history"],
+                                ["ADD_CLINICAL_DOCUMENT", "Add clinical documents"],
+                                ["CREATE_OUTPATIENT_ENCOUNTER", "Create outpatient encounters"],
+                              ].map(([value, description]) => (
+                                <label className="checkbox" key={value}>
+                                  <input
+                                    type="checkbox"
+                                    name="requestedCapabilities"
+                                    value={value}
+                                    defaultChecked={value === "READ_RECORDS" || value === "QUERY_MEDICAL_HISTORY"}
+                                  />
+                                  {description}
+                                </label>
+                              ))}
+                            </fieldset>
+                          )}
                           <Button
                             disabled={
                               busy || user.professionalStatus !== "APPROVED"
@@ -1608,6 +1701,24 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                             Request access
                           </Button>
                         </form>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="small"
+                          onClick={() => setScannerOpen((open) => !open)}
+                          aria-expanded={scannerOpen}
+                        >
+                          <ScanLine size={17} /> {scannerOpen ? "Close QR scanner" : "Scan QR code"}
+                        </Button>
+                        {scannerOpen && (
+                          <SharingCodeScanner
+                            onCode={(value) => {
+                              setCode(value);
+                              setScannerOpen(false);
+                            }}
+                          />
+                        )}
+                        </>
                       )}
                     </div>
                     <section className="panel">
@@ -1634,6 +1745,21 @@ function AuthenticatedWorkspace({ role }: { role: string }) {
                                 {" · "}
                                 {date(r.createdAt)}
                               </small>
+                              {role === "patient" && r.providerRole !== "PHARMACY" && (
+                                r.doctorVerificationStatus === "VERIFIED" ? (
+                                  <small>
+                                    BMDC verified{r.doctorBmdcNumber ? ` · ${r.doctorBmdcNumber}` : ""}
+                                  </small>
+                                ) : (
+                                  <small>Professional verification status unavailable</small>
+                                )
+                              )}
+                              {role === "patient" && r.providerRole !== "PHARMACY" && !!r.requestedCapabilities?.length && (
+                                <small>
+                                  Requested permissions:{" "}
+                                  {r.requestedCapabilities.map(label).join(", ")}
+                                </small>
+                              )}
                               <span
                                 className={
                                   "badge " +
@@ -2584,6 +2710,7 @@ function ApprovalForm({
         ["ADD_CLINICAL_DOCUMENT", "Add own notes and documents"],
         ["CREATE_OUTPATIENT_ENCOUNTER", "Write outpatient encounters"],
       ];
+  const requestedCapabilities = request.requestedCapabilities;
   return (
     <Localize>
     <form
@@ -2642,8 +2769,11 @@ function ApprovalForm({
               type="checkbox"
               name="capabilities"
               value={c}
-              defaultChecked={
-                c === "READ_RECORDS" || c === "QUERY_MEDICAL_HISTORY"
+              defaultChecked={requestedCapabilities
+                ? requestedCapabilities.includes(c)
+                : c === "READ_RECORDS" || c === "QUERY_MEDICAL_HISTORY"}
+              disabled={
+                !!requestedCapabilities && !requestedCapabilities.includes(c)
               }
             />
             {label(c)}
@@ -3460,6 +3590,7 @@ function AdminPanel({
                 <th>Name</th>
                 <th>User ID</th>
                 <th>Role</th>
+                <th>Phone</th>
                 <th>Registered</th>
                 <th>Professional state</th>
                 <th>Status</th>
@@ -3472,6 +3603,23 @@ function AdminPanel({
                     <td className="medical-value admin-user-name">{u.name}</td>
                     <td className="medical-value admin-user-id">{u.shebamedId}</td>
                     <td>{u.role}</td>
+                    <td className="admin-user-phone">
+                      <span>{u.phoneE164 || "—"}</span>
+                      <button
+                        type="button"
+                        className="admin-copy-phone"
+                        aria-label="Copy phone number"
+                        disabled={!u.phoneE164}
+                        onClick={() =>
+                          void navigator.clipboard.writeText(u.phoneE164).then(
+                            () => setSuccessMessage("Phone number copied"),
+                            onError,
+                          )
+                        }
+                      >
+                        <Copy size={15} />
+                      </button>
+                    </td>
                     <td>{timestamp(u.createdAt)}</td>
                     <td><span className="badge">{accountVerification(u)}</span></td>
                     <td><span className={"badge " + (u.status === "ACTIVE" ? "good" : u.status === "DELETED" ? "bad" : "warn")}>{u.status}</span></td>
@@ -3496,6 +3644,23 @@ function AdminPanel({
                 <span className={"badge " + (account.status === "ACTIVE" ? "good" : account.status === "DELETED" ? "bad" : "warn")}>{account.status}</span>
                 <span className="badge">{accountVerification(account)}</span>
               </div>
+              <p className="admin-user-phone">
+                <span>{account.phoneE164 || "—"}</span>
+                <button
+                  type="button"
+                  className="admin-copy-phone"
+                  aria-label="Copy phone number"
+                  disabled={!account.phoneE164}
+                  onClick={() =>
+                    void navigator.clipboard.writeText(account.phoneE164).then(
+                      () => setSuccessMessage("Phone number copied"),
+                      onError,
+                    )
+                  }
+                >
+                  <Copy size={15} />
+                </button>
+              </p>
               <p className="muted-line">Registered {timestamp(account.createdAt)}</p>
             </article>
           ))}

@@ -121,6 +121,7 @@ test("pulse monitoring rejects unsupported torch and stops tracks cleanly", asyn
     (window as unknown as { __stoppedTracks: number }).__stoppedTracks = 0;
     const fakeTrack = {
       kind: "video",
+      label: "",
       readyState: "live",
       stop() {
         (window as unknown as { __stoppedTracks: number }).__stoppedTracks += 1;
@@ -185,7 +186,7 @@ test("pulse monitoring rejects unsupported torch and stops tracks cleanly", asyn
 
   await page.getByRole("button", { name: "Try ambient-light measurement" }).click();
   await expect(page.getByText("Ambient-light fallback · stricter checks")).toBeVisible();
-  await expect(page.getByText("Position finger over camera")).toBeVisible();
+  await expect(page.getByText("Position your finger")).toBeVisible();
   await page
     .getByRole("tabpanel", { name: "Measure" })
     .getByRole("button", { name: "Cancel measurement" })

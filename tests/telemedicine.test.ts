@@ -173,6 +173,15 @@ describe("telemedicine configuration", () => {
         NODE_ENV: "production",
       }).enabled,
     ).toBe(true);
+    expect(
+      telemedicineConfig({
+        ...base,
+        LIVEKIT_URL: "ws://127.0.0.1:7880",
+        TELEMEDICINE_ENABLED: "true",
+        NODE_ENV: "production",
+        NEXT_PUBLIC_APP_URL: "http://localhost:3100",
+      }).enabled,
+    ).toBe(true);
   });
   it("accepts LiveKit Cloud WSS URLs and rejects malformed credentials", () => {
     expect(
@@ -295,7 +304,7 @@ describe("consultation token", () => {
     expect(video.roomCreate).toBe(false);
     expect(video.canPublish).toBe(true);
     expect(video.canSubscribe).toBe(true);
-    expect(video.canPublishData).toBe(false);
+    expect(video.canPublishData).toBe(true);
     expect(video.canUpdateOwnMetadata).toBe(false);
     expect([...(video.canPublishSources ?? [])].sort()).toEqual([
       "camera",

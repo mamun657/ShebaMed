@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
-import { db, setup, connection } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { register } from "../lib/auth";
 import {
   decideBmdcVerification,
@@ -88,17 +92,11 @@ async function newAppointment(patientId: string, doctorId: string) {
 
 describe.skipIf(!enabled)("rag prescription integration", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
-    await setup();
   });
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
 
   const patient = async (suffix: string) => {

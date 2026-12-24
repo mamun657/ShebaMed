@@ -18,6 +18,8 @@ import {
   type PulseAnalysis,
   type PulseIlluminationMode,
   type PulseQualityMetrics,
+  type PulseRejectionReason,
+  type PpgRoi,
   type PpgSample,
 } from "@/lib/pulse-signal";
 
@@ -56,9 +58,64 @@ const emptyAnalysis: PulseAnalysis = {
     intervalVariation: 1,
     validIntervals: 0,
   },
+  diagnostics: {
+    sampleCount: 0,
+    maxFrameGapMs: 0,
+    darkFraction: 0,
+    saturationFraction: 0,
+    meanLuminance: 0,
+    brightnessVariation: 0,
+    droppedFrameFraction: 0,
+    channelSnr: { red: 0, green: 0, blue: 0 },
+    channelSpread: { red: 0, green: 0, blue: 0 },
+    roi: null,
+    rejectionReasons: ["collecting-frames"],
+  },
   elapsedSeconds: 0,
   accepted: false,
 };
+
+export interface PulseCameraInfo {
+  label: string;
+  width: number;
+  height: number;
+  frameRate: number | null;
+}
+
+export type PulseTimestampSource = "video-frame" | "animation-frame-fallback";
+
+const rejectionGuidance: Record<PulseRejectionReason, string> = {
+  "collecting-frames": "Not enough camera frames were collected.",
+  "low-frame-rate": "The camera delivered frames too slowly.",
+  "frame-gaps": "Some camera frames were missing or delayed.",
+  "finger-coverage":
+    "Fingertip coverage could not be confirmed. Cover the camera lens and nearby torch together; a red preview alone does not confirm coverage.",
+  "poor-lighting": "Too many frames were too dark for analysis.",
+  "camera-overexposure":
+    "Camera highlights were clipped. Gently reposition your fingertip; do not press harder.",
+  "unstable-exposure":
+    "Camera exposure was unstable. Wait for the preview brightness to settle.",
+  movement: "Movement artifacts were too high. Hold your hand still.",
+  "low-signal-to-noise": "No stable pulse variation rose above camera noise.",
+  "low-pulse-amplitude": "Pulse variation was too weak to estimate reliably.",
+  "too-few-intervals": "Too few valid pulse intervals were captured.",
+  "irregular-intervals": "Captured pulse intervals were inconsistent.",
+};
+
+function qualityFailureMessage(
+  analysis: PulseAnalysis,
+  illuminationMode: PulseIlluminationMode,
+) {
+  const details = analysis.diagnostics.rejectionReasons
+    .filter((reason) => reason !== "collecting-frames")
+    .slice(0, 3)
+    .map((reason) => rejectionGuidance[reason]);
+  const fallback =
+    illuminationMode === "ambient"
+      ? "The ambient-light signal did not meet the stricter quality requirements."
+      : "The signal did not meet the quality requirements.";
+  return `${fallback} ${details.join(" ")}`.trim();
+}
 
 export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
   const [phase, setPhase] = useState<CapturePhase>("setup");
@@ -68,12 +125,18 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
   const [analysis, setAnalysis] = useState<PulseAnalysis>(emptyAnalysis);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState("");
+  const [cameraInfo, setCameraInfo] = useState<PulseCameraInfo | null>(null);
+  const [roi, setRoi] = useState<PpgRoi | null>(null);
+  const [timestampSource, setTimestampSource] =
+    useState<PulseTimestampSource | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const trackRef = useRef<TorchTrack | null>(null);
   const frameRef = useRef<number | null>(null);
+  const videoFrameRef = useRef<number | null>(null);
   const samplesRef = useRef<PpgSample[]>([]);
+  const roiRef = useRef<PpgRoi | null>(null);
   const illuminationModeRef = useRef<PulseIlluminationMode>("torch");
   const startTimeRef = useRef(0);
   const lastFrameRef = useRef(0);
@@ -93,6 +156,10 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
     runningRef.current = false;
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
+    if (videoFrameRef.current !== null) {
+      videoRef.current?.cancelVideoFrameCallback(videoFrameRef.current);
+      videoFrameRef.current = null;
+    }
     removeTrackListenersRef.current?.();
     removeTrackListenersRef.current = null;
     if (visibilityHandlerRef.current)
@@ -172,6 +239,10 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
       setError("");
       setAnalysis(emptyAnalysis);
       setElapsedSeconds(0);
+      setCameraInfo(null);
+      setRoi(null);
+      setTimestampSource(null);
+      roiRef.current = null;
       setTorchState(mode === "ambient" ? "unavailable" : "not-checked");
       setPhase("starting");
 
@@ -247,6 +318,19 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
           return;
         }
 
+        let frameRate: number | null = null;
+        try {
+          frameRate = track.getSettings().frameRate ?? null;
+        } catch {
+          frameRate = null;
+        }
+        setCameraInfo({
+          label: track.label.trim() || "Rear camera selected by browser",
+          width: video.videoWidth,
+          height: video.videoHeight,
+          frameRate,
+        });
+
         if (mode === "torch") {
           if (!torchAvailable) {
             release();
@@ -299,7 +383,7 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
         runningRef.current = true;
         setPhase("measuring");
 
-        const captureFrame = (now: number) => {
+        const captureFrame = (now: number, mediaTimeMs: number) => {
           if (!runningRef.current || !mountedRef.current) return;
           const activeVideo = videoRef.current;
           if (
@@ -308,8 +392,18 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
             activeVideo.currentTime !== lastVideoTimeRef.current &&
             now - lastFrameRef.current >= 60
           ) {
-            const sample = extractPpgFrame(activeVideo, canvas, context, now);
+            const sample = extractPpgFrame(
+              activeVideo,
+              canvas,
+              context,
+              mediaTimeMs,
+              roiRef.current ?? undefined,
+            );
             if (sample) {
+              if (!roiRef.current) {
+                roiRef.current = sample.roi ?? null;
+                setRoi(roiRef.current);
+              }
               samplesRef.current.push(sample);
               lastVideoTimeRef.current = activeVideo.currentTime;
               lastFrameRef.current = now;
@@ -330,16 +424,34 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
             }
             if (elapsed >= 45) {
               stopAsRejected(
-                illuminationModeRef.current === "ambient"
-                  ? "Ambient-light signal did not meet the stricter quality requirements within 45 seconds. Move to brighter steady light or use a device with rear-camera torch."
-                  : "The signal did not meet the quality requirements within 45 seconds. Adjust your finger and try again.",
+                `Measurement rejected after 45 seconds. ${qualityFailureMessage(currentAnalysis, illuminationModeRef.current)} Try the placement and lighting guidance, then retry.`,
               );
               return;
             }
           }
-          frameRef.current = requestAnimationFrame(captureFrame);
+          if (typeof activeVideo?.requestVideoFrameCallback === "function") {
+            videoFrameRef.current = activeVideo.requestVideoFrameCallback(
+              (frameNow, metadata) =>
+                captureFrame(frameNow, metadata.mediaTime * 1000),
+            );
+          } else {
+            frameRef.current = requestAnimationFrame((frameNow) =>
+              captureFrame(frameNow, frameNow),
+            );
+          }
         };
-        frameRef.current = requestAnimationFrame(captureFrame);
+        if (typeof video.requestVideoFrameCallback === "function") {
+          setTimestampSource("video-frame");
+          videoFrameRef.current = video.requestVideoFrameCallback(
+            (frameNow, metadata) =>
+              captureFrame(frameNow, metadata.mediaTime * 1000),
+          );
+        } else {
+          setTimestampSource("animation-frame-fallback");
+          frameRef.current = requestAnimationFrame((frameNow) =>
+            captureFrame(frameNow, frameNow),
+          );
+        }
       } catch (cameraError) {
         if (!isCurrentAttempt()) {
           if (acquiredStream) releaseCameraStream(acquiredStream);
@@ -375,7 +487,7 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
     stopAsRejected(
       elapsed < 30
         ? "A reliable measurement needs at least 30 seconds. Keep your finger still or cancel and try again."
-        : "The signal did not meet the quality requirements. Adjust your finger and try again.",
+        : qualityFailureMessage(result, illuminationModeRef.current),
     );
   }, [complete, stopAsRejected]);
 
@@ -387,20 +499,27 @@ export function useCameraPpg(onComplete: (result: PulseCaptureResult) => void) {
     setPhase("setup");
     setError("");
     setElapsedSeconds(0);
+    setCameraInfo(null);
+    setRoi(null);
+    setTimestampSource(null);
+    roiRef.current = null;
     setTorchState("not-checked");
     setIlluminationMode("torch");
   }, [release]);
 
   return {
     analysis,
+    cameraInfo,
     cancel,
     elapsedSeconds,
     error,
     illuminationMode,
     phase,
+    roi,
     start,
     stop,
     torchState,
+    timestampSource,
     videoRef,
     canvasRef,
   };

@@ -5,12 +5,13 @@
 | Area | Status |
 |---|---|
 | Browser camera acquisition and cleanup | PASS |
-| Camera-derived signal processing | PASS |
+| Camera-derived signal processing and adaptive ROI | PASS |
+| Frame-timing and signal-quality diagnostics | PASS |
 | Patient-owned persistence and history API | PASS |
-| Synthetic algorithm benchmark | PASS |
+| Synthetic algorithm benchmark | RUN; synthetic only |
 | Paired physical-reference comparison | NOT VERIFIED |
-| Physical smartphone measurement | BLOCKED |
-| Production database schema readiness | PASS |
+| Physical smartphone measurement | NOT VERIFIED |
+| Production database schema readiness | Previously verified |
 | Next.js production build (`npm run build`) | PASS |
 | Playwright E2E (`/patient/pulse` desktop & mobile) | PASS |
 
@@ -29,11 +30,14 @@ workspace, so comparison against that ZIP could not be performed.
 - Camera permission is requested only after the user starts measurement.
 - Acquisition prefers the rear-facing camera, rejects an explicitly front-facing
   stream, checks torch capability, and requires the torch to activate.
-- A live video preview and center-region image sampling use actual camera frames.
+- A live video preview and adaptive, overlapping-region image sampling use
+  actual camera frames. The best covered region is locked for the measurement.
   Raw pixels remain in browser memory and are never sent to the server.
-- Frame timestamps are measured rather than assuming a fixed FPS. The pipeline
-  evaluates RGB channels, coverage, exposure, dropped-frame continuity, movement,
-  signal amplitude/SNR, detected peaks, and inter-beat stability.
+- Camera presentation timestamps are used where supported, with an animation
+  frame fallback. The pipeline evaluates RGB channels, coverage, exposure,
+  brightness variation, clipping, frame gaps, movement, signal amplitude/SNR,
+  detected peaks, and inter-beat stability. The live screen surfaces these
+  diagnostics so a failed attempt can explain its quality gates.
 - The result is withheld unless the acquisition lasts at least 30 seconds and
   meets quality/interval gates; an attempt is rejected after 45 seconds if it
   remains unreliable. Early stop is rejected.
@@ -54,8 +58,10 @@ workspace, so comparison against that ZIP could not be performed.
 
 ## Signal method
 
-The preview is downsampled to 160×120 pixels and an 80×60 center ROI is sampled.
-The red, green, and blue channels are normalized against their measured mean.
+The preview is downsampled to 160×120 pixels. Overlapping 80×60 regions are
+scored by fingertip-like coverage and clipping; the best region is then locked
+for that capture. The red, green, and blue channels are normalized against
+their measured mean.
 Each is filtered using a first-order 0.5 Hz high-pass and 3 Hz low-pass filter;
 their coefficients are recalculated from measured frame intervals. The selected
 channel has the highest measured filtered-signal-to-residual-noise ratio. Local
@@ -108,11 +114,12 @@ isolation, and live `/patient/pulse` history rendering.
 - `tests/e2e/pulse.spec.ts`
 - `tests/e2e/frontend-modules.spec.ts`
 - `scripts/pulse-benchmark.ts`
+- `scripts/pulse-bench-results/camera-ppg-1.2.0.json`
 - `scripts/pulse-reference-analysis.ts`
 - `scripts/pulse-bench-results/synthetic-baseline.json`
-- `PULSE_IMPLEMENTATION_PROGRESS.md`
-- `PULSE_BENCHMARK_REPORT.md`
-- `PULSE_QA_REPORT.md`
+- `docs/pulse-implementation-progress.md`
+- `docs/pulse-benchmark-report.md`
+- `docs/pulse-qa-report.md`
 
 No dependency manifest or lockfile changes were needed. A pre-change archive of
 the pulse UI, API, database helper, styles, and related tests was created in the
@@ -125,6 +132,9 @@ session files directory.
   client.
 - Torch support, camera exposure, and the pixel-based fingertip heuristic vary
   by device, browser, skin contact, and lighting.
+- The reported Samsung Galaxy M31 45-second rejection was not reproduced.
+  No live M31 camera frames or diagnostics were available, so its root cause
+  remains unconfirmed.
 - No Android/iOS device, validated reference instrument, device-level engineering
   study, clinical validation, or medical-device certification was available in
   this work session.

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   computeFrameRms,
+  deduplicateSpeechVoices,
   encodeWav16kMono,
   isSubstantiveVoiceTranscript,
   pickSpeechVoice,
@@ -158,6 +159,21 @@ describe("Speech voice selection and chunking", () => {
     expect(pickSpeechVoice([], "English").voice).toBeNull();
   });
 
+  it("deduplicates browser voices by stable identity", () => {
+    const first = mkVoice("English", "en-US", true);
+    const duplicate = mkVoice("Duplicate English", "en-US", false);
+    Object.defineProperty(duplicate, "voiceURI", { value: first.voiceURI });
+    const bangla = mkVoice("Bangla", "bn-BD", true);
+
+    expect(deduplicateSpeechVoices([first, duplicate, bangla])).toEqual([
+      first,
+      bangla,
+    ]);
+    expect(pickSpeechVoice([first, duplicate, bangla], "English").voice).toBe(
+      first,
+    );
+  });
+
   it("cleans markdown and splits long text into natural segments", () => {
     const segments = prepareSpeechSegments(
       "**Summary:** Your HbA1c was 6.8% [1]. Please discuss this with your doctor. " +
@@ -248,8 +264,8 @@ describe("Emergency detection and medical interview routing", () => {
 });
 
 describe("Voice session greeting", () => {
-  it("uses the same concise greeting for English and Bangla sessions", () => {
-    expect(voiceGreetingText("English")).toBe("Hello!");
-    expect(voiceGreetingText("Bangla")).toBe("Hello!");
+  it("greets in the session response language", () => {
+    expect(voiceGreetingText("English")).toContain("Hello!");
+    expect(voiceGreetingText("Bangla")).toContain("হ্যালো!");
   });
 });

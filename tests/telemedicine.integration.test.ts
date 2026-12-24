@@ -4,7 +4,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { ObjectId } from "mongodb";
 import { AccessToken, TokenVerifier } from "livekit-server-sdk";
-import { db, setup, connection } from "../lib/db";
+import { db } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { register } from "../lib/auth";
 import {
   decideBmdcVerification,
@@ -74,11 +78,8 @@ const doctorInput = (suffix: string) => ({
 
 describe.skipIf(!enabled)("telemedicine integration", () => {
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
-    await setup();
     if (existsSync(".tools/livekit/dev.env")) {
       const env = Object.fromEntries(
         readFileSync(".tools/livekit/dev.env", "utf8")
@@ -112,10 +113,7 @@ describe.skipIf(!enabled)("telemedicine integration", () => {
     delete process.env.LIVEKIT_URL;
     delete process.env.LIVEKIT_API_KEY;
     delete process.env.LIVEKIT_API_SECRET;
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
 
   const verifiedDoctor = async (suffix: string) => {

@@ -47,6 +47,8 @@ describe("AI conversation context", () => {
     ["আমার আগের HbA1c কত ছিল?", "Bangla"],
     ["Amar HbA1c koto chilo?", "Bangla"],
     ["Amar ager CBC report ta dekhao", "Bangla"],
+    ["Ki fol khabo?", "Bangla"],
+    ["Amar fever hocche, matha betha kortese", "Bangla"],
     ["What was my previous CBC result?", "English"],
   ] as const)("detects the response language for %s", (question, expected) => {
     expect(detectAnswerLanguage(question)).toBe(expected);

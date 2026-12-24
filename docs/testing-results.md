@@ -157,7 +157,14 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-`npm test` runs the live MongoDB suite when `TEST_MONGODB_URI` is set. It creates and drops only a randomly named `shebamed_test_*` database.
+`npm test` routes through `scripts/test.mjs`. When `TEST_MONGODB_URI` is
+configured, it uses one run-scoped `shebamed_test_run_<20 hex>` database,
+reuses its collections by clearing test documents and non-GridFS indexes
+between serial integration files, and drops only that exact database in
+`finally`. Test writes use `TEST_MONGODB_URI`, not the app's `MONGODB_URI`.
+If an interrupted run leaves a database behind, `npm run test:db-cleanup`
+shows only exact generated test-database name patterns; review the dry run,
+ensure no test is using them, then pass `-- --apply` to remove those databases.
 
 ## Honest limits
 

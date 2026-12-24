@@ -2,7 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { adminChangeUserStatus, adminCreateUser, adminDeleteUser, adminEditUser } from "../lib/admin-users";
-import { connection, db, setup } from "../lib/db";
+import { db, setup } from "../lib/db";
+import {
+  cleanupTestDatabase,
+  prepareTestDatabase,
+} from "./helpers/test-database";
 import { decideBmdcVerification, reopenDoctorReview, reviewDoctor } from "../lib/doctor-verification";
 import { reviewPharmacy } from "../lib/pharmacy-verification";
 import { presenceStats } from "../lib/presence";
@@ -14,19 +18,13 @@ describe.skipIf(!enabled)("isolated admin management integration", () => {
   const phone = () => `017${String(Number(suffix) + Math.floor(Math.random() * 80000)).slice(-8).padStart(8, "0")}`;
 
   beforeAll(async () => {
-    process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
-    process.env.MONGODB_DB_NAME =
-      "shebamed_admin_test_" + randomBytes(6).toString("hex");
+    await prepareTestDatabase();
     process.env.AUTH_SECRET = randomBytes(32).toString("hex");
     suffix = String(randomBytes(3).readUIntBE(0, 3)).slice(-8).padStart(8, "0");
-    await setup();
   });
 
   afterAll(async () => {
-    if (enabled) {
-      await (await db()).dropDatabase();
-      await connection().close();
-    }
+    if (enabled) await cleanupTestDatabase();
   });
 
   const createInput = (role: "PATIENT" | "DOCTOR" | "PHARMACY", mobile = phone()) => ({

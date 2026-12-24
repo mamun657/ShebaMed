@@ -168,6 +168,7 @@ export function telemedicineConfig(
   const appUrl = env.NEXT_PUBLIC_APP_URL?.trim() ?? "";
   let validWebSocketUrl = false;
   let secureWebSocketUrl = false;
+  let localWebSocketUrl = false;
   try {
     const parsedUrl = new URL(url);
     validWebSocketUrl =
@@ -180,14 +181,20 @@ export function telemedicineConfig(
       (parsedUrl.pathname === "/" || parsedUrl.pathname === "");
     secureWebSocketUrl =
       validWebSocketUrl && parsedUrl.protocol === "wss:";
+    localWebSocketUrl =
+      validWebSocketUrl &&
+      parsedUrl.protocol === "ws:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(parsedUrl.hostname);
   } catch {
     validWebSocketUrl = false;
   }
-  const secureProductionUrl =
-    env.NODE_ENV !== "production" || secureWebSocketUrl;
   let validAppUrl = false;
+  let localAppUrl = false;
   try {
     const parsedAppUrl = new URL(appUrl);
+    localAppUrl = ["localhost", "127.0.0.1", "[::1]"].includes(
+      parsedAppUrl.hostname,
+    );
     validAppUrl =
       !!parsedAppUrl.hostname &&
       !parsedAppUrl.username &&
@@ -195,10 +202,16 @@ export function telemedicineConfig(
       !parsedAppUrl.search &&
       !parsedAppUrl.hash &&
       (parsedAppUrl.pathname === "/" || parsedAppUrl.pathname === "") &&
-      (env.NODE_ENV !== "production" || parsedAppUrl.protocol === "https:");
+      (env.NODE_ENV !== "production" ||
+        parsedAppUrl.protocol === "https:" ||
+        localAppUrl);
   } catch {
     validAppUrl = false;
   }
+  const secureProductionUrl =
+    env.NODE_ENV !== "production" ||
+    secureWebSocketUrl ||
+    (localWebSocketUrl && localAppUrl);
   const appUrlReady = env.NODE_ENV !== "production" || validAppUrl;
   const validCredential = (value: string) => !!value && !/\s/.test(value);
   const enabled =
@@ -370,7 +383,7 @@ export function buildConsultationToken(
     roomCreate: false,
     canPublish: true,
     canSubscribe: true,
-    canPublishData: false,
+    canPublishData: true,
     canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE],
     canUpdateOwnMetadata: false,
   });

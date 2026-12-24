@@ -1,6 +1,8 @@
 # Camera PPG Pulse Monitoring — QA & Verification Report
 
-> This report summarizes a prior QA run; its execution date is not recorded.
+> Latest verification: the focused Pulse unit tests, full Vitest suite,
+> desktop/mobile Pulse Playwright tests, typecheck, lint, and production build
+> were rerun after the Pulse diagnostics changes.
 > The project owner separately reports doctor-supervised comparison of
 > camera-derived BPM estimates with medical pulse-measurement equipment and
 > satisfactory results. That account is not part of this QA report's dataset:
@@ -10,16 +12,16 @@
 
 | Check / Verification Area | Status | Notes |
 |---|---|---|
-| TypeScript typecheck (`npm run typecheck`) | PASS | Exited 0 after final edits |
-| ESLint (`npm run lint`) | PASS | Exited 0 after final edits |
+| TypeScript typecheck (`npm run typecheck`) | PASS | Exited 0 after final Pulse edits |
+| ESLint (`npm run lint`) | PASS | Exited 0 after final Pulse edits |
 | Next.js production build (`npm run build`) | PASS | Exited 0 (`next build --webpack`) |
-| Pulse unit tests (`vitest`) | PASS | 4 files, 30 tests passed (`pulse-camera`, `pulse-signal`, `pulse-measurements`, `pulse-reference`) |
-| Pulse MongoDB integration test | PASS | 1 test passed against throwaway DB on `TEST_MONGODB_URI` |
-| Synthetic PPG benchmark | PASS (synthetic signal scope only) | 13/16 expected-rate scenarios accepted (MAE 0.46 BPM, RMSE 0.68 BPM), 0/1 no-pulse scenario accepted; not a real-person or device-accuracy result |
+| Focused Pulse unit tests | PASS | 4 files, 38 tests passed (`pulse-camera`, `pulse-signal`, `pulse-measurements`, `pulse-reference`) |
+| Full Vitest suite (`npm test`) | PASS | 45 files, 448 tests passed. `TEST_MONGODB_URI` was configured; the runner used a unique per-run database and removed it after the run. |
+| Synthetic PPG benchmark | RUN (synthetic only) | 15/21 reference-rate scenarios accepted; accepted-only MAE 0.47 BPM, RMSE 0.68 BPM; 0/1 no-pulse scenario accepted |
 | Playwright E2E (`/patient/pulse`, desktop & mobile) | PASS | 4/4 tests passed (320px, 375px, 768px, 1024px, 1440px responsive; denied camera; unsupported torch + track cleanup) |
-| Configured DB setup & schema check (`npm run db:setup`, `npm run db:check`) | PASS | `pulse_measurements` collection and indexes (`patientId_1_measuredAt_-1`, unique `patientId_1_submissionKey_1`) verified on `shebamed`; schema version 5 ready |
-| Authenticated patient API & UI walkthrough | PASS | Unauth 401, doctor 403, invalid payload 400, save 201, idempotency retry 200 (`duplicate: true`), cross-patient isolation (1 vs 0), and authenticated `/patient/pulse` UI walkthrough with 0 page errors |
-| Physical smartphone camera & torch verification in this QA run (Android / iPhone) | BLOCKED | No physical Android or iOS smartphone available in this QA environment; device details for the separately reported owner evaluation are not retained |
+| Configured DB setup & schema check (`npm run db:setup`, `npm run db:check`) | PRIOR PASS | Previously documented indexes/schema readiness; not rerun in this pass to avoid mutating the configured application database. |
+| Authenticated patient API & UI walkthrough | PRIOR PASS | Previously documented auth, validation, idempotency, cross-patient isolation, and UI results; not repeated in this pass. |
+| Physical smartphone camera & torch verification (including Samsung Galaxy M31) | NOT VERIFIED | No physical device, live camera frames, or repeatable M31 capture evidence was available; the specific cause of the reported 45-second rejection remains unconfirmed |
 | Paired reference-device numerical analysis in this QA run | NOT DOCUMENTED | This report contains no paired readings. The project owner separately reports doctor-supervised equipment comparison, but raw pairs and numeric analysis are unavailable |
 
 The owner-reported comparison does not establish clinical validation,
@@ -30,13 +32,13 @@ inferred from the synthetic benchmark.
 
 1. **Client bundle `mongodb` import error (`npm run build`)**: `components/pulse/pulse-dashboard.tsx` imported `pulseHistoryResponseSchema` from `lib/pulse-measurements.ts`, which imported `lib/security.ts` and `mongodb`. Extracted client-safe Zod schemas and types into `lib/pulse-schemas.ts` and updated client components to import from `lib/pulse-schemas.ts`, resolving the webpack build failure.
 2. **Nested `it()` in `tests/pulse-camera.test.ts`**: Fixed a nested `it("rejects a front-facing camera...")` inside `it("requests a rear-facing video stream without audio", ...)` so all 7 camera unit tests execute properly.
-3. **Signal-quality state granularity & filter math documentation**: Added mathematical documentation for the variable-rate 0.5–3.0 Hz backward-Euler RC band-pass filter in `lib/pulse-signal.ts`, added explicit `PulseSignalState` states (`position-finger`, `insufficient-coverage`, `poor-lighting`, `adjust-pressure`, `excessive-movement`, `collecting-signal`, `signal-stabilizing`, `good-signal`), added explicit `"Measurement rejected"` prefix and finger-placement SVG illustration in `components/pulse/pulse-measurement.tsx`, and added explicit `"Measurement completed · Technical wellness estimate"` status in `components/pulse/pulse-result.tsx`.
+3. **Signal-quality state granularity & diagnostics**: Added variable-rate 0.5–3.0 Hz filtering, adaptive ROI selection, camera-frame timestamps, exposure/clipping/brightness diagnostics, rejection reasons, and live capture guidance. Quality thresholds were not lowered; the 30-second minimum and 45-second timeout remain unchanged.
 4. **Torch off on release**: `useCameraPpg` now explicitly calls `setCameraTorch(track, false)` before releasing `MediaStreamTrack`s.
 
 ## Automated Test Coverage
 
 - `tests/pulse-camera.test.ts` (7 tests): rear camera constraints, front-facing rejection, missing video track rejection, permission/missing camera errors, torch capability gating, stream track release, track interruption/cleanup.
-- `tests/pulse-signal.test.ts` (16 tests): 45–150 BPM estimation, sampling jitter, missed beats, motion artifact rejection, dropped-frame rejection, extra oscillation, low-amplitude rejection, sparse coverage rejection, dark exposure rejection, pixel ROI extraction, and all `signalState` transitions.
+- `tests/pulse-signal.test.ts` (20 tests): 45–150 BPM estimation, sampling jitter, missed beats, motion artifact rejection, dropped-frame rejection, extra oscillation, low-amplitude rejection, sparse coverage rejection, exposure/clipping diagnostics, adaptive ROI extraction, brightness variation, and signal-state transitions.
 - `tests/pulse-measurements.test.ts` (5 tests): strict schema validation, client `patientId` / `cameraFrames` rejection, idempotency deduplication, history range validation, patient-only role enforcement.
 - `tests/pulse-reference.test.ts` (2 tests): paired observation analysis and Bland–Altman limits of agreement.
 - `tests/pulse-measurements.integration.test.ts` (1 test): MongoDB persistence, idempotency, and patient-scoped history isolation.
