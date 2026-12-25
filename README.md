@@ -9,11 +9,12 @@
 ![React](https://img.shields.io/badge/React-19-blue?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Database-green?logo=mongodb)
-![AI](https://img.shields.io/badge/AI-Groq-orange)
-![Telemedicine](https://img.shields.io/badge/Telemedicine-LiveKit-blue)
-![Status](https://img.shields.io/badge/Project-Integrated%20MVP-success)
+![Groq](https://img.shields.io/badge/AI-Groq-orange)
+![Graph RAG](https://img.shields.io/badge/AI-Graph%20RAG-purple)
+![MCP](https://img.shields.io/badge/Integration-MCP-blue)
+![LiveKit](https://img.shields.io/badge/Telemedicine-LiveKit-blue)
 
-**An integrated digital healthcare platform connecting patients, doctors, pharmacies, medical records, AI assistance, and remote consultations.**
+**An integrated digital healthcare platform connecting patients, doctors, medical records, AI-powered health assistance, intelligent medical knowledge retrieval, and real-time telemedicine.**
 
 </div>
 
@@ -21,112 +22,236 @@
 
 ## 1. About ShebaMed
 
-**ShebaMed** is a patient-centered digital healthcare platform designed to make healthcare more accessible, organized, and convenient.
+**ShebaMed** is a patient-centered digital healthcare platform designed to make healthcare more accessible, organized, and connected.
 
 It brings essential healthcare services together in one web application, allowing patients to manage their medical records, consult doctors remotely, receive medication reminders, monitor wellness information, and interact with an AI-powered health assistant.
 
-The platform aims to reduce unnecessary travel, consultation barriers, time, and healthcare-related expenses through connected digital services.
+The platform combines conventional medical record management with Graph Retrieval-Augmented Generation (Graph RAG), Model Context Protocol (MCP), and real-time telemedicine.
 
-Its central goal is simple:
+Its central philosophy is:
 
-**To connect patients with healthcare services while keeping their medical information organized, accessible, and under their control.**
+**Patient-Controlled Medical Information. Evidence-Grounded AI. Connected Healthcare.**
+
+---
 
 ## 2. Core Features
 
-### 1. Real-Time Telemedicine
+### 1. Real-Time Telemedicine – Patient & Doctor Consultation
 
-ShebaMed integrates a real-time telemedicine system that enables patients to consult doctors remotely through secure, two-way video and audio communication.
+ShebaMed integrates a real-time telemedicine system that enables patients and doctors to communicate through secure, two-way video and audio consultations directly within the platform.
 
 **Key Features**
+
 - Real-time video and audio consultations between doctors and patients.
 - Online appointment booking and doctor confirmation.
 - Appointment-specific LiveKit video rooms.
-- Secure, authorized access for both participants.
+- Secure, authorized joining for both participants.
 - Camera and microphone controls.
 - Consultation lifecycle and completion management.
 - Doctor-authored digital prescriptions.
+- In-call messaging.
+- Patient-authorized medical record sharing.
 
-**Real-World Demonstration**
+**Patient–Doctor Telemedicine Demonstration**
 
-The telemedicine functionality was tested through an actual consultation using the deployed ShebaMed website, involving a real patient and a participating physician associated with Chittagong Medical College.
+The following screenshot demonstrates the integrated telemedicine consultation interface of ShebaMed.
 
-The demonstration verified the doctor–patient connection and two-way real-time video communication directly within the platform.
+<img width="1530" height="838" alt="ShebaMed Real-Time Patient-Doctor Telemedicine Consultation" src="https://github.com/user-attachments/assets/d952caab-5f92-4354-842f-b039382cfeb8" />
 
-<img width="1530" height="838" alt="image" src="https://github.com/user-attachments/assets/d952caab-5f92-4354-842f-b039382cfeb8" />
+**Real-World Pilot Demonstration**
 
-This demonstrates the practical integration of remote medical consultation into ShebaMed's connected healthcare ecosystem.
+The project owner reports successfully testing the actual ShebaMed website's two-way video consultation workflow with a real patient and a participating physician associated with Chittagong Medical College.
 
-**Technical Documentation:** [Telemedicine Architecture](docs/telemedicine.md) | [Real-World Pilot Validation](docs/telemedicine-pilot-validation.md)
+The demonstration involved real-time communication through the platform rather than a static prototype or simulated video interface.
 
+This demonstrates the practical integration of remote patient-doctor consultation into ShebaMed's connected healthcare ecosystem.
 
-### 2. AI-Powered Health Assistant (RAG)
+**Healthcare Value**
+
+- Reduces the need for unnecessary physical travel.
+- Makes remote consultations more accessible.
+- Helps patients save consultation-related time and travel expenses.
+- Connects medical consultations with digital prescriptions and patient medical records.
+
+Technical references: [Telemedicine Architecture](docs/telemedicine.md) | [Telemedicine Pilot Validation](docs/telemedicine-pilot-validation.md)
+
+### 2. AI Medical Assistant – Hybrid Graph RAG
+
+ShebaMed includes an AI-powered medical assistant designed to understand patient questions and retrieve relevant information from authorized medical history.
+
+The system combines existing lexical retrieval with graph-based medical knowledge retrieval and Groq-powered response generation.
+
+**Key Features**
 
 - Conversational health assistance in Bangla and English.
-- Patient-context-aware responses using authorized medical history.
-- Retrieval-Augmented Generation (RAG) architecture.
-- Retrieval of relevant medical records and historical observations.
-- Source and page references where supporting evidence is available.
-- Health-related questions and general wellness information.
-- Conversational follow-up support and voice interaction options.
-- Safety-oriented responses for recognized emergency phrases.
+- Automatic response-language matching.
+- Patient-context-aware medical history retrieval.
+- Hybrid Graph RAG and lexical retrieval.
+- Medical entity and relationship extraction.
+- Retrieval of relevant diagnoses, symptoms, medications, laboratory results, and observations.
+- Source-document and page-level provenance.
+- Citation validation against retrieved evidence.
+- Conversational follow-up support.
+- Voice conversation with transcription review and consent controls.
+- General health, nutrition, food, and wellness information.
+- Safety-oriented responses and medical escalation guidance.
 
-The assistant uses patient-authorized medical information to provide contextual answers. Its current retrieval implementation uses structured MongoDB queries and application-side lexical matching, rather than vector embeddings.
+**How Graph RAG Works**
 
-### 3. ShebaMed Pulse Monitoring
+1. The patient uploads a medical report or prescription.
+2. The document-processing pipeline extracts text and structured medical information.
+3. Medical entities and their relationships are validated and projected into graph structures.
+4. Graph nodes and edges are stored in patient-scoped MongoDB collections.
+5. When a patient asks a question, the system retrieves relevant evidence using lexical and graph-based retrieval.
+6. Relevant evidence is combined into a bounded context.
+7. Groq generates a contextual response.
+8. Supporting evidence and available citations are validated before the answer is returned.
 
-- Camera-based, real-time pulse-rate estimation using smartphone rear cameras.
-- Torch-assisted PPG measurement with optional ambient-light fallback.
+Unlike retrieval based only on isolated text matches, Graph RAG helps the assistant use relationships between medical information across authorized records.
+
+**Clinical Safety**
+
+The assistant provides informational support, not autonomous diagnosis or treatment. It does not prescribe medication and directs patients to qualified healthcare professionals when medical evaluation is necessary.
+
+### 3. Interactive Medical Knowledge Graph
+
+ShebaMed includes an interactive patient-specific Knowledge Graph visualization integrated into the AI Medical Assistant workspace.
+
+It transforms stored medical information into a visual representation of medical entities and their relationships.
+
+**Key Features**
+
+- Interactive node-and-edge visualization using React Flow.
+- Patient-specific medical knowledge representation.
+- Medical entity search.
+- Category-based filters.
+- Relationship highlighting.
+- Interactive node selection.
+- Detailed node information.
+- Source-document provenance.
+- Links to original medical records.
+- Paginated graph retrieval.
+- Responsive desktop and mobile controls.
+- Clear empty and partial-data states.
+
+The graph visualization uses stored patient-specific graph data rather than a decorative or randomly generated network.
+
+It allows patients to explore connections between diagnoses, symptoms, medications, observations, laboratory information, and medical documents.
+
+### 4. Model Context Protocol (MCP) – Intelligent Medical Tool Integration
+
+ShebaMed implements an authenticated, read-only Model Context Protocol (MCP) server using the official MCP SDK and Streamable HTTP transport.
+
+MCP provides a structured interface through which AI systems can discover and invoke approved medical-data tools.
+
+Instead of allowing the AI model to access the database directly, ShebaMed exposes controlled application-level tools that reuse existing authentication, authorization, and medical-data services.
+
+**Eight Registered MCP Tools**
+
+| MCP Tool | Function |
+|---|---|
+| `get_patient_profile` | Retrieve authorized patient profile information |
+| `search_medical_records` | Search accessible medical records |
+| `get_latest_lab_results` | Retrieve recent laboratory results |
+| `get_medication_history` | Retrieve medication history |
+| `get_prescription_details` | Retrieve prescription information |
+| `get_appointment_history` | Retrieve participant-authorized appointment history |
+| `get_pulse_history` | Retrieve patient-specific pulse history |
+| `search_patient_knowledge_graph` | Search patient-specific graph information |
+
+**Groq + MCP Integration**
+
+The Groq medical-answer adapter exposes a configured subset of five tools:
+
+- `search_medical_records`
+- `get_latest_lab_results`
+- `get_medication_history`
+- `get_prescription_details`
+- `search_patient_knowledge_graph`
+
+The assistant can select appropriate tools, retrieve relevant medical information, and use their structured results when generating contextual responses.
+
+**Security and Execution Controls**
+
+- Session-based authentication.
+- Server-side caller identity resolution.
+- Patient identity pinning.
+- Zod input and output validation.
+- Existing authorization and consent enforcement.
+- Read-only tool execution.
+- Rate limiting.
+- Bounded tool execution and response sizes.
+- Tool execution timeouts.
+- Audit logging.
+- Protection against unauthorized cross-patient access.
+
+The Groq adapter limits each answer to a maximum of three tool invocations, with a three-second tool-call timeout and a maximum serialized tool-result size of 4,000 characters.
+
+**Architecture distinction:** MCP provides controlled access to medical-data tools. LiveKit handles real-time patient-doctor audio and video communication. MCP does not transport video or audio streams.
+
+### 5. ShebaMed Pulse Monitoring – Camera-Based PPG
+
+ShebaMed Pulse is a camera-based wellness monitoring module that estimates pulse rate using smartphone cameras and photoplethysmography (PPG).
+
+**Key Features**
+
+- Real-time camera-based pulse estimation.
+- Torch-assisted PPG with optional ambient-light fallback.
 - Live signal-quality monitoring.
-- Finger-placement guidance and measurement feedback.
-- Signal filtering, peak detection, and BPM calculation.
-- Rejection of unreliable measurements.
-- Secure patient-specific measurement history.
-- Synthetic algorithm benchmarking.
+- Finger-placement guidance.
+- Region-of-interest selection and stabilization.
+- Signal filtering and peak detection.
+- Pulse interval analysis.
+- Channel selection and signal-quality evaluation.
+- Automatic rejection of unreliable measurements.
+- Patient-specific measurement history.
 
-**Doctor-supervised evaluation:** The project owner reports that a doctor compared the camera-derived BPM estimates with medical pulse-measurement equipment and found the results satisfactory.
+**Signal Processing Improvements**
 
-### 4. Digital Medical Records
+The camera PPG pipeline includes exposure-settling handling, frame sampling improvements, ROI stabilization, channel selection, periodicity analysis, and signal-quality checks.
+
+**Synthetic Benchmark – camera-ppg-1.3.0**
+
+| Metric | Result |
+|---|---:|
+| Reference-rate scenarios | 22 |
+| Accepted scenarios | 17 |
+| Rejected scenarios | 5 |
+| Accepted-only MAE | 0.24 BPM |
+| Accepted-only RMSE | 0.49 BPM |
+| Accepted scenarios within ±5 BPM | 17/17 |
+| No-pulse invalid signal accepted | 0/1 |
+
+These results represent synthetic signal evaluation, not clinical accuracy or independent real-device validation.
+
+### 6. Digital Medical Records & Document Processing
 
 - Upload medical reports, prescriptions, PDFs, and images.
+- Camera-based document capture.
 - OCR-based document text extraction.
+- PDF text extraction and page rendering.
 - AI-assisted structured medical information extraction.
+- Patient review and correction of extracted information.
 - Medical history timeline.
 - Search and filtering of historical records.
-- Patient review and correction of extracted information.
 - Source-document and page-level traceability.
 - Private MongoDB GridFS document storage.
 
-### 5. MedAdhere – Medication Management
+### 7. MedAdhere – Medication Management
 
-<<<<<<< HEAD
 - Personalized medication plans.
 - Automatic dose scheduling.
 - Upcoming, due, overdue, taken, skipped, and snoozed statuses.
-- Medication reminders and in-app notification center.
-- Web Push notifications on supported devices.
 - Medication history and adherence tracking.
+- In-app notification center.
+- Web Push reminders on supported devices.
 - Prescription-based medication plan creation.
 - Offline schedule access and synchronization support.
-=======
-- Ask questions about the patient's currently authorized records.
-- Retrieve structured observations and relevant passages from stored documents.
-- Return source-document and page references where supporting evidence is available.
-- Validate source quotations against the retrieved text before returning cited answers.
-- Answer supported medication-name questions directly against current authorized records, so saved patient corrections can be found without relying on a stale AI answer cache.
-- Support English and Bangla answer modes.
-- Detect the language of each latest patient message, including common Banglish, and match the response language automatically.
-- Keep a bounded recent conversation in browser memory for follow-up references; retrieve authorized medical evidence again for each answer.
-- Support continuous microphone conversations with explicit transcription consent, transcript review, and mute, pause, restart, and end controls.
-- Use Groq Whisper for multilingual transcription, Groq TTS for English playback, and optional Azure Speech for Bengali playback; device voices remain a fallback.
-- Re-check authorization before returning an answer and keep cached answers patient-specific.
-- Apply bounded retrieval and request limits.
->>>>>>> 4ab7814 (add feature)
 
-### 6. Doctor Workspace
+### 8. Doctor Workspace
 
-<<<<<<< HEAD
 - Doctor registration and professional profiles.
-- Manual BMDC verification workflow.
+- Professional verification workflow.
 - Appointment management.
 - Patient-authorized medical record access.
 - Medical history review.
@@ -135,19 +260,17 @@ The assistant uses patient-authorized medical information to provide contextual 
 - Digital prescription workflows.
 - Telemedicine consultation management.
 
-### 7. Pharmacy Workspace
-=======
-**Retrieval design:** the current implementation uses MongoDB structured queries and text search with bounded fallback retrieval. It is not a vector-embedding or semantic-search database. Synonym coverage, OCR quality, wording differences, and very large histories can affect retrieval completeness.
->>>>>>> 4ab7814 (add feature)
+### 9. Pharmacy Workspace
 
-- Pharmacy registration and professional review.
-- Patient-authorized record access.
-- Pharmacy document management.
-- Medication assistance workflows.
-- Medicine dispensing records.
+- Pharmacy profiles and workflows.
+- Prescription-related information.
+- Medication assistance.
 - Pharmacy-specific access permissions.
+- Medication request and dispensing workflow support.
 
-### 8. Patient Privacy & Security
+Live pharmacy inventory and dispensing services are not currently connected.
+
+### 10. Patient Privacy & Security
 
 - Role-based authentication and authorization.
 - Argon2id password hashing.
@@ -157,127 +280,214 @@ The assistant uses patient-authorized medical information to provide contextual 
 - Time-limited access permissions.
 - Permission revocation.
 - Server-side ownership and capability validation.
-- API request validation and rate limiting.
+- API input validation.
+- Rate limiting.
+- Audit logging.
+- Patient-specific data isolation.
 
-## 3. How ShebaMed Works
+---
 
-The platform connects its major services through a unified workflow:
+## 3. Complete System Architecture
 
-**Patient Registration → Medical Records → AI-Assisted Health Information → Doctor Consultation → Digital Prescription → Medication Management → Pulse Monitoring**
+ShebaMed integrates document processing, structured medical data, Graph RAG, MCP, Groq, telemedicine, and patient-facing workspaces.
 
-Patients can manage their records, request consultations, communicate with doctors, and manage their medication plans through their own workspace.
+### A. Graph RAG Architecture
 
-Doctors can manage appointments, conduct consultations, and provide authorized clinical services. Pharmacies can access permitted records and manage their supported medication-related workflows.
+```mermaid
+flowchart TD
+    A[Medical Document Upload] --> B[PDF Extraction / OCR]
+    B --> C[Structured Medical Extraction]
+    C --> D[Validation and Patient Review]
+    D --> E[Medical Entity Extraction]
+    E --> F[Graph Node and Relationship Projection]
+    F --> G[(MongoDB Graph Collections)]
+    H[Patient Question] --> I[Authenticated RAG API]
+    I --> J[Authorization Checks]
+    J --> K[Lexical Retrieval]
+    J --> L[Graph Retrieval]
+    G --> L
+    K --> M[Evidence Fusion]
+    L --> M
+    M --> N[Groq AI Generation]
+    N --> O[Source and Citation Validation]
+    O --> P[Patient Response]
+```
 
-Each module maintains its own authorization and data-management rules.
+### B. MCP Architecture
+
+```mermaid
+flowchart TD
+    A[Authenticated Patient] --> B[ShebaMed AI Assistant]
+    B --> C[Groq Tool Selection]
+    C --> D[MCP Adapter]
+    D --> E[MCP Server]
+    E --> F[Input Validation]
+    F --> G[Authentication and Authorization]
+    G --> H[Registered Medical Tools]
+    H --> I[Existing Medical Services]
+    I --> J[(MongoDB)]
+    J --> K[Bounded Structured Results]
+    K --> D
+    D --> B
+    B --> L[Validated AI Response]
+```
+
+### C. Patient-Doctor Telemedicine Workflow
+
+```mermaid
+flowchart TD
+    A[Patient] --> B[Appointment Booking]
+    B --> C[Doctor Confirmation]
+    C --> D[Authorized Consultation]
+    D --> E[Appointment-Specific LiveKit Room]
+    E --> F[Two-Way Video and Audio]
+    F --> G[In-Call Messaging]
+    G --> H[Patient-Authorized Medical Records]
+    F --> I[Consultation Completion]
+    I --> J[Doctor-Authored Prescription]
+    J --> K[Patient Medical Records]
+    K --> L[AI Medical Assistant / MedAdhere]
+```
+
+### D. Complete ShebaMed AI Architecture
+
+```mermaid
+flowchart TD
+    A[Patient Medical Records] --> B[Document Processing]
+    B --> C[Structured Medical Data]
+    C --> D[(MongoDB)]
+    C --> E[Graph Projection]
+    E --> F[Knowledge Graph]
+    G[Patient Question] --> H[AI Medical Assistant]
+    H --> I[Hybrid Graph RAG]
+    H --> J[MCP Tool Integration]
+    F --> I
+    D --> I
+    D --> J
+    I --> K[Evidence Context]
+    J --> K
+    K --> L[Groq]
+    L --> M[Citation Validation]
+    M --> N[Patient Answer]
+    F --> O[Interactive Graph Visualization]
+```
+
+---
 
 ## 4. Technology Stack
 
 | Layer | Technologies |
 |---|---|
 | Frontend | Next.js 16, React 19 |
-| Programming | TypeScript 5 |
+| Programming Language | TypeScript 5 |
 | Styling | Tailwind CSS 4, Custom CSS |
 | Backend | Next.js Node.js API |
 | Database | MongoDB |
 | File Storage | MongoDB GridFS |
 | Authentication | Argon2id, Secure Sessions |
-| AI Integration | Groq API |
-| AI Retrieval | RAG, Structured Queries, Source Validation |
+| AI Model | Groq API |
+| AI Retrieval | Hybrid Graph RAG, Lexical Retrieval |
+| Graph Storage | MongoDB Graph Collections |
+| Graph Visualization | React Flow |
+| AI Tool Integration | Model Context Protocol |
+| MCP Transport | Streamable HTTP |
 | Document Processing | PDF.js, Tesseract OCR |
-| Video Consultation | LiveKit |
-| Pulse Processing | Camera-based PPG, Digital Signal Processing |
+| Speech Recognition | Groq Whisper |
+| Text-to-Speech | Groq TTS, Azure Speech |
+| Telemedicine | LiveKit |
+| Pulse Processing | Camera PPG, Digital Signal Processing |
 | Notifications | Web Push, Service Workers |
 | Validation | Zod |
 | Testing | Vitest, Playwright |
 
-## 5. Testing & Benchmarking
+---
 
-ShebaMed includes automated tests, integration tests, browser-based testing, and feature-specific benchmarking.
+## 5. Benchmarking & Technical Validation
 
-| Area | Verification |
+ShebaMed includes automated software tests, integration tests, browser-based testing, and feature-specific synthetic benchmarking.
+
+### Graph RAG – Synthetic Benchmark
+
+| Metric | Documented Result |
+|---|---:|
+| Entity precision | 1.00 |
+| Entity recall | 1.00 |
+| Relationship precision | 1.00 |
+| Relationship recall | 1.00 |
+| Graph provenance coverage | 1.00 |
+| Expected source retrieval | 3/3 queries |
+
+**Benchmark configuration**
+
+- Two synthetic medical records.
+- Three evaluation queries.
+- Retrieval cutoff K=5.
+- Lexical-only, graph-only, and hybrid retrieval comparisons.
+- Source provenance and expected evidence evaluation.
+
+These results demonstrate strong initial performance on the included deterministic synthetic evaluation cases. The dataset is small and does not establish large-scale retrieval quality or clinical correctness.
+
+### MCP – Functional & Security Verification
+
+Automated tests cover:
+
+- Tool discovery and registration.
+- Schema validation.
+- Read-only tool execution.
+- Patient identity pinning.
+- Cross-patient access rejection.
+- Appointment participant authorization.
+- Pulse-history access restrictions.
+- Unauthorized provider access rejection.
+- Tool-result validation.
+- Audit and authorization behavior.
+
+MCP functional tests are not a throughput or load benchmark. No independent production performance benchmark is claimed.
+
+### Additional Verification
+
+| Component | Verification |
 |---|---|
-| AI/RAG | Historical live-Groq smoke test with 6/6 questions receiving source-validated answers |
-| OCR | 15 synthetic documents evaluated through the extraction pipeline |
-| Pulse | 16 synthetic rate scenarios; 13 accepted, with 0.46 BPM MAE among accepted cases |
-| Telemedicine | Seven automated E2E workflow scenarios defined |
-| Medication | Scheduling, dose tracking, reminders, and persistence test coverage |
-| Security | Authentication, authorization, access scope, expiry, and revocation tests |
-| Database | MongoDB integration and schema verification |
-| UI | Desktop and mobile Playwright testing |
+| Graph RAG | Synthetic entity and relationship benchmark |
+| MCP | Tool discovery and authorization tests |
+| AI Assistant | Retrieval, citations and conversation tests |
+| OCR | Synthetic document extraction evaluation |
+| Pulse Monitoring | Synthetic signal benchmark |
+| Telemedicine | Automated consultation workflow tests |
+| MedAdhere | Scheduling, dose tracking and persistence tests |
+| Security | Authentication and access-control tests |
+| Frontend | Desktop and mobile Playwright tests |
 
-These results represent different verification methods. Synthetic benchmarks do not establish real-world medical accuracy, and automated tests do not replace clinical validation.
+Synthetic benchmarks do not establish real-world medical accuracy. Automated software tests do not replace clinical validation.
 
-For detailed results and limitations, see [`docs/benchmark-and-validation.md`](docs/benchmark-and-validation.md).
+See [Benchmark & Validation](docs/benchmark-and-validation.md) for detailed methodologies and limitations.
 
-## 6. Project Documentation
+---
 
-<<<<<<< HEAD
-The `docs/` directory contains detailed technical documentation covering:
-=======
-```mermaid
-flowchart LR
-    UI[Browser / Next.js UI] --> API[Next.js Node.js API]
-    API --> AUTH[Session & capability checks]
-    AUTH --> DB[(MongoDB replica set)]
-    DB --> GRID[GridFS private originals]
-    DB --> JOBS[Persistent processing jobs]
-    JOBS --> WORKER[Separate Node.js worker]
-    WORKER --> PDF[PDF.js text / page rendering]
-    WORKER --> OCR[Tesseract OCR]
-    PDF --> TEXT[Page-level extracted text]
-    OCR --> TEXT
-    TEXT --> GROQ[Groq text model]
-    GROQ --> VALIDATE[Zod & source-grounding checks]
-    VALIDATE --> DB
-    API --> RETRIEVAL[Authorized history retrieval]
-    RETRIEVAL --> GROQ
-    RETRIEVAL --> API
-    UI -->|Consent-gated recording| STT[Groq Whisper transcription]
-    UI -->|Consented English speech| GROQ_TTS[Groq TTS]
-    UI -->|Consented Bangla speech| AZURE_TTS[Azure Speech]
-    API --> UI
-```
->>>>>>> 4ab7814 (add feature)
+## 6. Installation & Setup
 
-- System architecture and database design.
-- AI assistant and RAG implementation.
-- Telemedicine architecture and pilot validation.
-- Pulse monitoring and signal processing.
-- Medication management and reminders.
-- Doctor and pharmacy access management.
-- Authentication, security, and privacy.
-- Document processing and OCR.
-- Platform capabilities and implementation status.
-- Benchmarking, testing, and validation.
-- Deployment and integration guidelines.
+### Requirements
 
-Start with [`docs/README.md`](docs/README.md) for the documentation index.
+- Node.js 22.13+ or Node.js 24 LTS.
+- npm.
+- MongoDB replica-set deployment.
+- Groq API key for AI features.
 
-## 7. Installation & Setup
-
-**Requirements:** Node.js 22.13+ or 24 LTS, npm, MongoDB replica-set deployment, and a Groq API key for AI features.
-
-**Clone the repository:**
+### Clone the repository
 
 ```bash
 git clone <YOUR_REPOSITORY_URL>
-cd ShebaMed-main
+cd ShebaMed
 ```
 
-**Install dependencies:**
+### Install dependencies
 
 ```bash
 npm ci
 ```
 
-**Configure environment variables:**
+### Configure environment variables
 
-Copy `.env.example` to `.env.local` and configure the required MongoDB connection, database name, application secret, application URL, and Groq credentials.
-
-<<<<<<< HEAD
-**Initialize the database:**
-=======
 **Windows PowerShell**
 
 ```powershell
@@ -290,56 +500,26 @@ Copy-Item .env.example .env.local
 cp .env.example .env.local
 ```
 
-Generate a strong application secret:
+Generate an application secret:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Configure the following values in `.env.local`:
+Configure the required MongoDB connection, database name, application secret, application URL, and Groq credentials in `.env.local`.
 
-| Variable | Required | Description |
-|---|---:|---|
-| `MONGODB_URI` | Yes | MongoDB replica-set connection string |
-| `MONGODB_DB_NAME` | Yes | Database name; the example uses `shebamed` |
-| `AUTH_SECRET` | Yes | Random secret of at least 32 characters for token and code digests |
-| `NEXT_PUBLIC_APP_URL` | Yes | Exact application origin, e.g. `http://localhost:3000` |
-| `GROQ_API_KEY` | For AI features | Server-side Groq API key |
-| `GROQ_TEXT_MODEL` | For AI features | JSON-capable text model available to your Groq account |
-| `GROQ_STT_ENABLED` | Optional | Set to `true` after privacy review to enable consent-based Groq Whisper transcription; default `false` |
-| `GROQ_STT_MODEL` | Optional | Groq Whisper model; defaults to `whisper-large-v3` |
-| `GROQ_TTS_ENABLED` | Optional | Enable Groq English TTS behind server-side credentials; default `false` |
-| `GROQ_TTS_MODEL` | Optional | Groq English speech model; defaults to `canopylabs/orpheus-v1-english` |
-| `AZURE_SPEECH_ENABLED` | Optional | Enable Azure Bengali neural TTS; default `false` |
-| `AZURE_SPEECH_REGION` / `AZURE_SPEECH_KEY` | Required with Azure TTS | Azure Speech region and server-side subscription key |
-| `AZURE_SPEECH_VOICE` | Optional | Bangla voice override: `bn-BD-NabanitaNeural` or `bn-BD-PradeepNeural` |
-| `MONGODB_DNS_SERVERS` | Optional | Comma-separated DNS resolver addresses for Atlas SRV lookup issues |
-| `MAX_FILE_MB` | Optional | Maximum upload size in MB; default `5` |
-| `MAX_PAGES` | Optional | Maximum PDF page count; default `10` |
-| `PATIENT_STORAGE_MB` | Optional | Per-patient original-file reservation; default `25` MB |
-| `TOTAL_STORAGE_MB` | Optional | Total original-file reservation; default `200` MB |
-| `OCR_LANGUAGES` | Optional | Tesseract language codes; default `eng` |
-| `OCR_LANG_PATH` | Optional | Local directory containing configured Tesseract trained-data files |
-| `WEB_PUSH_VAPID_PUBLIC_KEY` | For push reminders | MedAdhere Web Push public key; see `docs/medadhere.md` |
-| `WEB_PUSH_VAPID_PRIVATE_KEY` | For push reminders | MedAdhere Web Push private key; server and worker only |
-| `WEB_PUSH_SUBJECT` | For push reminders | `mailto:` or `https:` contact for push services |
-| `DEMO_PASSWORD` | For demo seed | Strong password used for synthetic demonstration accounts |
+Additional optional configurations for speech, OCR, Web Push, and telemedicine are documented in `.env.example` and `docs/deployment.md`.
 
-Keep `.env.local` private. Never commit database credentials, application secrets, or AI keys. Do not expose private credentials through variables prefixed with `NEXT_PUBLIC_`.
+Never commit `.env.local` or expose server-side credentials through `NEXT_PUBLIC_` variables.
 
-The example model name in `.env.example` is only a starting point. Confirm that the model is currently available to your Groq account and supports the required JSON response mode. Model availability and account limits can change.
-
-**Optional Bengali OCR:** Bengali OCR can be configured by setting `OCR_LANGUAGES=eng+ben` and pointing `OCR_LANG_PATH` to a local directory containing both English and Bengali Tesseract trained-data files. The required trained data is not downloaded automatically, and Bengali OCR accuracy has not been evaluated in this project.
-
-### 4. Check and Initialize MongoDB
->>>>>>> 4ab7814 (add feature)
+### Initialize the database
 
 ```bash
 npm run db:check
 npm run db:setup
 ```
 
-**Start the application and worker:**
+### Start ShebaMed
 
 ```bash
 npm run dev
@@ -353,126 +533,171 @@ http://localhost:3000
 
 The development launcher starts the web application and document-processing worker together.
 
-For additional configuration, see [`docs/deployment.md`](docs/deployment.md).
+---
 
-## 8. Quality Checks
+## 7. Verification Commands
 
-Run the following commands to verify the application in a properly configured development environment:
+### Graph RAG Benchmark
+
+```bash
+npm run benchmark:graph-rag
+```
+
+Use a disposable test database through `TEST_MONGODB_URI`. Never execute benchmarks against production patient data.
+
+### Type checking
 
 ```bash
 npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run test:e2e
 ```
 
-Some integration and external-service tests require a separately configured test database, LiveKit, or Groq credentials.
+### Automated tests
 
-## 9. Implementation & Validation Status
+```bash
+npm test
+```
 
-ShebaMed brings its major healthcare workflows together through integrated application components, APIs, database services, background processing, and external service integrations.
+### Lint
 
-The project includes owner-reported real-world telemedicine testing and doctor-supervised Pulse evaluation, alongside automated software testing and reproducible synthetic benchmarks.
+```bash
+npm run lint
+```
 
-The current evidence does not establish clinical validation, medical-device certification, independent security certification, or measured healthcare cost savings. The platform requires further clinical, privacy, security, and operational evaluation before being used as a production healthcare service.
+### Production build
 
-<<<<<<< HEAD
-See the detailed evidence and limitations in the `docs/` directory.
-=======
-Important limitations remain:
+```bash
+npm run build
+```
 
-- Mobile-number ownership is unverified; there is no OTP, SMS, or email verification.
-- The system has not undergone independent penetration testing, clinical evaluation, or regulatory certification.
-- There is no malware scanning for uploaded files.
-- Extracted document evidence and medical questions may be sent to Groq from server-side processing. Review provider terms, retention, jurisdiction, consent, and applicable obligations before any real-data use.
-- Voice recording is sent to Groq only after explicit transcription consent. Answer text is sent to Groq TTS or Azure Speech only after the separate speech-provider consent; browser-local speech remains available as a fallback.
-- Bengali OCR quality has not been evaluated; Bangla interface/answer support does not imply validated Bengali document extraction.
-- Account deletion/export, formal retention automation, backup/restore, monitoring, and parts of session lifecycle management require further work.
-- Upload metadata and GridFS writes are not one atomic operation; crash-safe reconciliation and operational recovery need further hardening.
-- Comprehensive hostile-document/decompression defenses and per-job operating-system resource isolation remain production work.
-- Revocation prevents future protected requests but cannot remove information already viewed or downloaded.
-- There is no FHIR endpoint/export, validator-certified FHIR conformance, DGHS connection, or hospital-system integration in this release.
-- No hosted production service is included. The current architecture requires a Node.js environment and a separately supervised long-running worker; static-only hosting is not sufficient.
+Some integration tests require a separately configured test database. External Groq and LiveKit tests may require their corresponding credentials.
 
-**Do not use real patient information with this MVP.** Use only the synthetic records supplied in `demo/` or other fictional test data while developing and evaluating the project.
+---
 
-## 🛣️ Future Roadmap
+## 8. Project Documentation
+
+The `docs/` directory contains detailed technical documentation.
+
+| Document | Description |
+|---|---|
+| [Documentation Index](docs/README.md) | Main documentation navigation |
+| [System Architecture](docs/system-architecture.md) | Overall application architecture |
+| [Database Design](docs/database-design.md) | MongoDB collections and relationships |
+| [AI & RAG](docs/ai-rag.md) | AI assistant and retrieval architecture |
+| [Graph RAG & MCP](docs/graph-rag-mcp.md) | Graph retrieval, MCP tools and security |
+| [Benchmark & Validation](docs/benchmark-and-validation.md) | Benchmark methodology and evaluation |
+| [Security & Privacy](docs/security-privacy.md) | Authentication, permissions and privacy |
+| [Document Processing](docs/document-processing.md) | Upload, extraction and OCR |
+| [Telemedicine](docs/telemedicine.md) | LiveKit consultation architecture |
+| [Telemedicine Pilot Validation](docs/telemedicine-pilot-validation.md) | Real-world pilot evidence |
+| [MedAdhere](docs/medadhere.md) | Medication scheduling and reminders |
+| [Pulse Monitoring](docs/pulse-monitoring.md) | Camera PPG and signal processing |
+| [Pulse Benchmark](docs/pulse-benchmark-report.md) | Synthetic pulse evaluation |
+| [Deployment](docs/deployment.md) | Setup and deployment requirements |
+| [Testing Results](docs/testing-results.md) | Software verification records |
+
+---
+
+## 9. Implementation Status & Limitations
+
+ShebaMed integrates multiple healthcare workflows through application APIs, database services, background processing, AI services, and external integrations.
+
+Its implemented capabilities include:
+
+- Patient-controlled medical record management.
+- OCR and structured medical information extraction.
+- Hybrid Graph RAG retrieval.
+- Interactive patient-specific Knowledge Graph visualization.
+- Authenticated read-only MCP tools.
+- Groq-powered AI assistance.
+- Real-time LiveKit telemedicine.
+- Medication management and Web Push reminders.
+- Camera-based pulse estimation.
+
+The project includes automated software testing, synthetic benchmarks, and owner-reported real-world telemedicine and doctor-supervised Pulse evaluation.
+
+**Important limitations**
+
+- ShebaMed is not a clinically validated medical device.
+- Synthetic Graph RAG results do not establish clinical accuracy.
+- MCP has functional and security test coverage but no established production load benchmark.
+- AI-generated responses can be incomplete or incorrect.
+- OCR and extracted medical information require patient review.
+- Bengali OCR accuracy has not been independently evaluated.
+- Independent penetration testing and security certification have not been completed.
+- Formal backup, recovery, retention, monitoring, and identity-verification workflows require further production hardening.
+- Revoking access cannot remove information already viewed or downloaded.
+- Live pharmacy inventory is not connected.
+- Real patient data should not be used with this development MVP.
+
+---
+
+## 10. Future Roadmap
 
 Potential areas for further development include:
 
-- Verified patient/provider identity and stronger account-recovery workflows.
-- More complete Bangla localization and evaluated Bengali OCR.
-- Stronger document security, malware scanning, resource isolation, and upload recovery.
-- Formal account export/deletion, retention, backup/restore, and operational monitoring.
-- Improved historical retrieval coverage and systematic evaluation of citation accuracy and unsupported answers.
-- FHIR R4 export with terminology mapping and independent conformance validation.
-- Real integrations for appointment scheduling, teleconsultation, SMS and email medication reminders, wellness measurements, and pharmacy inventory/order management, each with separate consent and safety review.
-- Independent security, privacy, usability, and clinical evaluation before any real-world healthcare deployment.
+- Larger and independently reproducible Graph RAG evaluations.
+- Clinical answer faithfulness and citation accuracy testing.
+- MCP throughput, latency, and concurrency benchmarking.
+- More extensive Bangla document-processing evaluation.
+- Stronger document security and malware scanning.
+- Formal backup, recovery, and retention procedures.
+- FHIR R4 interoperability and conformance validation.
+- Real pharmacy inventory integrations.
+- Independent security, privacy, usability, and clinical evaluation.
 
-## 📂 Repository Structure
+---
+
+## 11. Repository Structure
 
 ```text
-ShebaMed-main/
+ShebaMed/
 ├── app/
-│   ├── [role]/                  # Role-based workspace routing
-│   ├── actions/                 # Server actions, including locale preference
-│   └── api/[...path]/           # Node.js API dispatcher
+│   ├── patient/
+│   ├── doctor/
+│   ├── api/
+│   │   ├── medical-graph/
+│   │   └── mcp/
+│   └── ...
 ├── components/
-│   ├── connect/                 # Appointment and consultation previews
-│   ├── medications/             # MedAdhere medication plans, reminders, and adherence
-│   ├── pharmacy/                # Pharmacy workflows and preview modules
-│   ├── pulse/                   # Wellness/Pulse preview
-│   ├── ui/                      # Shared interface components
-│   └── workspace.tsx            # Main workspace experience
-├── demo/                        # Synthetic reports and fixtures
-├── docs/                        # Architecture, security, processing, and test notes
-├── images/                      # Project concept illustrations
-├── lib/                          # Authentication, access, DB, OCR, AI, and domain logic
-├── scripts/                      # Database, worker, and maintenance scripts
-├── tests/                        # Unit, integration, and Playwright tests
+│   ├── pulse/
+│   ├── telemedicine/
+│   ├── knowledge-graph.tsx
+│   └── ...
+├── docs/
+│   ├── ai-rag.md
+│   ├── graph-rag-mcp.md
+│   ├── benchmark-and-validation.md
+│   ├── system-architecture.md
+│   ├── security-privacy.md
+│   └── ...
+├── lib/
+│   ├── medical-graph.ts
+│   ├── rag.ts
+│   ├── mcp/
+│   │   ├── medical-tools.ts
+│   │   └── groq-adapter.ts
+│   └── ...
+├── scripts/
+├── tests/
+├── demo/
+├── images/
 ├── .env.example
 ├── package.json
 └── README.md
 ```
 
-## 📚 Project Documentation
-
-The `docs/` directory contains deeper implementation notes:
-
-- `docs/problem-statement.md` — problem framing and evaluation hypothesis.
-- `docs/proposed-solution.md` — product approach and scope.
-- `docs/system-architecture.md` — application, database, worker, OCR, and AI flow.
-- `docs/database-design.md` — collections, indexes, provenance, and persistence model.
-- `docs/authentication.md` — registration, sessions, recovery, and rate limits.
-- `docs/doctor-access.md` — doctor/pharmacy consent and access rules.
-- `docs/document-processing.md` — upload validation, PDF extraction, OCR, and processing jobs.
-- `docs/ai-rag.md` — retrieval, evidence validation, caching, and AI guardrails.
-- `docs/medadhere.md` — medication plans, dose events, reminders, Web Push, and adherence.
-- `docs/security-privacy.md` — implemented controls and outstanding privacy work.
-- `docs/interoperability.md` — candidate FHIR R4 mappings and current gaps.
-- `docs/deployment.md` — local setup, worker requirements, and hosting constraints.
-- `docs/testing-results.md` — dated verification report and reproduction guidance.
-- `docs/frontend-integration-plan.md` — preview modules and possible future integrations.
-- `docs/pulse-monitoring.md` — camera-based Pulse behavior, quality gates, and limitations.
-- `docs/pulse-benchmark-report.md` — synthetic benchmark results and evidence boundaries.
-- `docs/pulse-implementation-progress.md` — Pulse implementation details and status.
-- `docs/pulse-qa-report.md` — Pulse test and verification results.
-
-## 📌 Conclusion
-
-ShebaMed is a patient-controlled medical memory project designed to make outpatient records easier to organize, review, retrieve, and share with permission. Its foundation combines private original-document storage, local OCR, AI-assisted extraction, source-aware history retrieval, and short-lived provider access grants.
-
-The project deliberately keeps extracted information and verified medical records distinct. Its current scope is a **controlled MVP for synthetic-data evaluation**, not a clinically validated healthcare product. Identity verification, privacy operations, document security, clinical evaluation, and deployment hardening must be completed before real-world use.
->>>>>>> 4ab7814 (add feature)
-
 ---
 
-## 10. Project Vision
+## 12. Conclusion
 
-ShebaMed aims to make healthcare more connected by bringing patients, doctors, pharmacies, medical records, AI assistance, and remote consultation into one accessible digital ecosystem.
+ShebaMed brings patient-controlled medical records, AI-assisted health information retrieval, Graph RAG, MCP-powered medical tool integration, real-time telemedicine, medication management, and camera-based wellness monitoring into one connected platform.
 
-By combining patient-controlled medical information, real-time communication, intelligent health assistance, and medication management, the project seeks to simplify healthcare interactions and make essential services more convenient.
+Its Graph RAG architecture connects information across medical records, while MCP provides a controlled interface for accessing approved healthcare tools. Together with Groq-powered AI assistance, these components create a structured and context-aware medical information experience.
 
-**ShebaMed — Your Health, Connected.**
+Real-time LiveKit telemedicine connects patients and doctors through direct video consultations, while digital records and patient-authorized sharing support continuity of care.
 
+ShebaMed is built around three fundamental principles:
+
+**Patient Control. Evidence-Grounded Intelligence. Connected Healthcare.**
+
+# ShebaMed — Your Health, Connected.
