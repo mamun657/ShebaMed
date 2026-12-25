@@ -54,7 +54,17 @@ stored by source page, which preserves page provenance for citations.
 7. Permissions are checked again before source links are returned. The
    patient's records are not sent to a different patient's cache or history.
 
-This is **lexical, rules-assisted retrieval**, not semantic vector search.
+The history path now also retrieves a bounded, provenance-aware patient graph
+subgraph from `medical_graph_nodes` and `medical_graph_edges`, scoped to the
+same authorized and eligible source documents. Graph nodes are fused with the
+lexical observations and passages before Groq answer generation. The graph is
+a deterministic projection of the existing validated extraction and patient
+review data; it is not an independent clinical knowledge base or an external
+medical literature corpus. See [Graph RAG and MCP](./graph-rag-mcp.md) for
+schema, traversal bounds, tool registry, and limitations.
+
+This remains **lexical, rules-assisted and graph-projection retrieval**, not
+semantic vector search.
 This query path reads MongoDB records/chunks scoped to permitted document IDs
 and applies application-side matching and ranking; it does not issue a MongoDB
 `$text` query, create embeddings, run a vector database, or retrieve from an
@@ -158,6 +168,9 @@ evidence categories.
 ## Related source and docs
 
 - Retrieval, ranking, citations, and answer cache: `lib/rag.ts`
+- Graph projection and bounded retrieval: `lib/medical-graph.ts`
+- Authenticated MCP tools and Groq adapter: `lib/mcp/medical-tools.ts` and `lib/mcp/groq-adapter.ts`
+- [Graph RAG and MCP](./graph-rag-mcp.md)
 - Conversation turn and language handling: `lib/ai-conversation.ts`
 - Symptom interview and emergency phrase response: `lib/medical-interview.ts`
 - OCR/extraction and Groq worker path: `lib/processing.ts`

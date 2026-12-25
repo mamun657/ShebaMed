@@ -74,6 +74,13 @@ test("opens the camera only on click, captures, reviews and uploads", async ({
   await page.goto("/patient/records/upload");
   await expect(page.getByRole("button", { name: "Open Camera" })).toBeVisible();
   await expect(page.locator(".dropzone")).toBeVisible();
+  await expect(page.getByText(/By uploading or scanning, you consent/i)).toHaveCount(0);
+  await expect(
+    page.getByText(/Scan a prescription, test report or discharge summary/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Upload & process" }),
+  ).toBeVisible();
   const camera = () =>
     page.evaluate(
       () =>

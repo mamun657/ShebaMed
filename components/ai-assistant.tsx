@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import {
   useCallback,
   useEffect,
@@ -50,6 +51,18 @@ import {
   VoiceConversationPanel,
   type VoiceSessionPhase,
 } from "./voice-conversation-panel";
+
+const KnowledgeGraph = dynamic(
+  () => import("./knowledge-graph").then((module) => module.KnowledgeGraph),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="knowledge-graph-loading" role="status">
+        Loading your medical graph…
+      </div>
+    ),
+  },
+);
 
 export type ChatSource = {
   documentId: string;
@@ -118,6 +131,7 @@ const emptyWaveform = Array.from({ length: WAVEFORM_BARS }, () => 0.14);
 const label = (value: string) => value.toLowerCase().replaceAll("_", " ");
 const date = (value?: string | null) =>
   formatReportDate(value) ?? "Report date not available";
+const timestampNow = () => Date.now();
 const messageTime = (value: number) =>
   new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
@@ -159,6 +173,10 @@ export function AiAssistant({
   onSessionExpired: () => void;
 }) {
   const { locale } = useI18n();
+  const [assistantTab, setAssistantTab] = useState<"assistant" | "graph">(
+    "assistant",
+  );
+  const [graphTabOpened, setGraphTabOpened] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [language, setLanguage] = useState<AnswerLanguage>("Auto");
@@ -233,6 +251,7 @@ export function AiAssistant({
   const speechQueueRef = useRef<
     { text: string; language: "English" | "Bangla"; localOnly?: boolean }[]
   >([]);
+  const pumpSpeechQueueRef = useRef<() => void>(() => {});
   const speechActiveRef = useRef(false);
   const speechPausedRef = useRef(false);
   const speechGenRef = useRef(0);
@@ -434,7 +453,7 @@ export function AiAssistant({
       speechActiveRef.current = false;
       setSpeechNotice(message);
       speechQueueRef.current.unshift({ ...next, localOnly: true });
-      pumpSpeechQueue();
+      pumpSpeechQueueRef.current();
     };
 
     if (
@@ -482,7 +501,7 @@ export function AiAssistant({
             }
             externalAudioRef.current = null;
             speechActiveRef.current = false;
-            pumpSpeechQueue();
+            pumpSpeechQueueRef.current();
           };
           audio.onerror = () => {
             if (gen !== speechGenRef.current) return;
@@ -562,7 +581,7 @@ export function AiAssistant({
     utterance.onend = () => {
       if (gen !== speechGenRef.current) return;
       speechActiveRef.current = false;
-      pumpSpeechQueue();
+      pumpSpeechQueueRef.current();
     };
     utterance.onerror = () => {
       if (gen !== speechGenRef.current) return;
@@ -574,6 +593,10 @@ export function AiAssistant({
 
     window.speechSynthesis.speak(utterance);
   }, [resolveIdleVoicePhase, resumeVoiceInputAfterSpeech, suffix]);
+
+  useEffect(() => {
+    pumpSpeechQueueRef.current = pumpSpeechQueue;
+  }, [pumpSpeechQueue]);
 
   const enqueueSpeech = useCallback(
     (
@@ -829,7 +852,7 @@ export function AiAssistant({
         id: nextId.current++,
         role: "user",
         text: trimmed,
-        createdAt: Date.now(),
+        createdAt: timestampNow(),
       };
       messagesRef.current = [...messagesRef.current, userMsg];
       setMessages(messagesRef.current);
@@ -887,7 +910,7 @@ export function AiAssistant({
         sources: result.sources,
         intent: result.intent,
         pendingDocuments: result.pendingDocuments,
-        createdAt: Date.now(),
+        createdAt: timestampNow(),
         language: responseLanguage,
       };
       setStreamingText("");
@@ -932,7 +955,7 @@ export function AiAssistant({
           id: nextId.current++,
           role: "assistant",
           text: message,
-          createdAt: Date.now(),
+          createdAt: timestampNow(),
           error: true,
         };
         messagesRef.current = [...messagesRef.current, errMsg];
@@ -1294,7 +1317,7 @@ export function AiAssistant({
     voiceModeOpenRef.current = true;
 
     if (durationTimerRef.current) clearInterval(durationTimerRef.current);
-    const startedAt = Date.now();
+    const startedAt = timestampNow();
     durationTimerRef.current = setInterval(() => {
       if (mountedRef.current && voiceModeOpenRef.current) {
         setVoiceDuration(Math.floor((Date.now() - startedAt) / 1000));
@@ -1520,8 +1543,54 @@ export function AiAssistant({
   return (
     <Localize>
       <section
-        className={`panel ai-panel${voiceModeOpen ? " ai-panel-voice-mode" : ""}`}
+        className={`panel ai-panel${voiceModeOpen ? " ai-panel-voice-mode" : ""}${assistantTab === "graph" ? " ai-panel-graph" : ""}`}
       >
+        {role === "patient" && !voiceModeOpen && (
+          <div
+            className="ai-assistant-tabs"
+            role="tablist"
+            aria-label="Medical assistant views"
+          >
+            <Button
+              type="button"
+              role="tab"
+              variant="outline"
+              size="small"
+              id="medical-assistant-tab"
+              aria-selected={assistantTab === "assistant"}
+              aria-controls="medical-assistant-panel"
+              className={assistantTab === "assistant" ? "is-active" : ""}
+              onClick={() => setAssistantTab("assistant")}
+            >
+              AI Assistant
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              variant="outline"
+              size="small"
+              id="knowledge-graph-tab"
+              aria-selected={assistantTab === "graph"}
+              aria-controls="knowledge-graph-panel"
+              disabled={voiceModeOpen}
+              className={assistantTab === "graph" ? "is-active" : ""}
+              onClick={() => {
+                setGraphTabOpened(true);
+                setAssistantTab("graph");
+              }}
+            >
+              Knowledge Graph
+            </Button>
+          </div>
+        )}
+        <div
+          id="medical-assistant-panel"
+          role={role === "patient" ? "tabpanel" : undefined}
+          aria-labelledby={
+            role === "patient" ? "medical-assistant-tab" : undefined
+          }
+          hidden={role === "patient" && assistantTab !== "assistant"}
+        >
         <header className="ai-header">
           <div className="ai-title">
             <span className="ai-avatar" aria-hidden="true">
@@ -2110,6 +2179,19 @@ export function AiAssistant({
                 </Button>
               </div>
             </section>
+          </div>
+        )}
+        </div>
+        {role === "patient" && (
+          <div
+            id="knowledge-graph-panel"
+            role="tabpanel"
+            aria-labelledby="knowledge-graph-tab"
+            hidden={assistantTab !== "graph"}
+          >
+            {graphTabOpened && (
+              <KnowledgeGraph onSessionExpired={onSessionExpired} />
+            )}
           </div>
         )}
       </section>

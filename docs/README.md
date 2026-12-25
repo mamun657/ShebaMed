@@ -24,6 +24,8 @@ real-world demonstrations in distinct categories.
   project-owner-confirmed real website pilot, workflow, and evidence boundaries.
 - [AI and RAG](./ai-rag.md) — record retrieval, bilingual responses, grounding,
   and model-processing limits.
+- [Graph RAG and MCP](./graph-rag-mcp.md) — patient-scoped graph projection,
+  bounded hybrid retrieval, authenticated tools, evaluation method, and limits.
 - [Pulse monitoring](./pulse-monitoring.md) — camera PPG capture, signal
   processing, rejection criteria, doctor-supervised owner-reported evaluation,
   and synthetic benchmark boundaries.

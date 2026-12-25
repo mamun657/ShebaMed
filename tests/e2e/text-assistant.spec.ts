@@ -51,6 +51,18 @@ test("keeps text chat available and matches answers to the patient's message lan
       });
       return;
     }
+    if (url.pathname.endsWith("/api/medical-graph")) {
+      await route.fulfill({
+        json: {
+          nodes: [],
+          edges: [],
+          sources: [],
+          nextOffset: null,
+          truncated: false,
+        },
+      });
+      return;
+    }
     if (url.pathname.endsWith("/api/ai/stream")) {
       const body = route.request().postDataJSON() as (typeof requests)[number];
       requests.push(body);
@@ -101,6 +113,17 @@ test("keeps text chat available and matches answers to the patient's message lan
 
   await composer.fill("আর কী লক্ষণ হলে দ্রুত সাহায্য নেব?");
   await page.getByRole("button", { name: "Send question" }).click();
+  await expect(
+    page.locator(".chat-thread .chat-message.assistant"),
+  ).toHaveCount(2);
+
+  await page.getByRole("tab", { name: "Knowledge Graph" }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: "No verified graph data is available yet",
+    }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "AI Assistant" }).click();
   await expect(
     page.locator(".chat-thread .chat-message.assistant"),
   ).toHaveCount(2);

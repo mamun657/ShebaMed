@@ -4,6 +4,7 @@ import {
   reconcileOrphanDocuments,
   expireStaleJobs,
   backfillChunkMetadata,
+  backfillMedicalGraph,
   workerHeartbeatMs,
 } from "../lib/processing";
 import { db, connection } from "../lib/db";
@@ -110,6 +111,14 @@ async function main() {
   });
   if (repaired)
     log("info", "chunk_metadata_repaired", { count: repaired });
+  const graphIndexed = await backfillMedicalGraph().catch((error) => {
+    log("error", "medical_graph_backfill_failed", {
+      errorName: error instanceof Error ? error.name : "UnknownError",
+    });
+    return 0;
+  });
+  if (graphIndexed)
+    log("info", "medical_graph_backfilled", { count: graphIndexed });
   let roomTerminationsRunning = false;
   const roomTerminations = setInterval(() => {
     if (roomTerminationsRunning) return;

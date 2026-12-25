@@ -230,7 +230,7 @@ export function VoiceConversationPanel({
 
   return (
     <section
-      className={`ai-voice-stage${phase === "consent" ? " is-consent" : ""}`}
+      className={`ai-voice-stage${phase === "consent" ? " is-consent" : ""}${phase === "review" ? " is-review" : ""}`}
       aria-label="Real-time voice medical conversation"
       role="region"
     >
@@ -342,153 +342,155 @@ export function VoiceConversationPanel({
         <p className="ai-voice-hint">{statusInfo.hint}</p>
       </div>
 
-      {phase === "consent" && voiceInputAvailable && !voiceConsent && (
-        <div className="ai-voice-consent-card">
-          <div className="ai-voice-consent-copy">
-            <ShieldCheck size={18} />
-            <div>
-              <strong>Microphone & transcription consent</strong>
-              <p>
-                Spoken turns detected by your microphone are sent securely to
-                Groq for speech-to-text transcription. ShebaMed does not store raw
-                audio recordings, and you can mute or end the session anytime.
-              </p>
+      <div className="ai-voice-conversation">
+        {phase === "consent" && voiceInputAvailable && !voiceConsent && (
+          <div className="ai-voice-consent-card">
+            <div className="ai-voice-consent-copy">
+              <ShieldCheck size={18} />
+              <div>
+                <strong>Microphone & transcription consent</strong>
+                <p>
+                  Spoken turns detected by your microphone are sent securely to
+                  Groq for speech-to-text transcription. ShebaMed does not store raw
+                  audio recordings, and you can mute or end the session anytime.
+                </p>
+              </div>
+            </div>
+            <Button type="button" onClick={onGrantConsentAndStart}>
+              <Mic size={16} /> Agree &amp; start voice conversation
+            </Button>
+          </div>
+        )}
+
+        {!voiceInputAvailable && (
+          <div className="notice ai-voice-privacy-notice">
+            Voice transcription is disabled on this server until an operator
+            completes the privacy review (`GROQ_STT_ENABLED=true`). You can still
+            listen to responses or switch to text chat to type.
+          </div>
+        )}
+
+        {phase === "review" && (
+          <div className="ai-voice-transcript-review">
+            <label htmlFor="voice-transcript-draft">
+              Recognized text — review and edit before sending
+            </label>
+            <textarea
+              id="voice-transcript-draft"
+              value={transcriptDraft}
+              onChange={(event) => onTranscriptDraftChange(event.target.value)}
+              rows={3}
+              aria-label="Review and edit recognized speech"
+            />
+            <div className="ai-voice-error-actions">
+              <Button type="button" onClick={onSubmitTranscript}>
+                <Send size={14} /> Send to assistant
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onDiscardTranscript}
+              >
+                <X size={14} /> Discard
+              </Button>
             </div>
           </div>
-          <Button type="button" onClick={onGrantConsentAndStart}>
-            <Mic size={16} /> Agree &amp; start voice conversation
-          </Button>
-        </div>
-      )}
+        )}
 
-      {!voiceInputAvailable && (
-        <div className="notice ai-voice-privacy-notice">
-          Voice transcription is disabled on this server until an operator
-          completes the privacy review (`GROQ_STT_ENABLED=true`). You can still
-          listen to responses or switch to text chat to type.
-        </div>
-      )}
-
-      {phase === "review" && (
-        <div className="ai-voice-transcript-review">
-          <label htmlFor="voice-transcript-draft">
-            Recognized text — review and edit before sending
-          </label>
-          <textarea
-            id="voice-transcript-draft"
-            value={transcriptDraft}
-            onChange={(event) => onTranscriptDraftChange(event.target.value)}
-            rows={3}
-            aria-label="Review and edit recognized speech"
-          />
-          <div className="ai-voice-error-actions">
-            <Button type="button" onClick={onSubmitTranscript}>
-              <Send size={14} /> Send to assistant
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onDiscardTranscript}
-            >
-              <X size={14} /> Discard
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="ai-voice-error-banner" role="alert">
-          <AlertTriangle size={16} />
-          <span>{errorMessage}</span>
-          <div className="ai-voice-error-actions">
-            {canRetryTurn && (
-              <Button
-                type="button"
-                variant="outline"
-                size="small"
-                onClick={onRetryTurn}
-              >
-                <RotateCcw size={14} /> Retry
-              </Button>
-            )}
-            {voiceInputAvailable && voiceConsent && (
-              <Button
-                type="button"
-                variant="outline"
-                size="small"
-                onClick={onRetryMic}
-              >
-                <Mic size={14} /> Restart mic
-              </Button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {speechNotice && (
-        <p className="ai-inline-status" role="status">
-          {speechNotice}
-        </p>
-      )}
-
-      <div
-        className="ai-voice-transcript"
-        ref={transcriptScrollRef}
-        onScroll={handleTranscriptScroll}
-        role="log"
-        aria-live="polite"
-        aria-label="Live voice conversation transcript"
-      >
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`ai-voice-turn ${msg.role}${msg.error ? " is-error" : ""}`}
-          >
-            <span className="ai-voice-turn-label">
-              {msg.role === "user" ? "You" : "ShebaMed Assistant"}
-            </span>
-            <p
-              className={msg.role === "user" ? "medical-content" : "assistant-answer"}
-              translate="no"
-            >
-              {msg.text}
-            </p>
-            {!!msg.sources?.length && (
-              <div className="ai-voice-sources">
-                {msg.sources.map((src, idx) => (
-                  <a
-                    key={`${src.documentId}:${src.page}:${idx}`}
-                    href={src.recordUrl ?? src.url}
-                    className="ai-voice-source-chip"
-                  >
-                    <FileText size={13} />
-                    <span translate="no">
-                      {src.filename}
-                      {src.page ? ` · p.${src.page}` : ""}
-                    </span>
-                    <ArrowUpRight size={13} />
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-        {liveTranscript && (
-          <div className="ai-voice-turn user is-live">
-            <span className="ai-voice-turn-label">You</span>
-            <p className="medical-content" translate="no">
-              {liveTranscript}
-            </p>
+        {errorMessage && (
+          <div className="ai-voice-error-banner" role="alert">
+            <AlertTriangle size={16} />
+            <span>{errorMessage}</span>
+            <div className="ai-voice-error-actions">
+              {canRetryTurn && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="small"
+                  onClick={onRetryTurn}
+                >
+                  <RotateCcw size={14} /> Retry
+                </Button>
+              )}
+              {voiceInputAvailable && voiceConsent && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="small"
+                  onClick={onRetryMic}
+                >
+                  <Mic size={14} /> Restart mic
+                </Button>
+              )}
+            </div>
           </div>
         )}
-        {streamingText && (
-          <div className="ai-voice-turn assistant is-live">
-            <span className="ai-voice-turn-label">ShebaMed Assistant</span>
-            <p className="assistant-answer" translate="no">
-              {streamingText}
-            </p>
-          </div>
+
+        {speechNotice && (
+          <p className="ai-inline-status" role="status">
+            {speechNotice}
+          </p>
         )}
+
+        <div
+          className="ai-voice-transcript"
+          ref={transcriptScrollRef}
+          onScroll={handleTranscriptScroll}
+          role="log"
+          aria-live="polite"
+          aria-label="Live voice conversation transcript"
+        >
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`ai-voice-turn ${msg.role}${msg.error ? " is-error" : ""}`}
+            >
+              <span className="ai-voice-turn-label">
+                {msg.role === "user" ? "You" : "ShebaMed Assistant"}
+              </span>
+              <p
+                className={msg.role === "user" ? "medical-content" : "assistant-answer"}
+                translate="no"
+              >
+                {msg.text}
+              </p>
+              {!!msg.sources?.length && (
+                <div className="ai-voice-sources">
+                  {msg.sources.map((src, idx) => (
+                    <a
+                      key={`${src.documentId}:${src.page}:${idx}`}
+                      href={src.recordUrl ?? src.url}
+                      className="ai-voice-source-chip"
+                    >
+                      <FileText size={13} />
+                      <span translate="no">
+                        {src.filename}
+                        {src.page ? ` · p.${src.page}` : ""}
+                      </span>
+                      <ArrowUpRight size={13} />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          {liveTranscript && (
+            <div className="ai-voice-turn user is-live">
+              <span className="ai-voice-turn-label">You</span>
+              <p className="medical-content" translate="no">
+                {liveTranscript}
+              </p>
+            </div>
+          )}
+          {streamingText && (
+            <div className="ai-voice-turn assistant is-live">
+              <span className="ai-voice-turn-label">ShebaMed Assistant</span>
+              <p className="assistant-answer" translate="no">
+                {streamingText}
+              </p>
+            </div>
+          )}
+        </div>
       </div>
 
       <footer className="ai-voice-dock" role="toolbar" aria-label="Voice conversation controls">

@@ -2660,11 +2660,6 @@ function UploadPanel({
         Scan a prescription, test report or discharge summary. Keep the whole
         page flat, well lit and readable.
       </p>
-      <div className="notice">
-        By uploading or scanning, you consent to local OCR on our server and
-        Groq processing of the extracted text (the image itself is not sent to
-        Groq). Use synthetic medical reports only.
-      </div>
       <Button
         disabled={!files.length || disabled || uploading || !target}
         onClick={() => void upload(files)}

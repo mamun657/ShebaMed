@@ -380,7 +380,15 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
       tabletStageBounds!.y + tabletStageBounds!.height,
     );
 
-    await page.getByRole("button", { name: /Agree & start voice conversation/i }).click();
+    const consentButton = page.getByRole("button", {
+      name: /Agree & start voice conversation/i,
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect((await consentButton.boundingBox())?.height).toBeGreaterThanOrEqual(
+      44,
+    );
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await consentButton.click();
     await expect(page.locator(".ai-voice-transcript").getByText("Hello!", { exact: true })).toHaveCount(1);
     await expect
       .poll(() =>
@@ -788,7 +796,58 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
         );
     };
 
+    const assertReviewVisibleAt = async (width: number, height: number) => {
+      await page.setViewportSize({ width, height });
+      const review = page.locator(".ai-voice-transcript-review");
+      const textarea = page.getByRole("textbox", {
+        name: "Review and edit recognized speech",
+      });
+      const send = page.getByRole("button", { name: "Send to assistant" });
+      const discard = page.getByRole("button", { name: "Discard" });
+
+      await review.scrollIntoViewIfNeeded();
+      await expect(textarea).toBeVisible();
+      await expect(send).toBeVisible();
+      await expect(discard).toBeVisible();
+      await expect(textarea).toBeInViewport();
+      await expect(send).toBeInViewport();
+      await expect(discard).toBeInViewport();
+      if (width <= 900) {
+        const targetHeights = await page
+          .locator(".ai-voice-dock .button")
+          .evaluateAll((buttons) =>
+            buttons.map((button) => button.getBoundingClientRect().height),
+          );
+        expect(targetHeights.every((targetHeight) => targetHeight >= 44)).toBe(
+          true,
+        );
+      }
+
+      const layout = await page.evaluate(() => ({
+        clientWidth: document.documentElement.clientWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+    };
+
     await speakAndWaitForReview(1);
+    for (const [width, height] of [
+      [1440, 900],
+      [1024, 600],
+      [320, 568],
+      [375, 812],
+    ]) {
+      await assertReviewVisibleAt(width, height);
+    }
+
+    const reviewTextarea = page.getByRole("textbox", {
+      name: "Review and edit recognized speech",
+    });
+    const originalDraft = "আমার তিন দিন ধরে মাথাব্যথা।";
+    const longDraft = "Synthetic recognized speech remains editable. ".repeat(30);
+    await reviewTextarea.fill(longDraft);
+    await expect(reviewTextarea).toHaveValue(longDraft);
+    await reviewTextarea.fill(originalDraft);
     await page.getByRole("button", { name: "Send to assistant" }).click();
     await expect(
       page.locator(".ai-voice-transcript").getByText(
@@ -839,6 +898,21 @@ test.describe("AI Voice Conversation Mode UI & controls", () => {
         .map((message) => message.text)
         .join(" "),
     ).toBe("Hello, I am ready to help. I understand. I can review your authorized records.");
+
+    await speakAndWaitForReview(3);
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(
+      page.getByRole("textbox", { name: "Review and edit recognized speech" }),
+    ).toHaveCount(0);
+    await expect(page.getByText("Listening", { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(transcriptionCount).toBe(3);
+    expect(submittedQuestions).toEqual([
+      "আমার তিন দিন ধরে মাথাব্যথা।",
+      "I have chest discomfort since this morning.",
+    ]);
+    await page.getByRole("button", { name: "End voice conversation" }).click();
   });
 
   test("handles microphone permission denial and network error gracefully", async ({

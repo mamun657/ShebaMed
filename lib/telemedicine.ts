@@ -801,7 +801,8 @@ export async function listAppointments(
   user: Document,
   now = new Date(),
   configured = telemedicineConfig().enabled,
-) {
+  options: { limit?: number; descending?: boolean } = {},
+): Promise<Array<ReturnType<typeof appointmentView> & Document>> {
   const uid = String(user._id);
   const filter =
     user.role === "PATIENT"
@@ -810,11 +811,13 @@ export async function listAppointments(
         ? { doctorId: uid }
         : null;
   if (!filter) throw new AppError(403, "Patient or doctor account required");
-  const appointments = await d
+  const cursor = d
     .collection("appointments")
     .find(filter)
-    .sort({ startAt: 1 })
-    .toArray();
+    .sort({ startAt: options.descending ? -1 : 1 });
+  if (options.limit !== undefined)
+    cursor.limit(Math.min(50, Math.max(1, Math.trunc(options.limit))));
+  const appointments = await cursor.toArray();
   return appointments.map((appointment) =>
     appointmentView(appointment, now, configured),
   );

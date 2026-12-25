@@ -23,6 +23,11 @@ import {
   type OcrLine,
 } from "./prescription";
 import { z } from "zod";
+import {
+  deleteMedicalGraphDocument,
+  graphVerificationSchema,
+  ingestMedicalGraph,
+} from "./medical-graph";
 import { DOMMatrix, ImageData, Path2D } from "@napi-rs/canvas";
 import {
   DocumentCategory,
@@ -138,6 +143,17 @@ export type GroqResult = {
   };
 };
 
+export type GroqFunctionTool = {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+};
+
+type GroqChatMessage = Record<string, unknown>;
+
 export type GroqStreamOptions = {
   reasoningEffort?: "low" | "medium" | "high";
   documentId?: string;
@@ -247,6 +263,9 @@ export async function groqJSON(
     reasoningEffort?: "low" | "medium" | "high";
     documentId?: string;
     signal?: AbortSignal;
+    tools?: GroqFunctionTool[];
+    onToolCall?: (name: string, args: unknown) => Promise<unknown>;
+    maxToolCalls?: number;
   } = {},
 ): Promise<GroqResult> {
   if (!process.env.GROQ_API_KEY || !process.env.GROQ_TEXT_MODEL)
@@ -271,54 +290,116 @@ export async function groqJSON(
       durationMs: Date.now() - started,
       ...entry,
     });
-  let response: Response;
-  try {
-    response = await callGroq(system, input, maxTokens, 3, options);
-  } catch (error) {
-    await record({
-      promptTokens: 0,
-      completionTokens: 0,
-      success: false,
-      error: "network failure",
-    });
-    throw error;
-  }
-  if (!response.ok) {
-    await record({
-      promptTokens: 0,
-      completionTokens: 0,
-      success: false,
-      error: `provider status ${response.status}`,
-    });
-    throw groqHttpError(response.status);
-  }
-  const data = await response.json();
-  const usage = {
-    promptTokens: data.usage?.prompt_tokens ?? 0,
-    completionTokens: data.usage?.completion_tokens ?? 0,
-    cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
-    reasoningTokens:
-      data.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+  const messages: GroqChatMessage[] = [
+    { role: "system", content: system },
+    {
+      role: "user",
+      content: typeof input === "string" ? input : JSON.stringify(input),
+    },
+  ];
+  const totals = {
+    promptTokens: 0,
+    completionTokens: 0,
+    cachedTokens: 0,
+    reasoningTokens: 0,
   };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) {
-    await record({ ...usage, success: false, error: "empty completion" });
-    throw new ProcessingError(
-      502,
-      "AI returned an empty response. Retry processing.",
-      true,
-    );
+  const toolLimit = Math.min(3, Math.max(0, options.maxToolCalls ?? 3));
+  let toolCalls = 0;
+  for (let turn = 0; turn < 5; turn += 1) {
+    let response: Response;
+    try {
+      response = await callGroq(system, input, maxTokens, 3, {
+        ...options,
+        messages,
+        tools:
+          options.tools && options.onToolCall && turn < 4
+            ? options.tools
+            : undefined,
+      });
+    } catch (error) {
+      await record({ ...totals, success: false, error: "network failure" });
+      throw error;
+    }
+    if (!response.ok) {
+      await record({
+        ...totals,
+        success: false,
+        error: `provider status ${response.status}`,
+      });
+      throw groqHttpError(response.status);
+    }
+    const data = await response.json();
+    const usage = {
+      promptTokens: data.usage?.prompt_tokens ?? 0,
+      completionTokens: data.usage?.completion_tokens ?? 0,
+      cachedTokens: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+      reasoningTokens:
+        data.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+    };
+    totals.promptTokens += usage.promptTokens;
+    totals.completionTokens += usage.completionTokens;
+    totals.cachedTokens += usage.cachedTokens;
+    totals.reasoningTokens += usage.reasoningTokens;
+    const message = data.choices?.[0]?.message;
+    const requestedTools = Array.isArray(message?.tool_calls)
+      ? message.tool_calls
+      : [];
+    if (requestedTools.length && options.onToolCall) {
+      messages.push(message as GroqChatMessage);
+      for (const requested of requestedTools) {
+        const callId = String(requested.id ?? "");
+        const name = String(requested.function?.name ?? "");
+        const definition = options.tools?.find(
+          (tool) => tool.function.name === name,
+        );
+        let content: string;
+        if (!callId || !definition) {
+          content = JSON.stringify({ error: "Tool is not authorized" });
+        } else if (toolCalls >= toolLimit) {
+          content = JSON.stringify({ error: "Tool-call limit reached" });
+        } else {
+          toolCalls += 1;
+          try {
+            const rawArgs = String(requested.function?.arguments ?? "{}");
+            if (rawArgs.length > 5000) throw new Error("Tool arguments exceed limit");
+            const args = JSON.parse(rawArgs);
+            const result = await options.onToolCall(name, args);
+            content = JSON.stringify(result);
+          } catch (error) {
+            content = JSON.stringify({
+              error:
+                error instanceof AppError
+                  ? error.message
+                  : "Tool invocation failed",
+            });
+          }
+        }
+        messages.push({ role: "tool", tool_call_id: callId, content });
+      }
+      continue;
+    }
+    const content = message?.content;
+    if (typeof content !== "string" || !content) {
+      await record({ ...totals, success: false, error: "empty completion" });
+      throw new ProcessingError(
+        502,
+        "AI returned an empty response. Retry processing.",
+        true,
+      );
+    }
+    await record({ ...totals, success: true });
+    try {
+      return { data: JSON.parse(content), usage: totals };
+    } catch {
+      throw new ProcessingError(
+        502,
+        "AI returned an invalid response. Retry processing.",
+        true,
+      );
+    }
   }
-  await record({ ...usage, success: true });
-  try {
-    return { data: JSON.parse(content), usage };
-  } catch {
-    throw new ProcessingError(
-      502,
-      "AI returned an invalid response. Retry processing.",
-      true,
-    );
-  }
+  await record({ ...totals, success: false, error: "tool iteration limit" });
+  throw new ProcessingError(502, "AI tool-call limit reached. Please retry.", true);
 }
 
 export async function groqJSONStream(
@@ -541,6 +622,8 @@ async function callGroq(
   options: {
     reasoningEffort?: "low" | "medium" | "high";
     signal?: AbortSignal;
+    tools?: GroqFunctionTool[];
+    messages?: GroqChatMessage[];
   },
 ): Promise<Response> {
   let lastResponse: Response | null = null;
@@ -560,12 +643,14 @@ async function callGroq(
             model: process.env.GROQ_TEXT_MODEL,
             temperature: 0,
             max_completion_tokens: maxTokens,
-            response_format: { type: "json_object" },
+            ...(options.tools?.length
+              ? { tools: options.tools, tool_choice: "auto" }
+              : { response_format: { type: "json_object" } }),
             ...(process.env.GROQ_TEXT_MODEL!.startsWith("openai/gpt-oss") &&
             options.reasoningEffort
               ? { reasoning_effort: options.reasoningEffort }
               : {}),
-            messages: [
+            messages: options.messages ?? [
               { role: "system", content: system },
               {
                 role: "user",
@@ -1773,6 +1858,46 @@ export async function backfillChunkMetadata() {
   return repaired;
 }
 
+export async function backfillMedicalGraph() {
+  const d = await db();
+  const cursor = d.collection("medical_documents").find({
+    status: { $in: ["NEEDS_REVIEW", "COMPLETED"] },
+  });
+  let indexed = 0;
+  for await (const doc of cursor) {
+    const patientId = String(doc.patientId ?? "");
+    const documentId = String(doc._id);
+    if (!/^[a-f\d]{24}$/i.test(patientId)) continue;
+    if (!isClinicalCategory(normalizeCategory(doc.category))) {
+      await deleteMedicalGraphDocument(d, patientId, documentId);
+      continue;
+    }
+    const verification = graphVerificationSchema.safeParse(doc.verification);
+    const status = verification.success ? verification.data : "UNREVIEWED";
+    const source =
+      status === "PATIENT_CONFIRMED" ? doc.confirmed : doc.extracted;
+    const extraction = extractionSchema.safeParse(source);
+    if (!extraction.success) continue;
+    await ingestMedicalGraph(d, {
+      patientId,
+      sourceDocumentId: documentId,
+      contentHash: String(doc.contentHash ?? doc.processingVersion ?? documentId),
+      verificationStatus: status,
+      extractionMethod:
+        status === "PATIENT_CONFIRMED"
+          ? "PATIENT_REVIEW"
+          : status === "CLINICIAN_AUTHORED"
+            ? "CLINICIAN_AUTHORED"
+            : status === "AI_EXTRACTED"
+              ? "GROQ_STRUCTURED_EXTRACTION"
+              : "OCR_STRUCTURED_EXTRACTION",
+      extraction: extraction.data,
+    });
+    indexed += 1;
+  }
+  return indexed;
+}
+
 export async function recordJobFailure(
   job: Document,
   error: unknown,
@@ -1965,6 +2090,18 @@ export async function processNext(workerId = "worker") {
           createdAt: new Date(),
         })),
       );
+    if (clinical)
+      await ingestMedicalGraph(d, {
+        patientId: doc.patientId,
+        sourceDocumentId: job.documentId,
+        contentHash: hash,
+        verificationStatus: verification,
+        extractionMethod: aiApplied
+          ? "GROQ_STRUCTURED_EXTRACTION"
+          : "OCR_STRUCTURED_EXTRACTION",
+        extraction,
+      });
+    else await deleteMedicalGraphDocument(d, doc.patientId, job.documentId);
     await d.collection("medical_documents").updateOne(
       { _id: doc._id },
       {

@@ -39,6 +39,7 @@ import {
   reconcileReviewedMedicines,
 } from "@/lib/prescription";
 import { queryHistory } from "@/lib/rag";
+import { deleteMedicalGraphDocument, ingestMedicalGraph } from "@/lib/medical-graph";
 import { conversationTurnSchema } from "@/lib/ai-conversation";
 import {
   isAzureTtsEnabled,
@@ -1511,6 +1512,20 @@ async function handle(
                 })),
                 { session },
               );
+            if (confirmed.category !== "NON_MEDICAL")
+              await ingestMedicalGraph(
+                d,
+                {
+                  patientId: doc.patientId,
+                  sourceDocumentId: id,
+                  contentHash: doc.contentHash ?? digest(JSON.stringify(confirmed)),
+                  verificationStatus: verification,
+                  extractionMethod: "PATIENT_REVIEW",
+                  extraction: confirmed,
+                },
+                session,
+              );
+            else await deleteMedicalGraphDocument(d, doc.patientId, id, session);
             await d.collection("audit_events").insertOne(
               { actorId: uid, action: "EXTRACTION_REVIEWED", targetId: id, createdAt: reviewedAt },
               { session },

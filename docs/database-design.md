@@ -28,6 +28,8 @@ that require atomicity; MongoDB therefore must be a replica set.
   verification label, and provenance.
 - `document_chunks` stores page-numbered text and has a MongoDB text index;
   `medical_observations` stores extracted structured results and provenance.
+  `medical_graph_nodes` and `medical_graph_edges` store a patient-scoped,
+  source-linked graph projection with extraction and verification provenance.
 - `processing_jobs` stores durable leases, attempts, and retry state.
   `storage_usage` supports atomic patient/global storage reservations.
 - `ai_messages` stores answer-cache entries. Cache reads check `expiresAt`, but
@@ -70,8 +72,10 @@ expiry explicitly; TTL cleanup delay is not an authorization boundary. The
 `ai_messages` expiry has no TTL deletion index.
 
 `npm run db:setup` creates collections and indexes idempotently and records
-schema readiness. Production endpoints do not create or migrate schema during
-normal requests. GridFS upload and metadata writes are not one atomic operation;
+schema readiness (currently migration version 6). Production endpoints do not
+create or migrate schema during normal requests. The worker backfills graph
+projections from existing processed documents without rerunning OCR. GridFS
+upload and metadata writes are not one atomic operation;
 crash reconciliation and backup/restore operations remain deployment
 responsibilities. See [deployment](./deployment.md).
 

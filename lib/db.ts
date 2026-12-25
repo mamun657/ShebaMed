@@ -148,6 +148,8 @@ const collections = [
   "organizations",
   "medical_documents",
   "medical_observations",
+  "medical_graph_nodes",
+  "medical_graph_edges",
   "medical_encounters",
   "document_chunks",
   "doctor_access_requests",
@@ -252,6 +254,26 @@ export async function setup() {
   await d
     .collection("medical_observations")
     .createIndex({ documentId: 1, page: 1 });
+  await Promise.all([
+    d.collection("medical_graph_nodes").createIndex({
+      patientId: 1,
+      sourceDocumentId: 1,
+      type: 1,
+    }),
+    d.collection("medical_graph_edges").createIndex({
+      patientId: 1,
+      sourceDocumentId: 1,
+      type: 1,
+    }),
+    d.collection("medical_graph_edges").createIndex({
+      patientId: 1,
+      fromNodeId: 1,
+    }),
+    d.collection("medical_graph_edges").createIndex({
+      patientId: 1,
+      toNodeId: 1,
+    }),
+  ]);
   await d
     .collection("doctor_access_grants")
     .createIndex({ patientId: 1, doctorId: 1, expiresAt: 1 });
@@ -371,7 +393,7 @@ export async function setup() {
   ]);
   await d.collection<{ _id: string; version: number; updatedAt: Date }>("schema_migrations").updateOne(
     { _id: "current" },
-    { $set: { version: 5, updatedAt: new Date() } },
+    { $set: { version: 6, updatedAt: new Date() } },
     { upsert: true },
   );
   schemaReadyPromise = undefined;
@@ -391,7 +413,7 @@ export function assertSchemaReady() {
     const migration = await (await db())
       .collection<{ _id: string; version: number }>("schema_migrations")
       .findOne({ _id: "current" }, { projection: { version: 1 } });
-    if (migration?.version !== 5)
+    if (migration?.version !== 6)
       throw new ConfigurationError(
         "Database schema is not ready",
         "Run npm run db:setup against the configured database before serving production traffic.",

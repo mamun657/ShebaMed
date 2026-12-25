@@ -7,6 +7,7 @@ import "@fontsource/hind-siliguri/400.css";
 import "@fontsource/hind-siliguri/500.css";
 import "@fontsource/hind-siliguri/600.css";
 import "@fontsource/hind-siliguri/700.css";
+import "@xyflow/react/style.css";
 import "./globals.css";
 import { cookies } from "next/headers";
 import { LocaleProvider, type Locale } from "@/lib/i18n";
