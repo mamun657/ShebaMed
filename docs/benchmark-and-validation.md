@@ -10,6 +10,7 @@ not physical-device accuracy, and test execution is not clinical validation.
 | Feature | Evaluation method | Actual result | Evidence | Limitations |
 |---|---|---|---|---|
 | AI/RAG answer behavior | Historical manual live-Groq smoke test on six questions | The dated workspace report records 6/6 questions answered with validated source citations; an unknown test was correctly reported as unsupported | [Testing results](./testing-results.md), 14 Nov 2026; `tests/rag-comparison.integration.test.ts` | The manual run is not a repeatable standardized benchmark. No retrieval recall/precision, answer rubric, blinded review, comparative baseline, or current-run result is available |
+| Graph RAG projection and retrieval | Synthetic MongoDB fixture: two documents, three queries, lexical-only / graph-only / hybrid retrieval at K=5 | Fresh run 25 Dec 2026: entity P/R 1.00/1.00 (10/10); relationship P/R 1.00/1.00 (10/10); provenance coverage 1.00; source recall 3/3 for each method; source precision@5 0.20; mean latency 220.02 ms lexical, 51.99 ms graph-only, 201.41 ms hybrid | [`graph-rag-benchmark.ts`](../scripts/graph-rag-benchmark.ts), [Graph RAG and MCP](./graph-rag-mcp.md) | Tiny deterministic synthetic dataset and one local run; not clinical accuracy, production latency, answer quality, or evidence of real-world retrieval performance |
 | Retrieval/comparison logic | MongoDB integration cases for dated same-test comparisons, incompatible units, and insufficient dates | Three focused scenarios are encoded as integration tests | `tests/rag-comparison.integration.test.ts` | Requires a disposable MongoDB test URI to execute; these tests do not score broad retrieval quality or semantic relevance |
 | Document OCR and extraction | End-to-end processing of synthetic labeled files through OCR, extraction, and Groq; 15 documents | Final snapshot: 41/43 medicine names found, 40/43 strengths, 35/43 frequencies, 37/43 durations; 2 extra medicines. Diagnosis 12/14, date 13/15, prescriber 12/14, observations 4/4. 12 AI calls; mean processing 26,802 ms; recorded cost USD 0.00179 | [`final.json`](../scripts/ocr-bench-results/final.json), generated 13 Dec 2026; [`ocr-benchmark.ts`](../scripts/ocr-benchmark.ts) | Synthetic English and mixed Bangla-English fixtures, one configured model/account, small set, not human clinical adjudication. This does not establish standalone Bengali OCR accuracy; errors and extractions require patient review |
 | Pulse algorithm | Current deterministic synthetic signal benchmark, current algorithm version `camera-ppg-1.1.0`, rerun 22 Dec 2026 | 16 expected-rate scenarios: 13 accepted and 3 rejected (18.75% rejection). On the 13 accepted: MAE 0.46 BPM, mean error +0.31 BPM, RMSE 0.68 BPM, 13/13 within ±5 BPM. No-pulse signal accepted: 0/1 | [`pulse-benchmark.ts`](../scripts/pulse-benchmark.ts), [Pulse benchmark report](./pulse-benchmark-report.md), [QA report](./pulse-qa-report.md) | Generated signals with known rates; the accepted-only error omits rejected valid-rate scenarios. No real camera frames, reference device, physical-device accuracy, or clinical validation |
@@ -67,6 +68,42 @@ result identifies `processingVersion` 2026-12-13.1 and model
 Do not treat its extraction figures as patient-document performance or as a
 clinical safety rate.
 
+## Graph RAG synthetic evaluation
+
+The fresh 25 Dec 2026 run of `npm run benchmark:graph-rag` used two synthetic
+medical records and three queries (`HbA1c`, `Creatinine`, `Demoformin`).
+Retrieval was evaluated at K=5. The benchmark used a run-specific disposable
+database created through `TEST_MONGODB_URI`; its `finally` block removed that
+database. In this workspace the test URI shared its base host and database
+path with the application's URI, although the helper used a unique
+`shebamed_test_*` database and did not query or write the application database.
+Cluster-level separation was not independently verified; use a dedicated
+non-production test deployment for future runs. The script does not invoke
+Groq.
+
+| Metric | Fresh result |
+|---|---:|
+| Entity precision / recall | 1.00 / 1.00 (10 predicted, 10 expected) |
+| Relationship precision / recall | 1.00 / 1.00 (10 predicted, 10 expected) |
+| Source-document precision@5 | 0.20 per query and retrieval method |
+| Source-document recall@5 | 1.00 for 3/3 queries in lexical-only, graph-only, and hybrid retrieval |
+| Graph provenance coverage | 1.00 |
+| Mean latency: lexical-only / graph-only / hybrid | 220.02 / 51.99 / 201.41 ms |
+
+The per-query latency and precision/recall values appear in
+[Graph RAG and MCP](./graph-rag-mcp.md). Precision@5 uses five as the fixed
+denominator even though this fixture contains only two possible documents;
+thus a single relevant source yields 0.20. Latency is a single local run and
+should not be interpreted as a stable comparative performance result.
+
+The benchmark checks deterministic projection against fixture ground truth,
+source-document retrieval, and persisted source/page provenance. It does not
+measure Groq answer quality, model-generated citation quote accuracy, clinical
+correctness, answer faithfulness, MCP throughput, concurrent-user performance,
+token savings, or production workload latency. Larger labeled data, clinician
+adjudication, answer-level evaluation, and load testing would be needed to
+support those claims.
+
 ## What remains unvalidated
 
 - No clinical trial, clinician adjudication study, or medical-device
@@ -92,6 +129,20 @@ database or external AI service:
 ```powershell
 node --import tsx scripts/pulse-benchmark.ts
 ```
+
+The Graph RAG benchmark requires `TEST_MONGODB_URI` to point to a MongoDB
+deployment where a disposable test database may safely be created and dropped.
+It generates a unique database name in the `shebamed_test_*` namespace and
+refuses a name matching the protected application database. Do not set this
+variable to a production database/cluster; use a dedicated test deployment.
+Run:
+
+```powershell
+npm run benchmark:graph-rag
+```
+
+The command records fresh benchmark output in the terminal; it does not write
+an output artifact. It uses synthetic data only and makes no Groq calls.
 
 The checked-in `synthetic-baseline.json` was generated with algorithm
 `camera-ppg-1.0.0`. The 22 Dec 2026 run above used the current

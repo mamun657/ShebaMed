@@ -61,7 +61,14 @@ lexical observations and passages before Groq answer generation. The graph is
 a deterministic projection of the existing validated extraction and patient
 review data; it is not an independent clinical knowledge base or an external
 medical literature corpus. See [Graph RAG and MCP](./graph-rag-mcp.md) for
-schema, traversal bounds, tool registry, and limitations.
+schema, emitted versus reserved entity types, traversal and visualization
+bounds, MCP tool registry, diagrams, benchmark method, and limitations.
+Retrieval seeds graph nodes using normalized lexical query terms and traverses
+type-valid edges; it does not calculate embedding similarity. The answer path
+can also invoke the five-tool read-only MCP subset, with patient identity
+pinned server-side and tool-derived citations checked against authorized
+evidence. The in-app adapter uses the MCP SDK over an in-memory transport; it
+does not make the model's tool calls an independently authorized API.
 
 This remains **lexical, rules-assisted and graph-projection retrieval**, not
 semantic vector search.

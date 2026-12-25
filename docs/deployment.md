@@ -22,6 +22,42 @@ Keep `TELEMEDICINE_ENABLED=false` until a separate production LiveKit service is
 
 Patient documents are persisted in MongoDB GridFS, not the web process's local disk. The web process must be paired with the supervised worker described below so uploaded documents progress beyond `UPLOADED`.
 
+## Graph RAG and MCP operations
+
+The current MongoDB schema migration is version 6. Run `npm run db:setup`
+against the intended database before serving the upgraded application; it
+creates `medical_graph_nodes`, `medical_graph_edges`, their patient/source
+indexes, and the migration marker. Normal requests do not create or migrate
+these collections. The persistent worker runs `backfillMedicalGraph` at
+startup for previously processed clinical documents. This rebuilds the
+projection from stored extraction/review data and does not rerun OCR or call
+Groq. Monitor the worker logs for `medical_graph_backfill_failed`.
+
+The authenticated MCP HTTP endpoint is `POST /api/mcp`. It uses the official
+MCP SDK Streamable HTTP transport and the existing ShebaMed session; it does
+not have a separate MCP API key, OAuth identity, or patient authorization
+store. Require HTTPS, retain the application's session, origin, role, rate
+limit, and grant controls, and do not expose it as an unauthenticated
+third-party tool service. The endpoint accepts at most 1,000,000 bytes per
+request and limits requests to 120 per authenticated caller per 15-minute
+window. The in-app Groq adapter separately pins patient identity and limits calls/results;
+LiveKit remains the audio/video service and is unrelated to MCP transport.
+
+The synthetic Graph RAG benchmark makes no Groq calls:
+
+```powershell
+npm run benchmark:graph-rag
+```
+
+Set `TEST_MONGODB_URI` to a dedicated non-production test MongoDB deployment
+where the process can create and drop a disposable `shebamed_test_*`
+database. The script uses synthetic fixtures and drops its generated database
+in a `finally` block. Never point it at a production deployment or use
+`MONGODB_URI` as a substitute for `TEST_MONGODB_URI`. The benchmark prints its
+results to the terminal and does not write a result artifact. See
+[benchmark and validation](./benchmark-and-validation.md) for the most recent
+measured run and its limits.
+
 ## DNS resolution for Atlas SRV URIs
 
 A `mongodb+srv://` URI is resolved through DNS SRV and TXT lookups. On networks where the local resolver refuses or filters those queries, the connection fails with `querySrv ECONNREFUSED` even though the credentials and cluster are correct.

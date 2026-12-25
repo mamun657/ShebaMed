@@ -12,7 +12,7 @@ real-world demonstrations in distinct categories.
 - [Platform capabilities](./platform-capabilities.md) — problem-to-solution
   matrix and implementation status.
 - [System architecture](./system-architecture.md) — components, data flows,
-  and six implementation-aligned diagrams.
+  and implementation-aligned platform diagrams.
 - [Benchmark and validation](./benchmark-and-validation.md) — measured results,
   test evidence, and limitations by evidence type.
 
@@ -24,8 +24,9 @@ real-world demonstrations in distinct categories.
   project-owner-confirmed real website pilot, workflow, and evidence boundaries.
 - [AI and RAG](./ai-rag.md) — record retrieval, bilingual responses, grounding,
   and model-processing limits.
-- [Graph RAG and MCP](./graph-rag-mcp.md) — patient-scoped graph projection,
-  bounded hybrid retrieval, authenticated tools, evaluation method, and limits.
+- [Graph RAG and MCP](./graph-rag-mcp.md) — five Graph RAG/MCP workflow
+  diagrams, implemented versus reserved graph schema, retrieval bounds, all
+  eight authenticated tools, the Groq adapter, benchmark evidence, and limits.
 - [Pulse monitoring](./pulse-monitoring.md) — camera PPG capture, signal
   processing, rejection criteria, doctor-supervised owner-reported evaluation,
   and synthetic benchmark boundaries.

@@ -41,6 +41,44 @@ details.
 See [doctor and pharmacy access](./doctor-access.md) and
 [database design](./database-design.md).
 
+## Graph RAG and MCP boundaries
+
+- Graph nodes and edges carry both `patientId` and `sourceDocumentId`. History
+  retrieval receives records from `allowedRecords`, then filters graph reads
+  by the authenticated patient's ID and those eligible authorized document
+  IDs. It does not retrieve a shared graph or external clinical knowledge
+  source.
+- The interactive graph endpoint is patient-role only. It derives the patient
+  identity from the server session, rejects client-supplied query parameters
+  other than the pagination offset, calls the existing
+  `QUERY_MEDICAL_HISTORY` authorization path, limits access to authorized
+  records, rate-limits at 180 requests per patient per 15-minute window,
+  audits graph views, and returns `Cache-Control: private, no-store`.
+- Visualization source links identify records already selected by the
+  authorized graph query. Opening the record or original file makes a
+  separate request through the existing record/file authorization checks.
+- `POST /api/mcp` authenticates the ShebaMed session server-side, applies
+  same-origin validation when an Origin header is present, and rate-limits
+  callers at 120 requests per authenticated user per 15-minute window. Its
+  named tools use Zod schemas and existing ownership, provider
+  verification, active grant, scope, capability, appointment-participant, or
+  patient-only Pulse services as appropriate. MCP inputs do not grant access.
+- The Groq MCP adapter exposes five read-only record tools, removes
+  `patientId` from model-facing schemas, and injects the authenticated
+  patient ID server-side. The model cannot issue raw database queries or
+  create/update medical data. Tool results are bounded and citations must
+  still match retrieved authorized evidence.
+- Successful tools write `MCP_*` audit events without search terms or
+  medical text. MCP is not the telemedicine media channel: LiveKit carries
+  appointment-scoped WebRTC audio/video.
+
+These are application-level controls, not evidence of an independent security
+assessment. The focused graph/MCP tests exercise selected boundaries; they do
+not constitute exhaustive testing of every grant, audit, output-validation,
+or appointment-participant branch. See
+[Graph RAG and MCP](./graph-rag-mcp.md) for the actual test coverage and
+limitations.
+
 ## Telemedicine controls
 
 - The server creates appointment-bound rooms and signs 60-second LiveKit

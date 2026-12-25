@@ -26,6 +26,8 @@ the Next.js request handler.
 | MongoDB | Users/profiles, grants and consent, documents/observations/chunks, appointments, medication plans/events, health and pulse measurements, audit records, processing jobs, and worker heartbeats |
 | MongoDB GridFS | Private original medical document bytes; downloads are checked against the current caller's permissions |
 | Processing worker | Leased OCR/extraction jobs, retry/reconciliation work, reminder generation and dispatch, and pending room-termination retries |
+| Graph RAG | Deterministic, per-patient/per-document graph projection in MongoDB, retrieved beside lexical record evidence and exposed through a patient-scoped visualization API |
+| MCP | Stateless authenticated Streamable HTTP endpoint and in-process Groq adapter exposing named read-only medical tools through existing authorization services |
 | Groq API | Optional server-side structured extraction, record-history answer generation, and symptom-interview response generation; not called from browser code |
 | LiveKit | Room service and SFU for appointment-scoped WebRTC audio/video; room credentials are signed server-side |
 | Browser APIs | Camera and torch access for Pulse, Web Push subscription, IndexedDB offline schedule cache, and call media capture |
@@ -34,6 +36,49 @@ MongoDB transactions require a replica set. The production web service does not
 replace a persistent worker; the worker must be separately deployed and
 supervised. Static-only hosting is not sufficient. See
 [deployment](./deployment.md).
+
+## Graph RAG, MCP, and Groq boundaries
+
+The worker projects validated document extraction into `medical_graph_nodes`
+and `medical_graph_edges`; patient review reprojects the same source with its
+updated verification status. The history service retrieves only nodes and
+edges whose patient and source document are within the caller's authorized
+record set, and fuses this context with page text and structured observations.
+Groq generates the answer when required; returned citations must match supplied
+evidence and source documents are authorized again before links are returned.
+
+The separate `/api/mcp` route resolves the ShebaMed session and exposes named
+read-only tools through the official MCP SDK. The Groq adapter invokes only
+its configured five-tool subset and pins the patient ID on the server. MCP
+does not provide arbitrary database access and does not carry telemedicine
+media. LiveKit remains the WebRTC audio/video transport.
+
+```mermaid
+flowchart LR
+  WORKER["OCR / validated extraction / patient review"] --> GRAPH[("Patient-scoped MongoDB graph")]
+  WORKER --> RECORDS[("Records, observations and page chunks")]
+  USER["Authenticated patient or authorized care user"] --> RAG["History API and permission checks"]
+  RAG --> RECORDS
+  RAG --> GRAPH
+  RECORDS --> FUSION["Lexical + graph evidence fusion"]
+  GRAPH --> FUSION
+  RAG --> MCP["Optional named read-only MCP tools"]
+  MCP --> AUTHZ["Existing grants and authorization"]
+  AUTHZ --> RECORDS
+  FUSION --> GROQ["Groq answer generation"]
+  MCP --> GROQ
+  GROQ --> CITE["Citation and source checks"]
+  CITE --> USER
+  USER --> VIS["Knowledge Graph UI"]
+  VIS --> GRAPHAPI["/api/medical-graph; session and patient authorization"]
+  GRAPHAPI --> GRAPH
+  USER <-->|"separate WebRTC media"| LIVEKIT["LiveKit; not MCP"]
+```
+
+See [Graph RAG and MCP](./graph-rag-mcp.md) for the full ingestion, retrieval,
+MCP, and Groq sequence diagrams, tool registry, bounds, and synthetic
+benchmark. The diagram describes implemented code paths, not a deployed
+topology or clinical decision system.
 
 The architecture represents integrated application code and connected
 workflows, not proof of a particular production topology. The project owner
@@ -98,7 +143,7 @@ sequenceDiagram
   Auth->>Mongo: Store code digest and expiry
   Doctor->>App: Redeem code
   App->>Auth: Verify doctor role and admin review
-  Auth->>Mongo: Consume code; create pending request
+  Auth->>Mongo: Consume code and create pending request
   Patient->>App: Approve selected scope/capabilities and duration
   App->>Auth: Verify patient owns request
   Auth->>Mongo: Transactionally store grant and consent
@@ -217,7 +262,7 @@ sequenceDiagram
   participant LiveKit as LiveKit
 
   Patient->>App: Request available slot with reason and versioned consent
-  App->>Mongo: Check patient, doctor eligibility and slot; save appointment/consent
+  App->>Mongo: Check patient, doctor eligibility and slot, then save appointment/consent
   Doctor->>App: Confirm appointment
   App->>Mongo: Update appointment state and history
   Patient->>App: Request join token
@@ -230,7 +275,7 @@ sequenceDiagram
   Doctor<<->>LiveKit: WebRTC audio/video
   Doctor->>App: Complete consultation
   App->>Mongo: Persist terminal state and room-termination task
-  App->>LiveKit: Delete room; worker retries if deletion fails
+  App->>LiveKit: Delete room and retry termination after failure
 ```
 
 Consultation media flows through LiveKit, while ShebaMed stores appointment,
