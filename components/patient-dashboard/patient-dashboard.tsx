@@ -35,6 +35,7 @@ import { formatClock, formatDate, formatDateTime, formatNumber, requestKey } fro
 import { announceNotificationsChanged } from "@/components/medications/notification-center";
 import { Modal } from "@/components/ui/demo-kit";
 import type { ScheduleData } from "@/components/medications/today-medicines";
+import healthIllustration from "../../images/ShebaMed-natural.svg";
 import styles from "./patient-dashboard.module.css";
 
 type TimedNumber = { value: number; measuredAt: string };
@@ -592,7 +593,7 @@ export function PatientDashboard({
                   {!avatarFailed && (
                     <Image
                       className={styles.healthAvatar}
-                      src="/images/ShebaMed.svg"
+                      src={healthIllustration}
                       alt={translate("Human anatomy health illustration", locale)}
                       width={666}
                       height={810}

@@ -5,7 +5,6 @@ import { ArrowRight, MessageSquare, PackageCheck, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
-  DemoBadge,
   Modal,
   StatCard,
   StatusBadge,
@@ -22,7 +21,7 @@ import { Localize, translate, useI18n } from "@/lib/i18n";
 const dashboardTabs = [
   { id: "requests", label: "Prescription requests" },
   { id: "orders", label: "Incoming orders" },
-  { id: "history", label: "Dispensing history (demo)" },
+  { id: "history", label: "Dispensing history" },
 ];
 
 export function PharmacyOrders() {
@@ -62,7 +61,7 @@ export function PharmacyOrders() {
       current?.id === id ? { ...current, status } : current,
     );
     pushToast(
-      translate("Demo order status updated to {status}.", locale).replace(
+      translate("Sample order status updated to {status}.", locale).replace(
         "{status}",
         translate(status, locale),
       ),
@@ -72,7 +71,7 @@ export function PharmacyOrders() {
   function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!message.trim()) return;
-    setMessages((current) => [...current, `${message.trim()} (local demo message)`]);
+    setMessages((current) => [...current, `${message.trim()} (local preview)`]);
     setMessage("");
     pushToast(translate("Message added to the local preview.", locale));
   }
@@ -80,17 +79,14 @@ export function PharmacyOrders() {
   return (
     <Localize>
       <section className="pharm-workspace">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="demo" />
-      </div>
       <div className="stat-grid">
         <StatCard label="Prescription requests" value={orders.filter((item) => item.status === "Requested").length} detail="Synthetic" icon={<PackageCheck size={18} />} />
-        <StatCard label="Incoming orders" value={orders.length} detail="Local demo data" />
+        <StatCard label="Incoming orders" value={orders.length} detail="Local preview" />
         <StatCard label="Preparing" value={orders.filter((item) => item.status === "Preparing").length} detail="Preview only" />
-        <StatCard label="Pharmacy profile" value="Demo" detail="Fictional location" icon={<Store size={18} />} />
+        <StatCard label="Pharmacy profile" value="Sample" detail="Fictional location" icon={<Store size={18} />} />
       </div>
       <div className="notice">
-        Demo orders and pharmacy stock are synthetic. This workspace is distinct
+        Orders and pharmacy stock shown here are synthetic. This workspace is distinct
         from the real Medicine Dispensing Records page.
       </div>
       <section className="panel">
@@ -139,7 +135,7 @@ export function PharmacyOrders() {
           ) : (
             <div className="empty-state">
               <h3>No requests in this view</h3>
-              <p>New demo requests appear here when available.</p>
+              <p>New sample requests appear here when available.</p>
             </div>
           )}
         </Tabs>
@@ -148,10 +144,9 @@ export function PharmacyOrders() {
         <Modal
           open={Boolean(selectedOrder)}
           onClose={() => setSelectedOrder(null)}
-          title="Demo order details"
+          title="Order details"
           className="pharm-order-details"
         >
-          <DemoBadge kind="preview" />
           <dl className="demo-detail-list">
             <dt>Request ID</dt><dd className="medical-value">{selectedOrder.id}</dd>
             <dt>Pharmacy</dt><dd className="medical-value">{selectedOrder.pharmacyName}</dd>
@@ -167,7 +162,7 @@ export function PharmacyOrders() {
                     <td className="medical-value">{medicine.name} {medicine.strength}</td>
                     <td>
                       <span className="medical-value">{medicine.quantity}</span>{" "}
-                      · demo
+                      · sample
                     </td>
                   </tr>
                 ))}
@@ -201,7 +196,7 @@ export function PharmacyOrders() {
             </ul>
             <form onSubmit={sendMessage}>
               <label>
-                Add local demo message
+                Add local message
                 <input value={message} onChange={(event) => setMessage(event.target.value)} />
               </label>
               <Button type="submit" size="small">Add message</Button>
@@ -211,7 +206,7 @@ export function PharmacyOrders() {
       )}
       <ConfirmDialog
         open={Boolean(cancelOrder)}
-        title="Cancel this demo order?"
+        title="Cancel this sample order?"
         description="The order status will change locally. No pharmacy request is sent."
         confirmLabel="Cancel order"
         onConfirm={() => {

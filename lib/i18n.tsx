@@ -871,8 +871,8 @@ const translations = {
     "এই প্রাথমিক সংস্করণের স্বাধীন নিরাপত্তা নিরীক্ষা বা চিকিৎসাগত যাচাই হয়নি। কৃত্রিম তথ্য ব্যবহার করুন। জনসাধারণের ব্যবহারের আগে ব্যাকআপ, ম্যালওয়্যার পরীক্ষা, পরিচয় যাচাই ও কার্যক্রম পর্যবেক্ষণ মূল্যায়ন করতে হবে।",
   "Account and professional profile details, password hashes, recovery-code hashes, medical files, extracted text, corrections, consent and access events are stored in the configured MongoDB database.":
     "অ্যাকাউন্ট ও পেশাগত প্রোফাইলের তথ্য, পাসওয়ার্ড ও পুনরুদ্ধার-কোডের হ্যাশ, চিকিৎসা-ফাইল, শনাক্ত করা লেখা, সংশোধন, সম্মতি এবং প্রবেশের ঘটনা নির্ধারিত MongoDB ডেটাবেসে সংরক্ষিত হয়।",
-  "Uploading a record queues local OCR and sends extracted text to Groq for structured analysis. Asking a question sends relevant authorized passages. Do not upload real patient information to this demo.":
-    "নথি আপলোড করলে স্থানীয় OCR-এর কাজ সারিতে যায় এবং কাঠামোবদ্ধ বিশ্লেষণের জন্য শনাক্ত করা লেখা Groq-এ পাঠানো হয়। প্রশ্ন করলে প্রাসঙ্গিক অনুমোদিত অংশ পাঠানো হয়। এই ডেমোতে বাস্তব রোগীর তথ্য আপলোড করবেন না।",
+  "Uploading a record queues local OCR and sends extracted text to Groq for structured analysis. Asking a question sends relevant authorized passages. Do not upload real patient information to this controlled MVP.":
+    "নথি আপলোড করলে স্থানীয় OCR-এর কাজ সারিতে যায় এবং কাঠামোবদ্ধ বিশ্লেষণের জন্য শনাক্ত করা লেখা Groq-এ পাঠানো হয়। প্রশ্ন করলে প্রাসঙ্গিক অনুমোদিত অংশ পাঠানো হয়। এই নিয়ন্ত্রিত MVP-তে বাস্তব রোগীর তথ্য আপলোড করবেন না।",
   "Patients access their own records. Reviewed doctors require an active scoped grant. Admins review operational and account metadata without browsing clinical records.":
     "রোগীরা নিজেদের নথিতে প্রবেশ করেন। পর্যালোচিত চিকিৎসকের জন্য নির্দিষ্ট পরিধির কার্যকর অনুমতি প্রয়োজন। প্রশাসকরা চিকিৎসা-নথি না দেখেই কার্যক্রম ও অ্যাকাউন্টের মেটাডেটা পর্যালোচনা করেন।",
   "Revocation prevents future server requests but cannot erase copies already downloaded. This MVP does not provide automated account deletion or an established production retention schedule. The operator must define these before deployment.":
@@ -1108,11 +1108,11 @@ const translations = {
   "Adherence rate": "ওষুধ মেনে চলার হার",
   "Advance status": "অবস্থা এগিয়ে নিন",
   "All areas": "সব এলাকা",
-  "All details are fictional and for interface demonstration only.":
-    "সব তথ্য কাল্পনিক এবং শুধু ইন্টারফেস প্রদর্শনের জন্য।",
+  "All details are fictional and for interface preview only.":
+    "সব তথ্য কাল্পনিক এবং শুধু ইন্টারফেস প্রিভিউয়ের জন্য।",
   "All modes": "সব ধরন",
-  "All profiles, availability, fees, and ratings are fictional demo data.":
-    "সব প্রোফাইল, প্রাপ্যতা, ফি ও রেটিং কাল্পনিক ডেমো তথ্য।",
+  "All profiles, availability, fees, and ratings are fictional.":
+    "সব প্রোফাইল, প্রাপ্যতা, ফি ও রেটিং কাল্পনিক।",
   "All specialties": "সব বিশেষজ্ঞতা",
   "All values are synthetic demo data, not real measurements.":
     "সব মান কৃত্রিম ডেমো তথ্য, বাস্তব পরিমাপ নয়।",
@@ -1145,13 +1145,13 @@ const translations = {
   "Back to appointments": "অ্যাপয়েন্টমেন্টে ফিরে যান",
   "Back to doctor appointments": "চিকিৎসকের অ্যাপয়েন্টমেন্টে ফিরে যান",
   "Back to doctor search": "চিকিৎসক খুঁজতে ফিরে যান",
-  "Book a fictional demo appointment to see it here.":
-    "এখানে দেখতে একটি কাল্পনিক ডেমো অ্যাপয়েন্টমেন্ট বুক করুন।",
+  "Fictional appointments you request will appear here.":
+    "আপনার অনুরোধ করা কাল্পনিক অ্যাপয়েন্টমেন্ট এখানে দেখা যাবে।",
   "Book an appointment": "অ্যাপয়েন্টমেন্ট বুক করুন",
   "Book appointment": "অ্যাপয়েন্টমেন্ট বুক করুন",
   "Booked": "বুক করা",
-  "Briefly describe the reason for your demo appointment":
-    "ডেমো অ্যাপয়েন্টমেন্টের কারণ সংক্ষেপে লিখুন",
+  "Briefly describe the reason for your appointment":
+    "অ্যাপয়েন্টমেন্টের কারণ সংক্ষেপে লিখুন",
   "Browse pharmacy directory": "ফার্মেসির তালিকা দেখুন",
   "Call simulation only": "শুধু কলের সিমুলেশন",
   "Camera and flash are never activated": "ক্যামেরা ও ফ্ল্যাশ কখনো চালু হয় না",
@@ -1160,12 +1160,12 @@ const translations = {
   "Cancel measurement": "পরিমাপ বাতিল করুন",
   "Cancel order": "অর্ডার বাতিল করুন",
   "Cancel this appointment?": "এই অ্যাপয়েন্টমেন্ট বাতিল করবেন?",
-  "Cancel this demo order?": "এই ডেমো অর্ডার বাতিল করবেন?",
+  "Cancel this sample order?": "এই নমুনা অর্ডার বাতিল করবেন?",
   "Cancelled (terminal)": "বাতিল (চূড়ান্ত অবস্থা)",
   "Change preview status": "প্রিভিউর অবস্থা বদলান",
   "Chart data": "চার্টের তথ্য",
   "Chat · local preview": "চ্যাট · স্থানীয় প্রিভিউ",
-  "Choose a demo pharmacy": "একটি ডেমো ফার্মেসি বেছে নিন",
+  "Choose a pharmacy": "একটি ফার্মেসি বেছে নিন",
   "Choose another time of day or add a demo medication plan.":
     "দিনের অন্য সময় বেছে নিন অথবা ডেমো ওষুধের পরিকল্পনা যোগ করুন।",
   "Choose appointment date": "অ্যাপয়েন্টমেন্টের তারিখ বেছে নিন",
@@ -1173,8 +1173,8 @@ const translations = {
   "Clinical note preview": "ক্লিনিক্যাল নোটের প্রিভিউ",
   "Clinician video placeholder": "চিকিৎসকের ভিডিওর নমুনা",
   "Close dialog": "ডায়ালগ বন্ধ করুন",
-  "Completed demo appointments will appear here.":
-    "সম্পন্ন ডেমো অ্যাপয়েন্টমেন্ট এখানে দেখা যাবে।",
+  "Completed appointments will appear here.":
+    "সম্পন্ন অ্যাপয়েন্টমেন্ট এখানে দেখা যাবে।",
   "Confirm row": "সারি নিশ্চিত করুন",
   "Confirm skip": "বাদ দেওয়া নিশ্চিত করুন",
   "Connect patient sections": "রোগীর বিভাগগুলো সংযুক্ত করুন",
@@ -1190,33 +1190,23 @@ const translations = {
   "Consultations": "পরামর্শ",
   "Continue": "চালিয়ে যান",
   "Create medication plan": "ওষুধের পরিকল্পনা তৈরি করুন",
-  "DEMO RESULT — NOT A REAL MEASUREMENT":
-    "ডেমো ফলাফল — বাস্তব পরিমাপ নয়",
-  "DOCTOR WORKSPACE · DEMO": "চিকিৎসকের কর্মক্ষেত্র · ডেমো",
-  "DOCTOR WORKSPACE · PREVIEW": "চিকিৎসকের কর্মক্ষেত্র · প্রিভিউ",
   "Daily wellness plan · fictional": "দৈনিক সুস্থতার পরিকল্পনা · কাল্পনিক",
   "Date & time": "তারিখ ও সময়",
   "Date and time": "তারিখ ও সময়",
   "Day {day} of {total}": "মোট {total} দিনের {day}তম দিন",
-  "Demo Mode": "ডেমো মোড",
-  "Demo Mode: simulated signal — camera is not used":
-    "ডেমো মোড: সিমুলেটেড সংকেত — ক্যামেরা ব্যবহার করা হয় না",
-  "Demo appointment": "ডেমো অ্যাপয়েন্টমেন্ট",
-  "Demo appointment requested": "ডেমো অ্যাপয়েন্টমেন্টের অনুরোধ করা হয়েছে",
-  "Demo calendar": "ডেমো ক্যালেন্ডার",
-  "Demo estimate": "ডেমো অনুমান",
-  "Demo medicine request submitted": "ডেমো ওষুধের অনুরোধ জমা হয়েছে",
-  "Demo only. Booking requests do not contact a real doctor.":
-    "শুধু ডেমো। বুকিংয়ের অনুরোধ কোনো বাস্তব চিকিৎসকের কাছে যায় না।",
-  "Demo option": "ডেমো বিকল্প",
-  "Demo order details": "ডেমো অর্ডারের বিবরণ",
-  "Demo orders and pharmacy stock are synthetic. This workspace is distinct from the real Medicine Dispensing Records page.":
-    "ডেমো অর্ডার ও ফার্মেসির মজুত কৃত্রিম। এই কর্মক্ষেত্রটি বাস্তব ওষুধ বিতরণ নথির পাতা থেকে আলাদা।",
-  "Demo profile": "ডেমো প্রোফাইল",
-  "Demo profile · fictional": "ডেমো প্রোফাইল · কাল্পনিক",
+  "Appointment request preview created":
+    "অ্যাপয়েন্টমেন্ট অনুরোধের প্রিভিউ তৈরি হয়েছে",
+  "Medicine request preview created": "ওষুধের অনুরোধের প্রিভিউ তৈরি হয়েছে",
+  "Sample calendar": "নমুনা ক্যালেন্ডার",
+  "Sample schedule": "নমুনা সময়সূচি",
+  "Sample appointment": "নমুনা অ্যাপয়েন্টমেন্ট",
+  "Fictional appointment data only. Booking requests do not contact a real doctor.":
+    "শুধু কাল্পনিক অ্যাপয়েন্টমেন্টের তথ্য। বুকিংয়ের অনুরোধ কোনো বাস্তব চিকিৎসকের কাছে যায় না।",
+  "Order details": "অর্ডারের বিবরণ",
+  "Orders and pharmacy stock shown here are synthetic. This workspace is distinct from the real Medicine Dispensing Records page.":
+    "এখানে দেখানো অর্ডার ও ফার্মেসির মজুত কৃত্রিম। এই কর্মক্ষেত্রটি বাস্তব ওষুধ বিতরণ নথির পাতা থেকে আলাদা।",
+  "Fictional profile": "কাল্পনিক প্রোফাইল",
   "Device compatibility": "ডিভাইসের সামঞ্জস্য",
-  "Discover fictional demo profiles, request an appointment, and preview a consultation.":
-    "কাল্পনিক ডেমো প্রোফাইল দেখুন, অ্যাপয়েন্টমেন্টের অনুরোধ করুন এবং পরামর্শের প্রিভিউ দেখুন।",
   "Dismiss notification": "নোটিশ সরান",
   "Do not use for diagnosis or treatment decisions":
     "রোগ নির্ণয় বা চিকিৎসার সিদ্ধান্তে এটি ব্যবহার করবেন না",
@@ -1246,8 +1236,8 @@ const translations = {
   "Extracted information requires patient or authorized clinician verification. No OCR is performed in this preview.":
     "শনাক্ত করা তথ্য রোগী বা অনুমোদিত চিকিৎসকের যাচাই প্রয়োজন। এই প্রিভিউতে OCR করা হয় না।",
   "Fictional": "কাল্পনিক",
-  "Fictional appointments and local preview actions.":
-    "কাল্পনিক অ্যাপয়েন্টমেন্ট ও স্থানীয় প্রিভিউয়ের কাজ।",
+  "Fictional appointments and local-only actions.":
+    "কাল্পনিক অ্যাপয়েন্টমেন্ট ও শুধু স্থানীয় কার্যক্রম।",
   "Fictional consultation summary placeholder for demonstration.":
     "প্রদর্শনের জন্য কাল্পনিক পরামর্শ-সারাংশের নমুনা।",
   "Fictional example results": "কাল্পনিক ফলাফলের উদাহরণ",
@@ -1341,8 +1331,8 @@ const translations = {
   "My medicine requests": "আমার ওষুধের অনুরোধ",
   "Never use a demo result to make a health decision or delay care.":
     "স্বাস্থ্য-সংক্রান্ত সিদ্ধান্ত নিতে বা চিকিৎসা বিলম্বিত করতে ডেমো ফলাফল ব্যবহার করবেন না।",
-  "New demo requests appear here when available.":
-    "নতুন ডেমো অনুরোধ এলে এখানে দেখা যাবে।",
+  "New sample requests appear here when available.":
+    "নতুন নমুনা অনুরোধ এলে এখানে দেখা যাবে।",
   "Next reminder": "পরবর্তী রিমাইন্ডার",
   "No appointment was sent or saved outside this view.":
     "এই দৃশ্যের বাইরে কোনো অ্যাপয়েন্টমেন্ট পাঠানো বা সংরক্ষণ করা হয়নি।",
@@ -1350,13 +1340,13 @@ const translations = {
   "No camera, torch, or browser sensor is accessed.":
     "ক্যামেরা, টর্চ বা ব্রাউজারের কোনো সেন্সর ব্যবহার করা হয় না।",
   "No consultation history yet": "এখনো কোনো পরামর্শের ইতিহাস নেই",
-  "No demo doctors match": "মেলে এমন ডেমো চিকিৎসক নেই",
-  "No demo medicines match": "মেলে এমন ডেমো ওষুধ নেই",
-  "No demo orders yet": "এখনো কোনো ডেমো অর্ডার নেই",
-  "No demo pharmacies match": "মেলে এমন ডেমো ফার্মেসি নেই",
+  "No doctors match": "মেলে এমন চিকিৎসক নেই",
+  "No medicines match": "মেলে এমন ওষুধ নেই",
+  "No requests yet": "এখনো কোনো অনুরোধ নেই",
+  "No pharmacies match": "মেলে এমন ফার্মেসি নেই",
   "No doses in this time slot": "এই সময়ের স্লটে কোনো ডোজ নেই",
-  "No real order was placed. This is synthetic demo state.":
-    "কোনো বাস্তব অর্ডার দেওয়া হয়নি। এটি কৃত্রিম ডেমো অবস্থা।",
+  "No real order was placed. This request exists only in this local preview.":
+    "কোনো বাস্তব অর্ডার দেওয়া হয়নি। এই অনুরোধটি শুধু এই স্থানীয় প্রিভিউতে আছে।",
   "No real prescription issued · preview only.":
     "বাস্তব প্রেসক্রিপশন দেওয়া হয়নি · শুধু প্রিভিউ।",
   "No requests in this view": "এই দৃশ্যে কোনো অনুরোধ নেই",
@@ -1490,7 +1480,7 @@ const translations = {
   "Request medicine from a pharmacy": "ফার্মেসি থেকে ওষুধের অনুরোধ করুন",
   "Request status": "অনুরোধের অবস্থা",
   "Requested": "অনুরোধ করা হয়েছে",
-  "Requested · demo only": "অনুরোধ করা হয়েছে · শুধু ডেমো",
+  "Requested · local preview": "অনুরোধ করা হয়েছে · স্থানীয় প্রিভিউ",
   "Requests": "অনুরোধ",
   "Reschedule": "নতুন সময় নির্ধারণ",
   "Reschedule appointment": "অ্যাপয়েন্টমেন্টের নতুন সময় নির্ধারণ করুন",
@@ -1505,23 +1495,23 @@ const translations = {
   "Schedule and duration": "সময়সূচি ও সময়কাল",
   "Scheduled": "নির্ধারিত",
   "Search by name or specialty…": "নাম বা বিশেষজ্ঞতা দিয়ে খুঁজুন…",
-  "Search demo medicine inventory": "ডেমো ওষুধের মজুত খুঁজুন",
+  "Search medicine inventory": "ওষুধের মজুত খুঁজুন",
   "Search doctor by name or specialty": "নাম বা বিশেষজ্ঞতা দিয়ে চিকিৎসক খুঁজুন",
   "Search medicines…": "ওষুধ খুঁজুন…",
   "Search pharmacies": "ফার্মেসি খুঁজুন",
   "Search pharmacy or medicine…": "ফার্মেসি বা ওষুধ খুঁজুন…",
-  "Select a demo prescription": "ডেমো প্রেসক্রিপশন বেছে নিন",
+  "Select a prescription": "প্রেসক্রিপশন বেছে নিন",
   "Select an available fictional time slot.":
     "একটি প্রাপ্য কাল্পনিক সময়ের স্লট বেছে নিন।",
   "Select an available time to continue.": "চালিয়ে যেতে প্রাপ্য সময় বেছে নিন।",
   "Select consultation mode": "পরামর্শের ধরন বেছে নিন",
-  "Selected demo doctor": "বেছে নেওয়া ডেমো চিকিৎসক",
+  "Selected doctor": "বেছে নেওয়া চিকিৎসক",
   "Self-reported": "নিজের দেওয়া তথ্য",
   "Send local demo message": "স্থানীয় ডেমো বার্তা পাঠান",
-  "Seven-step demo workflow · does not place a real order.":
-    "সাত ধাপের ডেমো প্রক্রিয়া · বাস্তব অর্ডার দেয় না।",
-  "Seven-step local preview · no booking request is sent.":
-    "সাত ধাপের স্থানীয় প্রিভিউ · বুকিংয়ের অনুরোধ পাঠানো হয় না।",
+  "Seven-step order preview · no real order is placed.":
+    "সাত ধাপের অর্ডার প্রিভিউ · কোনো বাস্তব অর্ডার দেওয়া হয় না।",
+  "Local booking preview · no request is sent to a doctor.":
+    "স্থানীয় বুকিং প্রিভিউ · কোনো চিকিৎসকের কাছে অনুরোধ পাঠানো হয় না।",
   "ShebaMed Pulse": "শেবামেড পালস",
   "Signal quality:": "সংকেতের মান:",
   "Simulate unsupported device": "অসমর্থিত ডিভাইস সিমুলেট করুন",
@@ -1538,15 +1528,15 @@ const translations = {
   "Start measurement": "পরিমাপ শুরু করুন",
   "Status progression is illustrative only.":
     "অবস্থার অগ্রগতি শুধু নমুনা।",
-  "Stock, locations, opening hours, and ratings are fictional placeholders.":
-    "মজুত, অবস্থান, খোলার সময় ও রেটিং কাল্পনিক নমুনা।",
+  "Stock, locations, opening hours, and ratings are fictional placeholders; live pharmacy services are not connected.":
+    "মজুত, অবস্থান, খোলার সময় ও রেটিং কাল্পনিক নমুনা; সরাসরি ফার্মেসি সেবা সংযুক্ত নয়।",
   "Stop if you feel uncomfortable. This demo does not measure a real pulse.":
     "অস্বস্তি হলে থামুন। এই ডেমো বাস্তব পালস মাপে না।",
-  "Submit demo request": "ডেমো অনুরোধ জমা দিন",
-  "Submit demo request?": "ডেমো অনুরোধ জমা দেবেন?",
+  "Submit request": "অনুরোধ জমা দিন",
+  "Submit this request?": "এই অনুরোধ জমা দেবেন?",
   "Synthetic": "কৃত্রিম",
-  "Synthetic demo stock · no real inventory is read or changed.":
-    "কৃত্রিম ডেমো মজুত · বাস্তব মজুত দেখা বা বদলানো হয় না।",
+  "Sample stock only · no live inventory is read or changed.":
+    "শুধু নমুনা মজুত · সরাসরি মজুত দেখা বা বদলানো হয় না।",
   "Synthetic schedule": "কৃত্রিম সময়সূচি",
   "The order status will change locally. No pharmacy request is sent.":
     "অর্ডারের অবস্থা স্থানীয়ভাবে বদলাবে। ফার্মেসিতে কোনো অনুরোধ পাঠানো হবে না।",
@@ -1561,16 +1551,16 @@ const translations = {
     "এটি শুধু সুস্থতার একটি অনুমান, চিকিৎসা-নির্ণয়ের যন্ত্র নয়।",
   "This sample is synthetic and is not a clinical measurement.":
     "এই নমুনাটি কৃত্রিম এবং ক্লিনিক্যাল পরিমাপ নয়।",
-  "This updates only the local demo appointment status.":
-    "এটি শুধু স্থানীয় ডেমো অ্যাপয়েন্টমেন্টের অবস্থা বদলায়।",
+  "This updates the appointment status in this local preview only.":
+    "এটি শুধু স্থানীয় প্রিভিউতে অ্যাপয়েন্টমেন্টের অবস্থা বদলায়।",
   "This will add a fictional request to local state only. No pharmacy will receive this request.":
     "এটি শুধু স্থানীয় অবস্থায় একটি কাল্পনিক অনুরোধ যোগ করবে। কোনো ফার্মেসি এই অনুরোধ পাবে না।",
   "Today ·": "আজ ·",
   "Today’s appointments": "আজকের অ্যাপয়েন্টমেন্ট",
   "Today’s doses": "আজকের ডোজ",
   "Today’s medication schedule": "আজকের ওষুধের সময়সূচি",
-  "Toggle which weekdays appear available in this demo.":
-    "এই ডেমোতে কোন সপ্তাহের দিনগুলো প্রাপ্য দেখাবে তা বদলান।",
+  "Toggle which weekdays appear available in this local preview.":
+    "এই স্থানীয় প্রিভিউতে কোন সপ্তাহের দিনগুলো প্রাপ্য দেখাবে তা বদলান।",
   "Track your own dose status. It is not independently verified.":
     "নিজের ডোজের অবস্থা জানান। এটি আলাদাভাবে যাচাই করা হয় না।",
   "Treatment plan progress": "চিকিৎসা পরিকল্পনার অগ্রগতি",
@@ -1581,10 +1571,9 @@ const translations = {
     "অন্য নাম, বিশেষজ্ঞতা, পরামর্শের ধরন বা প্রাপ্যতার ফিল্টার দিয়ে চেষ্টা করুন।",
   "Try another search term.": "অন্য শব্দ দিয়ে খুঁজুন।",
   "Type": "ধরন",
-  "Type a demo message": "ডেমো বার্তা লিখুন",
   "Type a message": "বার্তা লিখুন",
-  "VIDEO CONSULTATION PREVIEW — REAL VIDEO CALL INTEGRATION COMING SOON":
-    "ভিডিও পরামর্শের প্রিভিউ — বাস্তব ভিডিও কল সংযোগ শিগগির আসছে",
+  "VIDEO CONSULTATION PREVIEW — LIVE VIDEO IS NOT CONNECTED":
+    "ভিডিও পরামর্শের প্রিভিউ — সরাসরি ভিডিও সংযুক্ত নয়",
   "Value": "মান",
   "Video": "ভিডিও",
   "Video consultations": "ভিডিও পরামর্শ",
@@ -1594,7 +1583,6 @@ const translations = {
   "View pharmacy directory": "ফার্মেসির তালিকা দেখুন",
   "View profile": "প্রোফাইল দেখুন",
   "View summary": "সারাংশ দেখুন",
-  "Patient (demo)": "রোগী (ডেমো)",
   "Subject": "বিষয়",
   "Unavailable for booking": "বুকিংয়ের জন্য অনুপলব্ধ",
   "Web Push preview": "ওয়েব পুশের প্রিভিউ",
@@ -1609,15 +1597,15 @@ const translations = {
   "Wellness estimate only · no camera, torch, or health sensor is used.":
     "শুধু সুস্থতার অনুমান · ক্যামেরা, টর্চ বা স্বাস্থ্য-সেন্সর ব্যবহার হয় না।",
   "days": "দিন",
-  "days · demo quantity": "দিন · ডেমো পরিমাণ",
+  "days · sample quantity": "দিন · নমুনা পরিমাণ",
   "now · demo": "এখন · ডেমো",
-  "Your demo calendar": "আপনার ডেমো ক্যালেন্ডার",
   "Your scheduled demo dose is ready to review.":
     "আপনার নির্ধারিত ডেমো ডোজ পর্যালোচনার জন্য প্রস্তুত।",
-  "demo appointment": "ডেমো অ্যাপয়েন্টমেন্ট",
-  "demo appointments": "ডেমো অ্যাপয়েন্টমেন্টগুলো",
-  "demo medicine item": "ডেমো ওষুধের আইটেম",
-  "demo medicine items": "ডেমো ওষুধের আইটেমগুলো",
+  "appointment": "অ্যাপয়েন্টমেন্ট",
+  "appointments": "অ্যাপয়েন্টমেন্টগুলো",
+  "medicine item": "ওষুধের আইটেম",
+  "medicine items": "ওষুধের আইটেমগুলো",
+  "· sample quantity": "· নমুনা পরিমাণ",
   "demo medicine items ·": "ডেমো ওষুধের আইটেম ·",
   "generic demo items": "জেনেরিক ডেমো আইটেম",
   "medicine": "ওষুধ",
@@ -1628,15 +1616,12 @@ const translations = {
   "synthetic items": "কৃত্রিম আইটেম",
   "taken": "সেবন করা হয়েছে",
   "years’ experience": "বছরের অভিজ্ঞতা",
-  "· demo": "· ডেমো",
-  "· demo profile": "· ডেমো প্রোফাইল",
   "· fictional": "· কাল্পনিক",
-  "· fictional demo rating, not a real review.":
-    "· কাল্পনিক ডেমো রেটিং, বাস্তব পর্যালোচনা নয়।",
+  "· fictional, not a real review.": "· কাল্পনিক, বাস্তব পর্যালোচনা নয়।",
   "· fictional profile": "· কাল্পনিক প্রোফাইল",
   "· fictional rating": "· কাল্পনিক রেটিং",
-  "· fictional specialist profile for demo purposes.":
-    "· ডেমোর জন্য কাল্পনিক বিশেষজ্ঞ প্রোফাইল।",
+  "· fictional specialist profile.":
+    "· কাল্পনিক বিশেষজ্ঞ প্রোফাইল।",
   "· schedule is synthetic": "· সময়সূচি কৃত্রিম",
   "· self-reported, not verified": "· নিজের দেওয়া, যাচাই করা নয়",
   "· simulated": "· সিমুলেটেড",
@@ -1694,8 +1679,8 @@ const translations = {
   "30 days": "৩০ দিন",
   "90 days": "৯০ দিন",
   "All doses": "সব ডোজ",
-  "Appointment marked {status} in local demo state.":
-    "স্থানীয় ডেমো অবস্থায় অ্যাপয়েন্টমেন্ট {status} হিসেবে চিহ্নিত হয়েছে।",
+  "Appointment marked {status} in this local preview.":
+    "এই স্থানীয় প্রিভিউতে অ্যাপয়েন্টমেন্ট {status} হিসেবে চিহ্নিত হয়েছে।",
   "Confirmation": "নিশ্চিতকরণ",
   "Dispensing history (demo)": "ওষুধ বিতরণের ইতিহাস (ডেমো)",
   "Dose reminder snoozed for {minutes} minutes (preview only).":
@@ -1731,14 +1716,15 @@ const translations = {
   "Dosage is required.": "ওষুধের মাত্রা লিখুন।",
   "Add at least one medicine.": "অন্তত একটি ওষুধ যোগ করুন।",
   "Choose at least one time of day.": "দিনের অন্তত একটি সময় বেছে নিন।",
-  "Demo order status updated to {status}.":
-    "ডেমো অর্ডারের অবস্থা {status} হিসেবে হালনাগাদ হয়েছে।",
-  "Demo pharmacy selected.": "ডেমো ফার্মেসি বেছে নেওয়া হয়েছে।",
-  "Demo request added to My orders.": "আমার অর্ডারে ডেমো অনুরোধ যোগ হয়েছে।",
-  "Appointment request added to local demo state.":
-    "স্থানীয় ডেমো অবস্থায় অ্যাপয়েন্টমেন্টের অনুরোধ যোগ হয়েছে।",
-  "Appointment updated in this demo view.":
-    "এই ডেমো দৃশ্যে অ্যাপয়েন্টমেন্ট হালনাগাদ হয়েছে।",
+  "Sample order status updated to {status}.":
+    "নমুনা অর্ডারের অবস্থা {status} হিসেবে হালনাগাদ হয়েছে।",
+  "Pharmacy selected.": "ফার্মেসি বেছে নেওয়া হয়েছে।",
+  "Sample request added to My orders.":
+    "আমার অনুরোধে নমুনা অনুরোধ যোগ হয়েছে।",
+  "Appointment request added to this local preview.":
+    "স্থানীয় প্রিভিউতে অ্যাপয়েন্টমেন্টের অনুরোধ যোগ হয়েছে।",
+  "Appointment updated in this local preview.":
+    "এই স্থানীয় প্রিভিউতে অ্যাপয়েন্টমেন্ট হালনাগাদ হয়েছে।",
   "Message added to the local preview.": "স্থানীয় প্রিভিউতে বার্তা যোগ হয়েছে।",
   "SHEBAMED PULSE · WELLNESS DEMO": "শেবামেড পালস · সুস্থতা ডেমো",
   "PPG estimates pulse from changes in light absorption. This screen is a visual demonstration only.":
@@ -1849,8 +1835,8 @@ const translations = {
   "Selected": "নির্বাচিত",
   "Availability placeholder — live stock not connected":
     "প্রাপ্যতার নমুনা — সরাসরি স্টকের সঙ্গে সংযুক্ত নয়",
-  "{distance} km · demo": "{distance} কিমি · ডেমো",
-  "{rating} (demo)": "{rating} (ডেমো)",
+  "{distance} km · sample estimate": "{distance} কিমি · নমুনা অনুমান",
+  "{rating}": "{rating}",
   "Dhanmondi": "ধানমন্ডি",
   "Gulshan": "গুলশান",
   "Placeholder": "নমুনা",
@@ -1881,6 +1867,7 @@ const translations = {
     "{date} বা তার পরের তারিখ বেছে নিন।",
   "Appointment details": "অ্যাপয়েন্টমেন্টের বিস্তারিত",
   "Fictional patient": "কাল্পনিক রোগী",
+  "You · fictional patient": "আপনি · কাল্পনিক রোগী",
   "Demo plan": "ডেমো পরিকল্পনা",
   "Plan saved and added to today's schedule.":
     "পরিকল্পনাটি সংরক্ষণ করে আজকের সময়সূচিতে যোগ করা হয়েছে।",
@@ -1944,14 +1931,15 @@ const translations = {
   "Synthetic preview": "কৃত্রিম প্রিভিউ",
   "Guest Preview · Synthetic Data Only":
     "অতিথি প্রিভিউ · শুধু কৃত্রিম তথ্য",
-  "These fictional examples are demonstration records, not real medical records or clinical advice.":
-    "এই কাল্পনিক উদাহরণগুলো প্রদর্শনীর নথি, বাস্তব চিকিৎসা-নথি বা চিকিৎসা-পরামর্শ নয়।",
+  "These fictional examples are sample records, not real medical records or clinical advice.":
+    "এই কাল্পনিক উদাহরণগুলো নমুনা নথি, বাস্তব চিকিৎসা-নথি বা চিকিৎসা-পরামর্শ নয়।",
   "Synthetic data.": "কৃত্রিম তথ্য।",
   "Read-only preview.": "শুধু দেখার প্রিভিউ।",
-  "Demo Patient 001": "ডেমো রোগী ০০১",
-  "Demo Doctor 001": "ডেমো চিকিৎসক ০০১",
-  "Demo Pharmacy 001": "ডেমো ফার্মেসি ০০১",
-  "Demo Administrator 001": "ডেমো প্রশাসক ০০১",
+  "Sample Patient 001": "নমুনা রোগী ০০১",
+  "Sample Doctor 001": "নমুনা চিকিৎসক ০০১",
+  "Sample Doctor 002": "নমুনা চিকিৎসক ০০২",
+  "Sample Pharmacy 001": "নমুনা ফার্মেসি ০০১",
+  "Sample Administrator 001": "নমুনা প্রশাসক ০০১",
   "Synthetic Activity": "কৃত্রিম কার্যক্রম",
   "A synthetic snapshot of the workspace.": "ওয়ার্কস্পেসের কৃত্রিম সারসংক্ষেপ।",
   "Fictional documents created for this preview only.":
@@ -1974,20 +1962,20 @@ const translations = {
     "প্রবেশাধিকার ও শেয়ার করার জন্য অ্যাকাউন্ট প্রয়োজন।",
   "Sample clinician-added entries, not real medical records.":
     "চিকিৎসকের যোগ করা নমুনা তথ্য, বাস্তব চিকিৎসা-নথি নয়।",
-  "Sample requests are shown for layout demonstration only.":
-    "শুধু বিন্যাস দেখানোর জন্য নমুনা অনুরোধ দেখানো হয়েছে।",
+  "Sample requests are shown for layout preview only.":
+    "নমুনা অনুরোধগুলো শুধু বিন্যাসের প্রিভিউ হিসেবে দেখানো হচ্ছে।",
   "Only fictional patient examples appear in this preview.":
     "এই প্রিভিউতে শুধু কাল্পনিক রোগীর উদাহরণ রয়েছে।",
   "This synthetic clinical history contains no real patient data.":
     "এই কৃত্রিম চিকিৎসা-ইতিহাসে কোনো বাস্তব রোগীর তথ্য নেই।",
   "Clinical encounter creation is protected.":
     "চিকিৎসা-সাক্ষাৎ তৈরি করা সুরক্ষিত।",
-  "Sample appointment details for demonstration only.":
-    "শুধু প্রদর্শনীর জন্য নমুনা অ্যাপয়েন্টমেন্টের বিবরণ।",
+  "Sample appointment details for layout preview only.":
+    "শুধু বিন্যাসের প্রিভিউয়ের জন্য নমুনা অ্যাপয়েন্টমেন্টের বিবরণ।",
   "Consultation and prescription actions require sign-in.":
     "পরামর্শ ও প্রেসক্রিপশনের জন্য সাইন ইন করতে হবে।",
-  "Fictional dispensing records for demonstration only.":
-    "শুধু প্রদর্শনীর জন্য কাল্পনিক ওষুধ বিতরণের নথি।",
+  "Fictional dispensing records for layout preview only.":
+    "শুধু বিন্যাসের প্রিভিউয়ের জন্য কাল্পনিক ওষুধ বিতরণের নথি।",
   "Order placement and updates require an account.":
     "অর্ডার দেওয়া ও হালনাগাদ করতে অ্যাকাউন্ট প্রয়োজন।",
   "Sample stock information; no real inventory is connected.":
@@ -2010,14 +1998,14 @@ const translations = {
   "Sample Prescription": "নমুনা প্রেসক্রিপশন",
   "Lab report": "ল্যাব রিপোর্ট",
   "Reviewed": "পর্যালোচিত",
-  "Demo only": "শুধু ডেমো",
+  "Sample only": "শুধু নমুনা",
   "Sample Appointment": "নমুনা অ্যাপয়েন্টমেন্ট",
   "Sample Follow-up": "নমুনা ফলো-আপ",
-  "Demo medicine": "ডেমো ওষুধ",
-  "Demo Health Centre": "ডেমো স্বাস্থ্যকেন্দ্র",
+  "Sample medicine": "নমুনা ওষুধ",
+  "Sample Health Centre": "নমুনা স্বাস্থ্যকেন্দ্র",
   "Sample Community Clinic": "নমুনা কমিউনিটি ক্লিনিক",
   "Sample event": "নমুনা ঘটনা",
-  "Demo activity": "ডেমো কার্যক্রম",
+  "Sample activity": "নমুনা কার্যক্রম",
   "Synthetic CBC Report added": "কৃত্রিম CBC রিপোর্ট যোগ করা হয়েছে",
   "Synthetic HbA1c Report reviewed": "কৃত্রিম HbA1c রিপোর্ট পর্যালোচনা করা হয়েছে",
   "Sample appointment completed": "নমুনা অ্যাপয়েন্টমেন্ট সম্পন্ন হয়েছে",
@@ -2060,8 +2048,8 @@ const translations = {
   "Create Sharing Code": "শেয়ারিং কোড তৈরি করুন",
   "Manage Access": "প্রবেশাধিকার পরিচালনা করুন",
   "Switch Preview Role": "প্রিভিউয়ের ভূমিকা বদলান",
-  "Explore each dashboard using synthetic demonstration data.":
-    "কৃত্রিম প্রদর্শনী তথ্য দিয়ে প্রতিটি ড্যাশবোর্ড ঘুরে দেখুন।",
+  "Explore each dashboard using synthetic sample data.":
+    "কৃত্রিম নমুনা তথ্য দিয়ে প্রতিটি ড্যাশবোর্ড ঘুরে দেখুন।",
   "Enjoying the preview? Create your free ShebaMed account to manage your own health records.":
     "প্রিভিউ ভালো লাগছে? নিজের স্বাস্থ্য-নথি পরিচালনায় বিনামূল্যে ShebaMed অ্যাকাউন্ট তৈরি করুন।",
   "Login or Create Your Account": "সাইন ইন করুন বা অ্যাকাউন্ট তৈরি করুন",
@@ -2072,7 +2060,7 @@ const translations = {
   "Continue Exploring": "ঘুরে দেখা চালিয়ে যান",
   "Sign In to Your Account": "আপনার অ্যাকাউন্টে সাইন ইন করুন",
   "Create Account": "অ্যাকাউন্ট তৈরি করুন",
-  "Demo Patient 002": "ডেমো রোগী ০০২",
+  "Sample Patient 002": "নমুনা রোগী ০০২",
   "Sample request · Pending preview": "নমুনা অনুরোধ · অপেক্ষমাণ প্রিভিউ",
   "Fictional profile · Preview only": "কাল্পনিক প্রোফাইল · শুধু প্রিভিউ",
   "Synthetic record · Preview only": "কৃত্রিম নথি · শুধু প্রিভিউ",
@@ -2083,7 +2071,7 @@ const translations = {
     "কাল্পনিক নিবন্ধন হালনাগাদ · গতকাল",
   "Synthetic sample · Details are illustrative":
     "কৃত্রিম নমুনা · বিবরণ শুধু উদাহরণ",
-  "Read-only demonstration content": "শুধু দেখার প্রদর্শনী তথ্য",
+  "Read-only sample content": "শুধু দেখার নমুনা তথ্য",
   "Today’s Schedule": "আজকের সময়সূচি",
   "Medication Plans": "ওষুধের পরিকল্পনা",
   "Prescription Review": "প্রেসক্রিপশন পর্যালোচনা",

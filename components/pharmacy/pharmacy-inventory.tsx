@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, StatusBadge } from "@/components/ui/demo-kit";
+import { StatusBadge } from "@/components/ui/demo-kit";
 import { Localize } from "@/lib/i18n";
 
 type StockStatus = "In stock" | "Low" | "Out";
@@ -47,16 +47,13 @@ export function PharmacyInventory() {
   return (
     <Localize>
       <section className="pharm-inventory">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="preview" />
-      </div>
-      <div className="notice">Synthetic demo stock · no real inventory is read or changed.</div>
+      <div className="notice">Sample stock only · no live inventory is read or changed.</div>
       <section className="panel">
         <div className="filters">
           <label className="search-input">
             <Search size={17} />
             <input
-              aria-label="Search demo medicine inventory"
+              aria-label="Search medicine inventory"
               placeholder="Search medicines…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -88,7 +85,7 @@ export function PharmacyInventory() {
             </tbody>
           </table>
           {!filtered.length && (
-            <div className="empty-state"><h3>No demo medicines match</h3><p>Try another search term.</p></div>
+            <div className="empty-state"><h3>No medicines match</h3><p>Try another search term.</p></div>
           )}
         </div>
       </section>

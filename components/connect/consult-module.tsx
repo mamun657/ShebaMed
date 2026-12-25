@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, Tabs, useToast } from "@/components/ui/demo-kit";
+import { Tabs, useToast } from "@/components/ui/demo-kit";
 import {
   appointmentFixtures,
   type AppointmentFixture,
@@ -32,7 +32,7 @@ export function ConsultModule() {
 
   function addAppointment(appointment: AppointmentFixture) {
     setAppointments((current) => [appointment, ...current]);
-    pushToast("Appointment request added to local demo state.");
+    pushToast("Appointment request added to this local preview.");
   }
 
   function updateAppointment(
@@ -44,15 +44,12 @@ export function ConsultModule() {
         appointment.id === id ? { ...appointment, ...updates } : appointment,
       ),
     );
-    pushToast("Appointment updated in this demo view.");
+    pushToast("Appointment updated in this local preview.");
   }
 
   return (
     <Localize>
       <section className="connect-module">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="preview" />
-      </div>
       {selectedDoctor ? (
         <>
           <div className="connect-selected-doctor-header">
@@ -91,7 +88,7 @@ export function ConsultModule() {
         </Tabs>
       )}
       <p className="notice connect-privacy-note">
-        <span>Demo only. Booking requests do not contact a real doctor.</span>
+        <span>Fictional appointment data only. Booking requests do not contact a real doctor.</span>
       </p>
       {toastRegion}
       </section>

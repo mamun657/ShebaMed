@@ -180,7 +180,7 @@ test("patient dashboard loads measurements, logs health and updates a dose", asy
   });
   const mocks = await installDashboardMocks(page);
   const assetResponse = page.waitForResponse((response) =>
-    response.url().includes("/images/ShebaMed.svg"),
+    response.url().includes("ShebaMed-natural"),
   );
   await page.goto("/patient/dashboard");
   const asset = await assetResponse;
@@ -297,8 +297,11 @@ test("patient dashboard fits target breakpoints without horizontal overflow", as
     { width: 1366, height: 768 },
     { width: 1024, height: 768 },
     { width: 768, height: 1024 },
+    { width: 414, height: 896 },
     { width: 390, height: 844 },
+    { width: 375, height: 812 },
     { width: 360, height: 800 },
+    { width: 320, height: 568 },
   ];
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
@@ -308,6 +311,23 @@ test("patient dashboard fits target breakpoints without horizontal overflow", as
       documentWidth: document.documentElement.scrollWidth,
       devicePixelRatio: window.devicePixelRatio,
       summaryBottom: document.querySelector(".stat-grid")?.getBoundingClientRect().bottom ?? Infinity,
+      illustration: (() => {
+        const image = document.querySelector(
+          'img[alt="Human anatomy health illustration"]',
+        );
+        const frame = image?.parentElement;
+        if (!frame || !image) return null;
+        const frameRect = frame.getBoundingClientRect();
+        const imageRect = image.getBoundingClientRect();
+        return {
+          contained:
+            imageRect.left >= frameRect.left - 1 &&
+            imageRect.top >= frameRect.top - 1 &&
+            imageRect.right <= frameRect.right + 1 &&
+            imageRect.bottom <= frameRect.bottom + 1,
+          objectFit: getComputedStyle(image).objectFit,
+        };
+      })(),
     }));
     if ([1920, 1440, 1366, 390].includes(viewport.width)) {
       await page.screenshot({
@@ -315,6 +335,9 @@ test("patient dashboard fits target breakpoints without horizontal overflow", as
       });
     }
     expect(dimensions.documentWidth, `horizontal overflow at ${viewport.width}px`).toBeLessThanOrEqual(dimensions.viewportWidth);
+    expect(dimensions.illustration, `illustration is missing at ${viewport.width}px`).not.toBeNull();
+    expect(dimensions.illustration?.contained, `illustration is clipped at ${viewport.width}px`).toBe(true);
+    expect(dimensions.illustration?.objectFit).toBe("contain");
     if (viewport.width >= 1366)
       expect(dimensions.summaryBottom, `summary cards below ${viewport.height}px viewport`).toBeLessThanOrEqual(viewport.height);
     expect(dimensions.devicePixelRatio, `browser zoom at ${viewport.width}px`).toBe(1);

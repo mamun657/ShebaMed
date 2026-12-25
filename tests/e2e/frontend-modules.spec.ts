@@ -35,6 +35,11 @@ async function expectNoHorizontalOverflow(page: Page) {
   }
 }
 
+async function expectNoDemoBadge(page: Page) {
+  await expect(page.locator(".demo-badge, .demo-module-toolbar")).toHaveCount(0);
+  await expect(page.getByText("Demo Mode", { exact: true })).toHaveCount(0);
+}
+
 async function expectPulseResponsive(page: Page) {
   for (const width of [320, 375, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -50,7 +55,7 @@ async function expectPulseResponsive(page: Page) {
   }
 }
 
-test("patient medications, Pulse, booking, and pharmacy demos", async ({
+test("patient medications, Pulse, booking, and pharmacy workflows", async ({
   page,
 }) => {
   test.skip(
@@ -102,6 +107,7 @@ test("patient medications, Pulse, booking, and pharmacy demos", async ({
   await expect(
     page.getByRole("heading", { name: "Consult doctor", level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "Book appointment" }).first().click();
@@ -115,8 +121,8 @@ test("patient medications, Pulse, booking, and pharmacy demos", async ({
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Consultation reason").fill("Fictional follow-up review");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Submit demo request" }).click();
-  await expect(page.getByText("Demo appointment requested")).toBeVisible();
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page.getByText("Appointment request preview created")).toBeVisible();
   await expect(
     page
       .locator(".connect-booking-confirmation")
@@ -129,14 +135,16 @@ test("patient medications, Pulse, booking, and pharmacy demos", async ({
   await expect(
     page.getByRole("heading", { name: "Pharmacy", exact: true, level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
+  await expect(page.getByText("No live stock or pharmacy service is connected.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("tab", { name: "Order medicine" }).click();
   for (let step = 0; step < 5; step += 1) {
     await page.getByRole("button", { name: "Continue" }).click();
   }
-  await page.getByRole("button", { name: "Submit demo request" }).click();
-  await expect(page.getByText("Demo medicine request submitted")).toBeVisible();
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page.getByText("Medicine request preview created")).toBeVisible();
 });
 
 test("doctor workspace demo pages remain responsive", async ({ page }) => {
@@ -153,12 +161,14 @@ test("doctor workspace demo pages remain responsive", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Appointments", exact: true, level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openNav(page, "Consultations");
   await expect(
     page.getByRole("heading", { name: "Consultations", exact: true, level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -176,11 +186,14 @@ test("pharmacy workspace demo pages remain responsive", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Orders & Requests", level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
   await expectNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await openNav(page, "Medicine Availability");
   await expect(
     page.getByRole("heading", { name: "Medicine Availability", level: 1 }),
   ).toBeVisible();
+  await expectNoDemoBadge(page);
+  await expect(page.getByText("Sample stock only · no live inventory is read or changed.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });

@@ -5523,33 +5523,6 @@ th.actions-cell {
   color: #175cd3;
   border-color: #b2ddff;
 }
-.demo-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: fit-content;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: var(--text-meta);
-  font-weight: 750;
-  white-space: nowrap;
-}
-.demo-badge-demo {
-  background: #fff1de;
-  color: #8a4b00;
-  border-color: #f7c98b;
-}
-.demo-badge-preview {
-  background: #eaf3ff;
-  color: #175cd3;
-  border-color: #b2ddff;
-}
-.demo-badge-soon {
-  background: #f4ebff;
-  color: #6941c6;
-  border-color: #d9c7ff;
-}
 .demo-tabs {
   min-width: 0;
 }
@@ -7214,9 +7187,6 @@ th.actions-cell {
   min-height: 44px;
   padding: 8px;
 }
-.connect-video-preview > .demo-badge {
-  margin-top: 12px;
-}
 .connect-doctor-workspace .stat-grid {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -7836,14 +7806,6 @@ th.actions-cell {
   .pulse-progress-ring {
     background: #12b76a;
   }
-}
-.demo-module-toolbar {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
 }
 @media (min-width: 641px) and (max-width: 650px) {
   .med-card-actions {

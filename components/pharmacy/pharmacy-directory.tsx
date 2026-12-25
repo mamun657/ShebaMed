@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { DemoBadge, EmptyState } from "@/components/ui/demo-kit";
+import { EmptyState } from "@/components/ui/demo-kit";
 import {
   pharmacyFixtures,
   type PharmacyFixture,
@@ -54,8 +54,7 @@ export function PharmacyDirectory({
         </label>
       </div>
       <div className="connect-directory-note">
-        <DemoBadge kind="demo" />
-        <span>Stock, locations, opening hours, and ratings are fictional placeholders.</span>
+        <span>Stock, locations, opening hours, and ratings are fictional placeholders; live pharmacy services are not connected.</span>
       </div>
       <div className="pharm-card-list">
         {pharmacies.length ? (
@@ -72,7 +71,7 @@ export function PharmacyDirectory({
           ))
         ) : (
           <EmptyState
-            title="No demo pharmacies match"
+            title="No pharmacies match"
             description="Try another name or area."
           />
         )}

@@ -70,7 +70,9 @@ test("opens the uploaded document, transitions to review, and saves corrections"
   reviewReady = true;
   await expect(page.getByText(/Extraction finished/)).toBeVisible();
   await expect(page.getByText(/This report is queued/)).toHaveCount(0);
-  await expect(page.getByText(/3 Dec 2026, 02:22/)).toBeVisible();
+  await expect(
+    page.getByText("3 Dec 2026, 02:22 (Asia/Dhaka)", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("Report date not available — review required")).toBeVisible();
   await expect(page.getByRole("img", { name: filename })).toBeVisible();
   await expect(page.getByText(/could not be read reliably/)).toBeVisible();

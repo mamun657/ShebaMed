@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, Stepper } from "@/components/ui/demo-kit";
+import { Stepper } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { demoDate, DEMO_TODAY } from "@/demo/demo-clock";
 import type { ConsultationMode, DoctorFixture } from "@/demo/doctor-fixtures";
@@ -103,15 +103,14 @@ export function AppointmentBooking({
       <div className="panel-heading">
         <div>
           <h2>Book an appointment</h2>
-          <p>Seven-step local preview · no booking request is sent.</p>
+          <p>Local booking preview · no request is sent to a doctor.</p>
         </div>
-        <DemoBadge kind="preview" />
       </div>
       <Stepper steps={steps} currentStep={step} />
       <div className="connect-booking-content">
         {step === 0 && (
           <div className="connect-booking-step">
-            <h3>Selected demo doctor</h3>
+            <h3>Selected doctor</h3>
             <div className="connect-doctor-card compact">
               <span className="connect-avatar" aria-hidden="true" translate="no">DR</span>
               <div>
@@ -133,7 +132,6 @@ export function AppointmentBooking({
                   onChange={() => setMode(choice)}
                 />
                 <span>{choice}</span>
-                <small>Demo option</small>
               </label>
             ))}
           </fieldset>
@@ -173,7 +171,7 @@ export function AppointmentBooking({
                     className={slot === time ? "selected" : ""}
                     disabled={!bookable}
                     aria-pressed={slot === time}
-                    title={!bookable ? "This demo slot is already booked." : undefined}
+                    title={!bookable ? "This slot is already booked." : undefined}
                     onClick={() => setSlot(time)}
                   >
                   <span className="medical-value">{time}</span>
@@ -193,7 +191,7 @@ export function AppointmentBooking({
               aria-invalid={Boolean(reasonError)}
               aria-describedby={reasonError ? "connect-reason-error" : undefined}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Briefly describe the reason for your demo appointment"
+              placeholder="Briefly describe the reason for your appointment"
             />
             {reasonError && (
               <small id="connect-reason-error" className="med-field-error">
@@ -210,19 +208,18 @@ export function AppointmentBooking({
               <dt>Mode</dt><dd>{mode}</dd>
               <dt>Date and time</dt><dd className="medical-value">{dateTimeLabel}</dd>
               <dt>Reason</dt><dd className="medical-value">{reason}</dd>
-              <dt>Request status</dt><dd>Requested · demo only</dd>
+              <dt>Request status</dt><dd>Requested · local preview</dd>
             </dl>
           </div>
         )}
         {step === 6 && (
           <div className="connect-booking-confirmation" role="status">
             <span className="round-icon"><Check size={22} /></span>
-            <h3>Demo appointment requested</h3>
+            <h3>Appointment request preview created</h3>
             <p>
               {created?.doctorName} · {dateTimeLabel}
             </p>
             <span className="badge warn">Requested</span>
-            <DemoBadge kind="preview" />
             <p>No appointment was sent or saved outside this view.</p>
             <Button onClick={onCancel}>View my appointments</Button>
           </div>
@@ -234,7 +231,7 @@ export function AppointmentBooking({
             <ArrowLeft size={16} /> {step === 0 ? "Cancel" : "Back"}
           </Button>
           {step === 5 ? (
-            <Button onClick={submitRequest}>Submit demo request <ArrowRight size={16} /></Button>
+            <Button onClick={submitRequest}>Submit request <ArrowRight size={16} /></Button>
           ) : (
             <Button
               disabled={step === 3 && !slot}

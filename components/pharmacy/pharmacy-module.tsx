@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DemoBadge, StatusBadge, Tabs, useToast } from "@/components/ui/demo-kit";
+import { StatusBadge, Tabs, useToast } from "@/components/ui/demo-kit";
 import {
   pharmacyFixtures,
   type PharmacyFixture,
@@ -34,9 +34,6 @@ export function PharmacyModule() {
   return (
     <Localize>
       <section className="pharm-module">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="demo" />
-      </div>
       <div className="notice">
         Pharmacy profiles, availability, and order statuses are synthetic.
         No live stock or pharmacy service is connected.
@@ -47,7 +44,7 @@ export function PharmacyModule() {
             chosenPharmacy={selectedPharmacy}
             onChoose={(pharmacy) => {
               setSelectedPharmacy(pharmacy);
-              pushToast(translate("Demo pharmacy selected.", locale));
+              pushToast(translate("Pharmacy selected.", locale));
             }}
           />
         ) : tab === "order" ? (
@@ -56,7 +53,7 @@ export function PharmacyModule() {
             onBrowsePharmacies={() => setTab("directory")}
             onComplete={(order) => {
               setOrders((current) => [order, ...current]);
-              pushToast(translate("Demo request added to My orders.", locale));
+              pushToast(translate("Sample request added to My orders.", locale));
             }}
           />
         ) : (
@@ -66,7 +63,6 @@ export function PharmacyModule() {
                 <h2>My medicine requests</h2>
                 <p>Order status is illustrative and does not represent a real purchase.</p>
               </div>
-              <DemoBadge kind="preview" />
             </div>
             {orders.length ? (
               <div className="pharm-order-list">
@@ -85,8 +81,8 @@ export function PharmacyModule() {
                         <span className="medical-value">{order.medicines.length}</span>{" "}
                         {translate(
                           order.medicines.length === 1
-                            ? "demo medicine item"
-                            : "demo medicine items",
+                            ? "medicine item"
+                            : "medicine items",
                           locale,
                         )}{" "}
                         ·{" "}
@@ -100,7 +96,7 @@ export function PharmacyModule() {
               </div>
             ) : (
               <div className="empty-state">
-                <h3>No demo orders yet</h3>
+                <h3>No requests yet</h3>
                 <p>Start a sample request to view its local status here.</p>
               </div>
             )}

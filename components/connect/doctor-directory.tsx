@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { BadgeCheck, Search, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, EmptyState, StatusBadge } from "@/components/ui/demo-kit";
+import { EmptyState, StatusBadge } from "@/components/ui/demo-kit";
 import { doctorFixtures, type DoctorFixture } from "@/demo/doctor-fixtures";
 import { filterDoctors } from "@/lib/demo-ui";
 import {
@@ -89,8 +89,7 @@ export function DoctorDirectory({
         </label>
       </div>
       <div className="connect-directory-note">
-        <DemoBadge kind="demo" />
-        <span>All profiles, availability, fees, and ratings are fictional demo data.</span>
+        <span>All profiles, availability, fees, and ratings are fictional.</span>
       </div>
       <div className="connect-doctor-list">
         {doctors.length ? (
@@ -108,14 +107,14 @@ export function DoctorDirectory({
                 </p>
                 <small>{doctor.qualification}</small>
                 <div className="connect-doctor-labels">
-                  <span className="badge info"><BadgeCheck size={14} /> Demo profile</span>
+                  <span className="badge info"><BadgeCheck size={14} /> Fictional profile</span>
                   <StatusBadge status={doctor.availability} />
                   <span className="connect-rating">
                     ★{" "}
                     {translateTemplate(
-                      "{rating} (demo)",
+                      "{rating}",
                       {
-                        rating: doctor.ratingDemo.replace(/\s*\(demo\)$/i, ""),
+                        rating: doctor.ratingDemo,
                       },
                       locale,
                     )}
@@ -142,7 +141,7 @@ export function DoctorDirectory({
           ))
         ) : (
           <EmptyState
-            title="No demo doctors match"
+            title="No doctors match"
             description="Try another name, specialty, consultation mode, or availability filter."
           />
         )}

@@ -16,6 +16,7 @@ const viewportMatrix = [
   [800, 900],
   [900, 900],
   [1024, 768],
+  [1366, 768],
   [1440, 900],
 ] as const;
 
@@ -53,7 +54,7 @@ const responsiveRoutes = [
   "/security",
 ] as const;
 
-test("public, guest, information, and auth pages fit the 16-viewport matrix", async (
+test("public, guest, information, and auth pages fit the 17-viewport matrix", async (
   { page },
   testInfo,
 ) => {

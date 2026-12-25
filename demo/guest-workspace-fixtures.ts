@@ -105,7 +105,7 @@ export const guestMedicalRecords = [
     title: "Sample Prescription",
     category: "Prescription",
     date: "21 Jan 2026",
-    status: "Demo only",
+    status: "Sample only",
   },
 ] as const;
 

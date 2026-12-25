@@ -11,10 +11,7 @@ import {
   Send,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  ConfirmDialog,
-  DemoBadge,
-} from "@/components/ui/demo-kit";
+import { ConfirmDialog } from "@/components/ui/demo-kit";
 import type { AppointmentFixture } from "@/demo/appointment-fixtures";
 import { doctorFixtures } from "@/demo/doctor-fixtures";
 import { demoDate } from "@/demo/demo-clock";
@@ -59,8 +56,8 @@ export function VideoConsultationPreview({
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: 1, sender: "doctor", text: "Hello, how can I help today? (demo)" },
-    { id: 2, sender: "patient", text: "I would like a follow-up. (demo)" },
+    { id: 1, sender: "doctor", text: "Hello, how can I help today?" },
+    { id: 2, sender: "patient", text: "I would like a follow-up." },
   ]);
 
   useEffect(() => {
@@ -77,7 +74,7 @@ export function VideoConsultationPreview({
       {
         id: Date.now(),
         sender: role === "doctor" ? "doctor" : "patient",
-        text: `${message.trim()} (demo)`,
+        text: message.trim(),
       },
     ]);
     setMessage("");
@@ -95,7 +92,7 @@ export function VideoConsultationPreview({
     <Localize>
       <section className="connect-video-preview">
       <div className="connect-video-banner">
-        VIDEO CONSULTATION PREVIEW — REAL VIDEO CALL INTEGRATION COMING SOON
+        VIDEO CONSULTATION PREVIEW — LIVE VIDEO IS NOT CONNECTED
       </div>
       <div className="connect-video-layout">
         <div className="connect-video-stage">
@@ -106,12 +103,12 @@ export function VideoConsultationPreview({
             <strong className={role === "doctor" ? "" : "medical-value"}>
               {role === "doctor" ? "You" : selectedAppointment.doctorName}
             </strong>
-            <small>{translate(selectedAppointment.specialty, locale)} · demo profile</small>
+            <small>{translate(selectedAppointment.specialty, locale)} · fictional profile</small>
             <span className="connect-video-placeholder">Clinician video placeholder</span>
           </div>
           <div className="connect-video-tile connect-patient-tile">
             <span className="connect-avatar" aria-hidden="true" translate="no">PD</span>
-            <strong>{role === "doctor" ? "Patient (demo)" : "You · demo patient"}</strong>
+            <strong>{role === "doctor" ? "Fictional patient" : "You · fictional patient"}</strong>
             <small>Participant tile placeholder</small>
             <span className="connect-video-placeholder">
               {cameraOn ? "Camera toggle on · no camera access" : "Camera preview is off"}
@@ -161,7 +158,7 @@ export function VideoConsultationPreview({
             <p className="medical-value">
               {formatDemoDateTime(selectedAppointment.date, selectedAppointment.time)}
             </p>
-            <p>{translate(selectedAppointment.mode, locale)} · demo</p>
+            <p>{translate(selectedAppointment.mode, locale)} · preview</p>
           </div>
           <div className="connect-video-info">
             <h3>Patient history summary</h3>
@@ -184,7 +181,7 @@ export function VideoConsultationPreview({
                     {item.sender === (role === "doctor" ? "doctor" : "patient")
                       ? "You"
                       : role === "doctor"
-                        ? "Patient (demo)"
+                        ? "Fictional patient"
                         : "Doctor"}
                   </strong>
                   <span>{item.text}</span>
@@ -192,21 +189,20 @@ export function VideoConsultationPreview({
               ))}
             </div>
             <form onSubmit={sendMessage}>
-              <label className="demo-visually-hidden" htmlFor="connect-chat-input">Type a demo message</label>
+              <label className="demo-visually-hidden" htmlFor="connect-chat-input">Type a message</label>
               <input
                 id="connect-chat-input"
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
                 placeholder="Type a message"
               />
-              <Button type="submit" size="small" aria-label="Send local demo message" title="Add a local message">
+              <Button type="submit" size="small" aria-label="Send local message" title="Add a local message">
                 <Send size={16} />
               </Button>
             </form>
           </div>
         </aside>
       </div>
-      <DemoBadge kind="preview" />
       <ConfirmDialog
         open={confirmEnd}
         title="End preview call?"

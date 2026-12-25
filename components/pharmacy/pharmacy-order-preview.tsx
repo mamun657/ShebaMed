@@ -4,7 +4,6 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DemoBadge,
   StatusBadge,
   Stepper,
 } from "@/components/ui/demo-kit";
@@ -88,14 +87,13 @@ export function PharmacyOrderPreview({
       <div className="panel-heading">
         <div>
           <h2>Request medicine from a pharmacy</h2>
-          <p>Seven-step demo workflow · does not place a real order.</p>
+          <p>Seven-step order preview · no real order is placed.</p>
         </div>
-        <DemoBadge kind="preview" />
       </div>
       <Stepper steps={steps} currentStep={step} />
       {step === 0 && (
         <div className="pharm-order-step">
-          <h3>Select a demo prescription</h3>
+          <h3>Select a prescription</h3>
           {prescriptionFixtures.map((prescription) => (
             <label className="pharm-option-card" key={prescription.id}>
               <input
@@ -117,7 +115,7 @@ export function PharmacyOrderPreview({
       {step === 1 && (
         <div className="pharm-order-step">
           <div className="pharm-order-step-heading">
-            <h3>Choose a demo pharmacy</h3>
+            <h3>Choose a pharmacy</h3>
             <Button variant="outline" size="small" onClick={onBrowsePharmacies}>
               Browse pharmacy directory
             </Button>
@@ -162,7 +160,7 @@ export function PharmacyOrderPreview({
                         { days: medicine.durationDays },
                         locale,
                       )}{" "}
-                      · demo quantity
+                      · sample quantity
                     </td>
                   </tr>
                 ))}
@@ -193,8 +191,8 @@ export function PharmacyOrderPreview({
             <dd>
               <span className="medical-value">{selectedPrescription.medicines.length}</span>{" "}
               {selectedPrescription.medicines.length === 1
-                ? "demo medicine item"
-                : "demo medicine items"}
+                ? "medicine item"
+                : "medicine items"}
             </dd>
             <dt>Availability</dt><dd>Not connected · placeholder</dd>
             <dt>Payment</dt><dd>Not applicable · no real purchase</dd>
@@ -204,25 +202,24 @@ export function PharmacyOrderPreview({
       {step === 5 && (
         <div className="pharm-order-step pharm-submit-step">
           <span className="round-icon"><Check size={20} /></span>
-          <h3>Submit demo request?</h3>
+          <h3>Submit this request?</h3>
           <p>
             This will add a fictional request to local state only. No pharmacy
             will receive this request.
           </p>
           <Button onClick={() => submitOrder(`demo-order-${Date.now()}`)}>
-            Submit demo request
+            Submit request
           </Button>
         </div>
       )}
       {step === 6 && order && (
         <div className="pharm-order-confirmation" role="status">
           <span className="round-icon"><Check size={22} /></span>
-          <h3>Demo medicine request submitted</h3>
+          <h3>Medicine request preview created</h3>
           <p className="medical-value">{order.pharmacyName}</p>
           <StatusBadge status={order.status} />
-          <DemoBadge kind="preview" />
           <p>Request ID: <span className="medical-value">{order.id}</span></p>
-          <p>No real order was placed. This is synthetic demo state.</p>
+          <p>No real order was placed. This request exists only in this local preview.</p>
           <div className="pharm-order-tracker" aria-label="Order status tracker">
             {orderStatuses.map((status) => (
               <span className={status === order.status ? "active" : ""} key={status}>
@@ -249,7 +246,6 @@ export function PharmacyOrderPreview({
       )}
       {step === 6 && (
         <div className="pharm-order-tracker-note">
-          <DemoBadge kind="demo" />
           <span>Status progression is illustrative only.</span>
         </div>
       )}

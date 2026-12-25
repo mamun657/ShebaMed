@@ -4,7 +4,6 @@ import { useState } from "react";
 import { CalendarDays, Check, Clock3, Plus, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DemoBadge,
   Modal,
   StatCard,
   StatusBadge,
@@ -66,7 +65,7 @@ export function DoctorAppointments() {
       ),
     );
     pushToast(
-      translate("Appointment marked {status} in local demo state.", locale).replace(
+      translate("Appointment marked {status} in this local preview.", locale).replace(
         "{status}",
         translate(status, locale),
       ),
@@ -92,14 +91,11 @@ export function DoctorAppointments() {
   return (
     <Localize>
       <section className="connect-doctor-workspace">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="demo" />
-      </div>
       <div className="notice">
         Availability and patient appointments are synthetic previews.
       </div>
       <div className="stat-grid">
-        <StatCard label="Today’s appointments" value={todayAppointmentCount} detail="Demo calendar" icon={<CalendarDays size={18} />} />
+        <StatCard label="Today’s appointments" value={todayAppointmentCount} detail="Sample schedule" icon={<CalendarDays size={18} />} />
         <StatCard label="Requests" value={appointments.filter((item) => item.status === "Requested").length} detail="Local state" />
         <StatCard label="Video consultations" value="2" detail="Preview only" icon={<Video size={18} />} />
         <StatCard label="Availability" value={activeDays.length ? "On" : "Off"} detail="Synthetic schedule" icon={<Clock3 size={18} />} />
@@ -108,9 +104,8 @@ export function DoctorAppointments() {
         <div className="panel-heading">
           <div>
             <h2>Availability management</h2>
-            <p>Toggle which weekdays appear available in this demo.</p>
+            <p>Toggle which weekdays appear available in this local preview.</p>
           </div>
-          <DemoBadge kind="preview" />
         </div>
         <div className="connect-weekday-list">
           {weekdays.map((day) => (
@@ -141,9 +136,8 @@ export function DoctorAppointments() {
         <div className="panel-heading">
           <div>
             <h2>Week appointment calendar</h2>
-            <p>Your demo calendar</p>
+            <p>Sample calendar</p>
           </div>
-          <DemoBadge kind="demo" />
         </div>
         <div className="connect-week-calendar">
           {calendarDates.map((date) => {
@@ -161,8 +155,8 @@ export function DoctorAppointments() {
                   <span className="medical-value">{dayAppointments.length}</span>{" "}
                   {translate(
                     dayAppointments.length === 1
-                      ? "demo appointment"
-                      : "demo appointments",
+                      ? "appointment"
+                      : "appointments",
                     locale,
                   )}
                 </small>
@@ -176,7 +170,7 @@ export function DoctorAppointments() {
                   <button
                     type="button"
                     key={appointment.id}
-                    title="Open demo appointment"
+                    title="Open appointment"
                     onClick={() => setCalendarAppointment(appointment)}
                   >
                     <span className="medical-value">{appointment.time}</span>
@@ -194,7 +188,6 @@ export function DoctorAppointments() {
             <h2>Patient appointment list</h2>
             <p>Fictional patients and requests.</p>
           </div>
-          <DemoBadge kind="preview" />
         </div>
         <div className="table-wrap">
           <table className="records-table">
@@ -326,9 +319,6 @@ export function DoctorConsultations() {
   return (
     <Localize>
       <section className="connect-doctor-workspace">
-      <div className="demo-module-toolbar">
-        <DemoBadge kind="preview" />
-      </div>
       <div className="notice">
         Consultation tools are local previews with synthetic patient context.
       </div>
@@ -336,7 +326,7 @@ export function DoctorConsultations() {
         <div>
           <div className="connect-consult-selector">
             <label>
-              Demo appointment
+              Sample appointment
               <select
                 value={selectedAppointment.id}
                 onChange={(event) => {
@@ -367,7 +357,6 @@ export function DoctorConsultations() {
           <article className="panel">
             <div className="panel-heading">
               <h2>Patient history preview</h2>
-              <DemoBadge kind="demo" />
             </div>
             <p>Fictional history only. No real patient record is accessed.</p>
             <ul>
@@ -379,7 +368,6 @@ export function DoctorConsultations() {
           <article className="panel">
             <div className="panel-heading">
               <h2>Prescription builder</h2>
-              <DemoBadge kind="preview" />
             </div>
             <form onSubmit={savePrescription}>
               {errors.map((error) => (
@@ -450,7 +438,6 @@ export function DoctorConsultations() {
               <article className="panel">
                 <div className="panel-heading">
                   <h3>Prescription preview — not issued</h3>
-                  <DemoBadge kind="preview" />
                 </div>
                 <ul>
                   {previewMedicines.map((medicine, index) => (

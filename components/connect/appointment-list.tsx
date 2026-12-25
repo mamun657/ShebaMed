@@ -5,7 +5,6 @@ import { CalendarDays, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   ConfirmDialog,
-  DemoBadge,
   EmptyState,
   Modal,
   StatusBadge,
@@ -96,9 +95,8 @@ export function AppointmentList({
       <div className="panel-heading">
         <div>
           <h2>My appointments</h2>
-          <p>Fictional appointments and local preview actions.</p>
+          <p>Fictional appointments and local-only actions.</p>
         </div>
-        <DemoBadge kind="demo" />
       </div>
       <Tabs
         items={appointmentTabs}
@@ -198,14 +196,14 @@ export function AppointmentList({
         ) : (
           <EmptyState
             title="No appointments in this view"
-            description="Book a fictional demo appointment to see it here."
+            description="Fictional appointments you request will appear here."
           />
         )}
       </Tabs>
       <ConfirmDialog
         open={Boolean(cancelAppointment)}
         title="Cancel this appointment?"
-        description="This updates only the local demo appointment status."
+        description="This updates the appointment status in this local preview only."
         confirmLabel="Cancel appointment"
         onConfirm={() => {
           if (cancelAppointment) {
@@ -231,7 +229,7 @@ export function AppointmentList({
                   disabled={!available}
                   aria-pressed={rescheduleSlot === slot}
                   className={rescheduleSlot === slot ? "selected" : ""}
-                  title={!available ? "Booked demo slot" : undefined}
+                  title={!available ? "Booked slot" : undefined}
                   onClick={() => setRescheduleSlot(slot)}
                 >
                   <span className="medical-value">{slot}</span>{" "}
@@ -246,7 +244,7 @@ export function AppointmentList({
           </Button>
           <Button
             disabled={!rescheduleSlot}
-            title={!rescheduleSlot ? "Choose an available demo slot." : undefined}
+            title={!rescheduleSlot ? "Choose an available slot." : undefined}
             onClick={() => {
               if (rescheduleAppointment) {
                 onUpdate(rescheduleAppointment.id, {
@@ -278,9 +276,8 @@ export function ConsultationHistory({
       <div className="panel-heading">
         <div>
           <h2>Consultation history</h2>
-          <p>All details are fictional and for interface demonstration only.</p>
+          <p>All details are fictional and for interface preview only.</p>
         </div>
-        <DemoBadge kind="preview" />
       </div>
       {completed.length ? (
         <div className="connect-history-list">
@@ -291,7 +288,7 @@ export function ConsultationHistory({
       ) : (
         <EmptyState
           title="No consultation history yet"
-          description="Completed demo appointments will appear here."
+          description="Completed appointments will appear here."
         />
       )}
       </section>

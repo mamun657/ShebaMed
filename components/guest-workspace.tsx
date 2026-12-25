@@ -88,13 +88,13 @@ const sectionDescriptions: Record<string, string> = {
   "ai-assistant": "AI requests use private records and are disabled in this preview.",
   "doctor-access": "Access grants and sharing actions require an account.",
   "doctor-records": "Sample clinician-added entries, not real medical records.",
-  requests: "Sample requests are shown for layout demonstration only.",
+  requests: "Sample requests are shown for layout preview only.",
   patients: "Only fictional patient examples appear in this preview.",
   history: "This synthetic clinical history contains no real patient data.",
   encounters: "Clinical encounter creation is protected.",
-  appointments: "Sample appointment details for demonstration only.",
+  appointments: "Sample appointment details for layout preview only.",
   consultations: "Consultation and prescription actions require sign-in.",
-  dispensing: "Fictional dispensing records for demonstration only.",
+  dispensing: "Fictional dispensing records for layout preview only.",
   orders: "Order placement and updates require an account.",
   inventory: "Sample stock information; no real inventory is connected.",
   profile: "This is a safe profile preview, not an account profile.",
@@ -147,46 +147,46 @@ function SyntheticRows({ section }: { section: string }) {
     section === "medications"
       ? [
           ["Sample Vitamin D", "Once daily · Reminder at 9:00 AM"],
-          ["Demo medication", "As prescribed · Sample plan only"],
+          ["Sample medication", "As prescribed · Sample plan only"],
         ]
       : section === "appointments" || section === "consultations" || section === "consult"
         ? [
-            ["Sample Appointment", "Demo Doctor 001 · 18 Mar 2026"],
-            ["Sample Follow-up", "Demo Doctor 002 · 24 Mar 2026"],
+            ["Sample Appointment", "Sample Doctor 001 · 18 Mar 2026"],
+            ["Sample Follow-up", "Sample Doctor 002 · 24 Mar 2026"],
           ]
         : section === "inventory" || section === "pharmacy" || section === "orders"
           ? [
               ["Sample Pharmacy 001", "Fictional location · 3 sample items"],
-              ["Demo medicine", "Availability shown for preview only"],
+              ["Sample medicine", "Availability shown for preview only"],
             ]
           : section === "users" || section === "patients"
             ? [
-                ["Demo Patient 001", "Synthetic account · Preview only"],
-                ["Demo Patient 002", "Synthetic account · Preview only"],
+                ["Sample Patient 001", "Synthetic account · Preview only"],
+                ["Sample Patient 002", "Synthetic account · Preview only"],
               ]
             : section === "doctors" || section === "requests"
               ? [
-                  ["Demo Doctor 001", "Sample request · Pending preview"],
-                  ["Demo Doctor 002", "Fictional profile · Preview only"],
+                  ["Sample Doctor 001", "Sample request · Pending preview"],
+                  ["Sample Doctor 002", "Fictional profile · Preview only"],
                 ]
               : section === "pharmacies" || section === "dispensing"
                 ? [
-                    ["Demo Pharmacy 001", "Synthetic record · Preview only"],
+                    ["Sample Pharmacy 001", "Synthetic record · Preview only"],
                     ["Sample dispensing record", "Fictional entry · 12 Mar 2026"],
                   ]
                 : section === "organizations"
                   ? [
-                      ["Demo Health Centre", "Synthetic organization"],
+                      ["Sample Health Centre", "Synthetic organization"],
                       ["Sample Community Clinic", "Synthetic organization"],
                     ]
                   : section === "audit"
                     ? [
                         ["Sample event", "Synthetic access review · Today"],
-                        ["Demo activity", "Fictional registration update · Yesterday"],
+                        ["Sample activity", "Fictional registration update · Yesterday"],
                       ]
                     : [
-                        ["Demo Patient 001", "Synthetic sample · Details are illustrative"],
-                        ["Sample entry", "Read-only demonstration content"],
+                        ["Sample Patient 001", "Synthetic sample · Details are illustrative"],
+                        ["Sample entry", "Read-only sample content"],
                       ];
 
   return (
@@ -225,8 +225,8 @@ export function GuestWorkspace({ role }: { role: string }) {
         : path[0] || "dashboard";
   const entry = fixture.sections.find((item) => item.path === route);
   const title = entry?.label ?? fixture.sections.find((item) => item.path === section)?.label ?? "Overview";
-  const demoIdentity = translate(
-    `Demo ${activeRole[0].toUpperCase() + activeRole.slice(1)} 001`,
+  const sampleIdentity = translate(
+    `Sample ${activeRole[0].toUpperCase() + activeRole.slice(1)} 001`,
     locale,
   );
   const prompt = () => setAuthPrompt(true);
@@ -326,7 +326,7 @@ export function GuestWorkspace({ role }: { role: string }) {
               </span>
               <span className="avatar">G</span>
               <span className="header-user">
-                <span>Demo {activeRole[0].toUpperCase() + activeRole.slice(1)} 001</span>
+                <span>Sample {activeRole[0].toUpperCase() + activeRole.slice(1)} 001</span>
                 <small>Synthetic preview</small>
               </span>
             </div>
@@ -336,7 +336,7 @@ export function GuestWorkspace({ role }: { role: string }) {
               <div>
                 <strong>Guest Preview — Synthetic Data Only</strong>
                 <p>
-                  These fictional examples are demonstration records, not real
+                  These fictional examples are sample records, not real
                   medical records or clinical advice.
                 </p>
               </div>
@@ -347,7 +347,7 @@ export function GuestWorkspace({ role }: { role: string }) {
             <div className="page-heading">
               <div>
                 <span className="section-kicker">{fixture.name}</span>
-                <h1>{section === "dashboard" ? <>{translate("Welcome to ShebaMed", locale)}, {demoIdentity}</> : title}</h1>
+                <h1>{section === "dashboard" ? <>{translate("Welcome to ShebaMed", locale)}, {sampleIdentity}</> : title}</h1>
                 <p>{sectionDescriptions[section] ?? fixture.description}</p>
               </div>
               <Button variant="outline" size="small" onClick={() => setAuthPrompt(true)}>
@@ -368,7 +368,7 @@ export function GuestWorkspace({ role }: { role: string }) {
                 <div className="guest-role-switch">
                   <div>
                     <h2>Switch Preview Role</h2>
-                    <p>Explore each dashboard using synthetic demonstration data.</p>
+                    <p>Explore each dashboard using synthetic sample data.</p>
                   </div>
                   <div className="guest-role-switch-options">
                     {roleOptions.map(({ role: optionRole, icon: Icon }) => (
@@ -443,7 +443,7 @@ export function GuestWorkspace({ role }: { role: string }) {
                 </form>
               ) : section === "profile" || section === "settings" ? (
                 <div className="guest-safe-profile">
-                  <p><strong>Preview identity:</strong> {demoIdentity}</p>
+                  <p><strong>Preview identity:</strong> {sampleIdentity}</p>
                   <p><strong>Account details:</strong> Hidden in Guest Mode</p>
                   <p><strong>Preferences:</strong> Sample settings only</p>
                   <Button variant="outline" onClick={prompt}>Sign In to Manage Account</Button>
@@ -473,7 +473,7 @@ export function GuestWorkspace({ role }: { role: string }) {
                   )}
                   {section === "timeline" && (
                     <p className="guest-clinical-disclaimer">
-                      Demonstration timeline only — not clinical advice.
+                      Sample timeline only — not clinical advice.
                     </p>
                   )}
                 </>

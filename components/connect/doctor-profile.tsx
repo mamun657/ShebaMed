@@ -2,7 +2,7 @@
 
 import { CalendarDays, CheckCircle2, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, Modal, StatusBadge } from "@/components/ui/demo-kit";
+import { Modal, StatusBadge } from "@/components/ui/demo-kit";
 import type { DoctorFixture } from "@/demo/doctor-fixtures";
 import { isSlotBookable } from "@/lib/demo-ui";
 import { translate, translateTemplate, useI18n } from "@/lib/i18n";
@@ -45,14 +45,13 @@ export function DoctorProfile({
                 <span className="medical-value">{doctor.experienceYears}</span>{" "}
                 years’ experience
               </p>
-              <DemoBadge kind="demo" />
             </div>
           </div>
           <p className="medical-value">{doctor.biography}</p>
           <section>
             <h4>Overview and specialization</h4>
             <p>
-              <span>{doctor.specialty}</span> · fictional specialist profile for demo purposes.
+              <span>{doctor.specialty}</span> · fictional specialist profile.
             </p>
           </section>
           <section>
@@ -60,7 +59,7 @@ export function DoctorProfile({
             <ul>
               {doctor.education.map((item) => (
                 <li key={item}>
-                  {item.startsWith("DEMO-") ? (
+                  {item === "Not a real license" ? (
                     <span className="medical-value">{item}</span>
                   ) : (
                     item
@@ -86,12 +85,12 @@ export function DoctorProfile({
             </div>
           </section>
           <div className="connect-profile-meta">
-            <span><CheckCircle2 size={16} /> Demo profile · fictional</span>
+            <span><CheckCircle2 size={16} /> Fictional profile</span>
             <span>
               Rating{" "}
               {translateTemplate(
-                "{rating} (demo)",
-                { rating: doctor.ratingDemo.replace(/\s*\(demo\)$/i, "") },
+                "{rating}",
+                { rating: doctor.ratingDemo },
                 locale,
               )}
             </span>

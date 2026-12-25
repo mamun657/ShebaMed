@@ -22,6 +22,7 @@ import {
   weeklyMedicationHistoryFixtures,
 } from "../demo/medication-fixtures";
 import { pharmacyFixtures } from "../demo/pharmacy-fixtures";
+import { pharmacyLocation } from "../components/pharmacy/pharmacy-card";
 import { pulseMeasurementFixtures } from "../demo/pulse-fixtures";
 import { appointmentFixtures } from "../demo/appointment-fixtures";
 import {
@@ -75,6 +76,12 @@ describe("demo date formatting", () => {
 });
 
 describe("synthetic demo fixtures", () => {
+  it("labels pharmacy distances as sample estimates without duplicating the unit", () => {
+    expect(pharmacyLocation(pharmacyFixtures[0], "en")).toBe(
+      "Dhanmondi · 1.2 km · sample estimate",
+    );
+  });
+
   it("keeps appointments and plan dates relative to today", () => {
     const activeAppointments = appointmentFixtures.filter(
       (appointment) =>

@@ -13,24 +13,6 @@ import { X } from "lucide-react";
 import { Localize } from "@/lib/i18n";
 import { Button } from "./button";
 
-export function DemoBadge({
-  kind,
-}: {
-  kind: "demo" | "preview" | "soon";
-}) {
-  const label =
-    kind === "demo"
-      ? "Demo Mode"
-      : kind === "preview"
-        ? "Preview Only"
-        : "Coming Soon";
-  return (
-    <Localize>
-      <span className={`badge demo-badge demo-badge-${kind}`}>{label}</span>
-    </Localize>
-  );
-}
-
 export interface TabItem {
   id: string;
   label: string;

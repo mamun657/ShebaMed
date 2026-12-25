@@ -26,7 +26,7 @@ export const appointmentFixtures: AppointmentFixture[] = [
   {
     id: "demo-appointment-01",
     doctorId: "demo-doctor-01",
-    doctorName: "Dr. Ahmed Rahman (Demo)",
+    doctorName: "Dr. Ahmed Rahman",
     specialty: "Cardiology",
     date: demoDate(3),
     time: "10:00 AM",
@@ -38,7 +38,7 @@ export const appointmentFixtures: AppointmentFixture[] = [
   {
     id: "demo-appointment-02",
     doctorId: "demo-doctor-02",
-    doctorName: "Dr. Nusrat Jahan (Demo)",
+    doctorName: "Dr. Nusrat Jahan",
     specialty: "Internal Medicine",
     date: demoDate(-12),
     time: "1:00 PM",
@@ -50,7 +50,7 @@ export const appointmentFixtures: AppointmentFixture[] = [
   {
     id: "demo-appointment-03",
     doctorId: "demo-doctor-03",
-    doctorName: "Dr. Tanvir Hasan (Demo)",
+    doctorName: "Dr. Tanvir Hasan",
     specialty: "Endocrinology",
     date: demoDate(6),
     time: "4:00 PM",

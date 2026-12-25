@@ -73,7 +73,7 @@ const prescriptionDate = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 }).format(new Date(`${demoDate(-28)}T00:00:00Z`));
-const prescriptionSource = `Demo prescription · ${prescriptionDate}`;
+const prescriptionSource = `Sample prescription · ${prescriptionDate}`;
 
 export const medicationFixtures: MedicationFixture[] = [
   {
@@ -187,7 +187,7 @@ export const prescriptionFixtures: PrescriptionFixture[] = [
   {
     id: "demo-prescription-01",
     title: "Prescription · fictional sample",
-    issuedBy: "Dr. Ahmed Rahman (Demo)",
+    issuedBy: "Dr. Ahmed Rahman",
     date: demoDate(-28),
     status: "Needs review",
     medicines: [
@@ -220,7 +220,7 @@ export const prescriptionFixtures: PrescriptionFixture[] = [
   {
     id: "demo-prescription-02",
     title: "Follow-up prescription · fictional sample",
-    issuedBy: "Dr. Nusrat Jahan (Demo)",
+    issuedBy: "Dr. Nusrat Jahan",
     date: demoDate(-38),
     status: "Reviewed",
     medicines: [

@@ -2,7 +2,7 @@
 
 import { Clock3, MapPin, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DemoBadge, Modal } from "@/components/ui/demo-kit";
+import { Modal } from "@/components/ui/demo-kit";
 import type { PharmacyFixture } from "@/demo/pharmacy-fixtures";
 import {
   Localize,
@@ -13,9 +13,9 @@ import {
 } from "@/lib/i18n";
 
 export function pharmacyLocation(pharmacy: PharmacyFixture, locale: Locale) {
-  const distance = pharmacy.distance.replace(/\s*km\s*·\s*demo$/i, "");
+  const distance = pharmacy.distance.replace(/\s*km$/i, "");
   return `${translate(pharmacy.area, locale)} · ${translateTemplate(
-    "{distance} km · demo",
+    "{distance} km · sample estimate",
     { distance },
     locale,
   )}`;
@@ -23,8 +23,8 @@ export function pharmacyLocation(pharmacy: PharmacyFixture, locale: Locale) {
 
 function demoRating(value: string, locale: "en" | "bn") {
   return translateTemplate(
-    "{rating} (demo)",
-    { rating: value.replace(/\s*\(demo\)$/i, "") },
+    "{rating}",
+    { rating: value },
     locale,
   );
 }
@@ -96,7 +96,6 @@ export function PharmacyProfileModal({
     <Modal open={open && Boolean(pharmacy)} onClose={onClose} title="Pharmacy details">
       {pharmacy && (
         <div className="pharm-profile">
-          <DemoBadge kind="demo" />
           <h3 className="medical-value">{pharmacy.name}</h3>
           <p className="medical-value">{pharmacy.address}</p>
           <p>
@@ -109,7 +108,7 @@ export function PharmacyProfileModal({
           </p>
           <div className="notice">{pharmacy.availability}</div>
           <p>
-            Rating: {demoRating(pharmacy.ratingDemo, locale)} · fictional demo rating, not a real review.
+            Rating: {demoRating(pharmacy.ratingDemo, locale)} · fictional, not a real review.
           </p>
           <Button
             onClick={() => {

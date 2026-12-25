@@ -124,7 +124,7 @@ const content: Record<
       ],
       [
         "AI processing",
-        "Uploading a record queues local OCR and sends extracted text to Groq for structured analysis. Asking a question sends relevant authorized passages. Do not upload real patient information to this demo.",
+        "Uploading a record queues local OCR and sends extracted text to Groq for structured analysis. Asking a question sends relevant authorized passages. Do not upload real patient information to this controlled MVP.",
       ],
       [
         "Who can access it",
